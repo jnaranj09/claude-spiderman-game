@@ -541,6 +541,43 @@ function clearRopeLength(controllers, web, p, dx, dz) {
   return best;
 }
 
+// Hand over hand up his web. A swing whose arc, as thrown, would take him into the street (or a roof) has its web
+// taken in over the down-swing (see the swing update): `need` is how much of it is still to come in. From the moment
+// that's worth a climb he's seen hauling himself up it, one hand over the other (the poses and their pace are the
+// moves' own: HERO_MOVES.climb), for as long as the web is still coming in and he's still on his way down the arc
+// (past the bottom there's nothing left to clear); then he sees out the pair of hands he's on, so that the hand the
+// web was thrown from is the upper one again, and goes back to riding the swing
+const CLIMB_DONE = 0.25;         // m: with less of the web than this left to take in, the climb is over
+function climbWeb(web, need, dt) {
+  const C = HERO_MOVES.climb;
+  if (web.climbHands < 0) {
+    if (need >= C.minHaul && !web.double) { web.climbHands = 0; web.climbStop = -1; }
+  } else {
+    web.climbHands += dt * C.pace;
+    if (need > CLIMB_DONE && !web.passedBottom) web.climbStop = -1;
+    else if (web.climbStop < 0) web.climbStop = Math.max(2, Math.ceil(web.climbHands / 2) * 2);
+    if (web.climbStop >= 0 && web.climbHands >= web.climbStop) web.climbHands = web.climbStop = -1;
+  }
+  const want = web.climbHands >= 0 ? 1 : 0;
+  web.climbShare = Math.max(0, Math.min(1, web.climbShare + (want - web.climbShare > 0 ? 1 : -1) * dt / Math.max(C.ease, 0.02)));
+}
+// Where in the climb he is: which hand's turn it is (`side`: 1 his left, -1 his right; it starts with the hand the
+// web is in, already up on it), how far through its pull he is (`pull` 0..1: from reaching up to hauled down to his
+// chest) and then how far into the other hand's reach (`next` 0..1), and how high the pull has heaved him (`heave`
+// 0..1: up with each pull, sinking back as the next hand goes up)
+const _climbAt = { side: 1, pull: 0, next: 0, heave: 0 };
+function climbAt(web) {
+  const C = HERO_MOVES.climb;
+  const hands = Math.max(0, web.climbHands);
+  const turn = Math.floor(hands), u = hands - turn;
+  const share = Math.max(0.05, Math.min(0.95, C.pullShare));
+  _climbAt.side = (turn % 2 === 0 ? 1 : -1) * (web.side > 0 ? 1 : -1);
+  _climbAt.pull = smoothstep01(u / share);
+  _climbAt.next = smoothstep01((u - share) / (1 - share));
+  _climbAt.heave = (_climbAt.pull - u) / (1 - share);
+  return _climbAt;
+}
+
 // The building in front of a wall contact, to find how high the wall goes
 function wallTopAt(controllers, x, y, z) {
   let top = -Infinity;
@@ -706,6 +743,11 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
       caught: false,
       turned: false, // has swung back (hanging on past the top of the arc)
       rising: false,
+      // Climbing the web hand over hand while it's taken in (see climbWeb): how many hands' turns into it he is (-1:
+      // not climbing), the count it's to stop at once the web is in (-1: not yet), and how much of him is in it (0..1)
+      climbHands: -1,
+      climbStop: -1,
+      climbShare: 0,
       // Whipping round a building's corner: the heading that ends it, and how far he has turned so far
       whip: false,
       whipYaw: 0,
@@ -1025,6 +1067,8 @@ function shootWeb(controllers, ent, request = 0) {
   web.swingTime = 0;
   web.style = nextSwingStyle(ent);
   web.arc = -1;
+  web.climbHands = web.climbStop = -1;
+  web.climbShare = 0;
   web.passedBottom = web.rising = web.caught = web.turned = false;
   web.dirX = dir.x;
   web.dirZ = dir.z;
@@ -1168,6 +1212,8 @@ function shootWhip(controllers, ent, side, yaw) {
   web.swingTime = 0;
   web.style = nextSwingStyle(ent);
   web.arc = -1;
+  web.climbHands = web.climbStop = -1;
+  web.climbShare = 0;
   web.passedBottom = web.rising = web.caught = web.turned = false;
   web.dirX = dir.x;
   web.dirZ = dir.z;
@@ -1978,6 +2024,7 @@ function updateSpiderMan(controllers, ent, dt) {
         const time = Math.max(0.35, Math.min(REEL_TIME, Math.max(0, toBottom) / Math.max(4, hs)));
         reel = -Math.min(need, need / time * dt);
       }
+      climbWeb(web, web.length - web.targetLength, dt);
       _center.set(p.x, p.y + 1.0, p.z);
       _offset.subVectors(_center, web.pivot);
       let d = _offset.length();
@@ -2665,6 +2712,15 @@ const HERO_MOVES = {
     // ...then one knee comes up high and out to the side, the other leg hanging straight under him, looking down
     swingLayoutUp: { spine: [-0.0698, 0.25, 0.1], neck: [0.35, -0.2, 0], shL: [-3.2987, -0.2443, -0.1745], elL: [-0.4887, 0, 0], shR: [-0.3142, 1.5708, -3.1416], elR: [-0.2094, 0, 0],
       hipL: [-1.5184, 0.2793, -0.0524], knL: [0, 0, 0], ftL: [-0.2, 0, 0], hipR: [-1.5882, 0, -0.2094], knR: [0.6632, 0, 0], ftR: [0.3, 0, 0] },
+    // Climbing the web, hand over hand, when it has to come in for the swing to clear the street (see climbWeb). Two
+    // poses, taken in turn by each hand (mirrored for the other). Reaching: this hand high up the web, the other
+    // gripping it in front of his chest, hanging long, looking up it...
+    swingClimbReach: { spine: [-0.1, 0.2, 0.15], neck: [-0.45, 0, 0], shL: [-2.508, 0, -0.115], elL: [-0.1, 0, 0], shR: [-0.8681, 0, 0.5938], elR: [-1.8065, 0, 0],
+      hipL: [-0.5, 0, 0.12], knL: [0.9, 0, 0], ftL: [0.5, 0, 0], hipR: [-1.0, 0, -0.12], knR: [1.5, 0, 0], ftR: [0.5, 0, 0] },
+    // ...then hauled: that hand drawn down to his chest, his knees snatched up under him (clear of the street), the
+    // other hand let go and already on its way up for its own reach
+    swingClimbPull: { spine: [0.3, -0.1, 0], neck: [-0.15, 0, 0], shL: [-0.9321, 0, -0.9], elL: [-2.2235, 0, 0], shR: [-1.9209, 0, 0.1631], elR: [-1.7102, 0, 0],
+      hipL: [-1.7, 0, 0.2], knL: [2.0, 0, 0], ftL: [0.5, 0, 0], hipR: [-1.5, 0, -0.2], knR: [1.9, 0, 0], ftR: [0.5, 0, 0] },
     // Between webs. Reaching forward & up for the next one, a knee driven up
     airReach: { spine: [0.2967, -0.5934, 0.192], neck: [0.0698, 0.2269, 0.1222], shL: [-0.4363, -0.8378, 1.1519], elL: [-0.8727, 0, 0], shR: [0.3491, -0.1745, -0.8901], elR: [-1.1519, 0, 0],
       hipL: [-0.7156, 0.2793, 0.3316], knL: [1.3265, 0, 0], ftL: [0.4, 0, 0], hipR: [0.2618, -0.2094, -0.4189], knR: [0.5585, 0, 0], ftR: [0.5, 0, 0] },
@@ -2719,6 +2775,12 @@ const HERO_MOVES = {
     strideKickAt: 0.4, strideKickSpan: 0.6, strideFlowAt: -0.2, strideFlowSpan: 0.8,
     layoutKickAt: 0.4, layoutKickSpan: 0.6, layoutFlowAt: -0.2, layoutFlowSpan: 0.8
   },
+  // Climbing the web as it's taken in (see climbWeb): he climbs once at least minHaul metres of it have to come in,
+  // at `pace` hands a second. Of each hand's turn, pullShare is the pull (from poses.swingClimbReach to
+  // swingClimbPull) and the rest the other hand's reach; each pull heaves him `heave` metres up the web, sinking
+  // back as the next hand goes up. `snap` is how fast his joints follow through it (1/s, as the zip has its own) and
+  // `ease` how long he takes going into the climb and coming out of it (seconds)
+  climb: { minHaul: 0.75, pace: 3, pullShare: 0.55, heave: 0.15, snap: 18, ease: 0.2 },
   // The zip, as he's seen doing it: from the reaching pose (poses.zip) to the hauled-through one (poses.zipPull) over
   // `time` seconds. As on a swing his legs and the rest of him change at their own times (kickAt, flowAt: where
   // along the zip, 0 its start and 1 its end; kickSpan, flowSpan: over how much of it), and the whole figure tips
@@ -2748,7 +2810,7 @@ function setHeroMoves(saved) {
       if (JOINTS.includes(joint) && Array.isArray(a) && a.length === 3 && a.every(Number.isFinite)) pose[joint] = [a[0], a[1], a[2]];
     }
   }
-  for (const group of ['gait', 'tilt', 'swing', 'zip', 'feel']) {
+  for (const group of ['gait', 'tilt', 'swing', 'climb', 'zip', 'feel']) {
     for (const key in saved[group] || {}) {
       if (key in HERO_MOVES[group] && Number.isFinite(saved[group][key])) HERO_MOVES[group][key] = saved[group][key];
     }
@@ -2909,8 +2971,17 @@ function targetPose(ent, t) {
     const kick = along(W[`${style}KickAt`], W[`${style}KickSpan`]), flow = along(W[`${style}FlowAt`], W[`${style}FlowSpan`]);
     // (every way he rides a web is a pair of poses: going down, going up)
     const pair = SWING_POSES[style] || SWING_POSES.pump;
-    addPoseParts(t, P[pair[0]], 1 - kick, 1 - flow, s);
-    addPoseParts(t, P[pair[1]], kick, flow, s);
+    // (less of it, by as much as he's climbing the web instead: reaching with one hand, hauled on it, then reaching
+    // with the other, each pose mirrored for the hand whose turn it is)
+    const climb = web.phase === 'attached' ? web.climbShare : 0;
+    addPoseParts(t, P[pair[0]], (1 - kick) * (1 - climb), (1 - flow) * (1 - climb), s);
+    addPoseParts(t, P[pair[1]], kick * (1 - climb), flow * (1 - climb), s);
+    if (climb > 0) {
+      const at = climbAt(web);
+      addPose(t, P.swingClimbReach, climb * (1 - at.pull), at.side);
+      addPose(t, P.swingClimbPull, climb * (at.pull - at.next), at.side);
+      addPose(t, P.swingClimbReach, climb * at.next, -at.side);
+    }
     if (web.double) {
       // A double web: both arms up, one to each side of the street, hanging square between them
       setPose(t, `sh${free}`, t[`sh${up}`].x, 0, -t[`sh${up}`].z);
@@ -3201,10 +3272,12 @@ function aimWebArms(ent, dt, pelvis) {
     const keep = _armKeep[i];
     keep.x = sh.x; keep.y = sh.y; keep.z = sh.z; keep.el = el.x;
     quatOfAngles(_qArmNow, sh);
-    if (out && (side === web.side || SWING_BOTH_HANDS[web.style])) {
+    // (the other arm too, as far as it's on the web: riding it with both hands, or climbing it)
+    const onWeb = side === web.side ? 1 : SWING_BOTH_HANDS[web.style] ? 1 : web.climbShare;
+    if (out && onWeb > 0) {
       // (only as far as the arm is up along the web: a hand drawn down in front of him stays in front of him)
       const along = smoothstep01(_armRest.set(0, -1, 0).applyQuaternion(_qArmNow).dot(_webLineChest) / 0.7);
-      _qArmNow.premultiply(_qPart.copy(_qNone).slerp(_qSide, along));
+      _qArmNow.premultiply(_qPart.copy(_qNone).slerp(_qSide, along * onWeb));
     }
     const at = !A.weight ? null : side === A.side ? A.at[0] : A.double ? A.at[1] : null;
     if (at) {
@@ -3280,6 +3353,8 @@ function restoreArms(ent) {
   }
 }
 
+const _climbTop = new THREE.Vector3();
+const _climbLow = new THREE.Vector3();
 function updateSpiderManVisuals(ent, dt, active) {
   const { model, webs, web, zip } = ent;
   // Taking off, he picks how he'll carry himself through this flight (not the same way twice running)
@@ -3310,11 +3385,13 @@ function updateSpiderManVisuals(ent, dt, active) {
   // quickness, whatever the feel is set to)
   const gait = ent.gaitShare || 0;
   const zipSnap = zipping(ent) ? HERO_MOVES.zip.snap : 0;
+  // (and so is a climb up the web: hands going one over the other three times a second)
+  const climbSnap = swinging && web.phase === 'attached' ? HERO_MOVES.climb.snap * web.climbShare : 0;
   for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 60) {
     const h = Math.min(left, 1 / 60);
     for (const name of JOINTS) {
       const cur = ent.pose[name], want = _target[name], speed = ent.poseSpeed[name];
-      const stiff = swinging ? (isLegJoint(name) ? F.swingLegStiffness : F.swingStiffness)
+      const stiff = swinging ? Math.max(isLegJoint(name) ? F.swingLegStiffness : F.swingStiffness, climbSnap)
         : zipSnap ? Math.max(F.stiffness, zipSnap) : mix(F.stiffness, Math.max(F.stiffness, GAIT_SNAP), gait);
       const damp = 2 * (swinging ? F.damping : mix(F.damping, GAIT_SETTLE, gait)) * stiff;
       speed.x += ((want.x - cur.x) * stiff * stiff - speed.x * damp) * h;
@@ -3336,6 +3413,8 @@ function updateSpiderManVisuals(ent, dt, active) {
   }
   ent.swingUp.lerp(_axis, 1 - Math.exp(-dt * 2.5)).normalize();
   pelvisOffset(ent, _pelvisWant);
+  // (climbing his web, each pull heaves him a little up it)
+  if (climbSnap > 0) _pelvisWant.addScaledVector(webLine(ent, _axis, 1), HERO_MOVES.climb.heave * climbAt(web).heave * web.climbShare);
   ent.pelvisOffset.lerp(_pelvisWant, 1 - Math.exp(-dt * 12));
   _pelvis.copy(ent.position).add(ent.pelvisOffset);
 
@@ -3364,7 +3443,7 @@ function updateSpiderManVisuals(ent, dt, active) {
   const sling = ent.sling;
   const brake = ent.brake;
   const twin = active && (sling.phase !== 'none' || brake.time >= 0); // a web from each hand, laid here
-  let from = null, to = null, fray = 0, normal = web.normal;
+  let from = null, to = null, fray = 0, normal = web.normal, climbing = 0;
   if (active && brake.time >= 0 && sling.phase === 'none') {
     // Braking a landing: a web from each hand to the floor behind him, out in a blink, then stuck
     const out = Math.min(1, brake.time / 0.05);
@@ -3384,6 +3463,18 @@ function updateSpiderManVisuals(ent, dt, active) {
     }
   } else if (active && web.phase !== 'none') {
     from = model.hands[web.side > 0 ? 0 : 1];
+    // Climbing it, the web runs down through his hands: to the one whose turn it is (hauling on it, then holding it
+    // at his chest) and on to the other, gripping it below, until that one lets go for its own reach; as it gets
+    // there, up the web, the web's end runs up into it and the turn changes hands
+    climbing = web.phase === 'attached' && !web.double ? web.climbShare : 0;
+    if (climbing > 0) {
+      const at = climbAt(web);
+      const lead = model.hands[at.side > 0 ? 0 : 1], other = model.hands[at.side > 0 ? 1 : 0];
+      _climbTop.lerpVectors(lead, other, smoothstep01((at.next - 0.4) / 0.6));
+      _climbLow.lerpVectors(other, lead, at.pull);
+      from = _climbTop.lerp(from, 1 - climbing);
+      _climbLow.lerp(from, 1 - climbing);
+    }
     const t = webShown(web, web.distance);
     if (t >= 1) {
       web.tip.copy(web.anchor);
@@ -3411,6 +3502,8 @@ function updateSpiderManVisuals(ent, dt, active) {
   // A double web's second strand, from the other hand
   if (twin) {
     // (the slingshot's or the brake's, laid above)
+  } else if (climbing > 0 && to) {
+    layStrand(webs.strand2, _climbLow, _climbTop, 0, web.normal);
   } else if (active && web.double && web.phase !== 'none' && webShown(web, web.distance2) > 0) {
     const from2 = model.hands[web.side > 0 ? 1 : 0];
     const t = webShown(web, web.distance2);

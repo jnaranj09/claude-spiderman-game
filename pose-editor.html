@@ -233,6 +233,14 @@ const MOVES = [
     time: { label: 'Along the arc', min: -1, max: 1, fmt: (u) => (u < -0.05 ? 'going down' : u > 0.05 ? 'going up' : 'bottom') }, set: onWeb('stride'), web: 'stride' },
   { id: 'layout', label: 'Swing: both hands on the web', poses: ['swingLayoutDown', 'swingLayoutUp'], at: [-1, 1], sided: true,
     time: { label: 'Along the arc', min: -1, max: 1, fmt: (u) => (u < -0.05 ? 'going down' : u > 0.05 ? 'going up' : 'bottom') }, set: onWeb('layout'), web: 'layout' },
+  // (the timeline is the two hands' turns, one after the other: each reaches, then hauls. Play a whole swing shows it
+  // where the game does: down the arc, as the web is taken in)
+  { id: 'climb', label: 'Swing: climbing the web, hand over hand', poses: ['swingClimbReach', 'swingClimbPull'], sided: true, climb: true,
+    get at() { return [0, HERO_MOVES.climb.pullShare]; },
+    time: { label: 'Through the climb', min: 0, max: 2, loop: true, period: () => 2 / Math.max(0.2, HERO_MOVES.climb.pace),
+      fmt: (u) => `${u < 1 ? 'first hand' : 'other hand'} ${Math.round((u % 1) * 100)}%` },
+    set: (ent, u, side) => { onWeb('pump')(ent, -0.5, side); ent.web.climbHands = u % 2; ent.web.climbStop = -1; ent.web.climbShare = 1; },
+    note: 'What he does when a swing, as thrown, would take him into the street or a roof: the game takes the web in over the way down, and he hauls himself up it hand over hand. Two poses, taken in turn by each hand: reaching up the web, then hauled on it. The other hand’s turn is the same two, mirrored.' },
   { id: 'airReach', label: 'Between webs: reaching', poses: ['airReach', 'airSpread'], at: [-9, 9], sided: true,
     time: { label: 'Rising to falling', min: -9, max: 9, fmt: (u) => (u < -1 ? 'rising' : u > 1 ? 'falling' : 'top') }, set: inAir('reach'), air: 'reach' },
   { id: 'airFloat', label: 'Between webs: float', poses: ['airReach', 'airFloat', 'airSpread'], at: [-9, 0, 9], sided: true,
@@ -262,6 +270,7 @@ const POSE_LABEL = {
   crouch: 'Start (undrawn)', slingBrace: 'Braced (drawn)', perch: 'Perch', brake: 'Brake', heroLanding: 'Knee and fist', slide: 'Slide',
   swingPumpDown: 'Going down', swingPumpUp: 'Going up', swingTuckDown: 'Knees coming up (down)', swingTuckUp: 'Crouch, web hand low (up)', swingStrideDown: 'Mid-step (down)', swingStrideUp: 'High kick (up)', swingLayoutDown: 'Arched, legs trailing (down)', swingLayoutUp: 'One knee up (up)',
   airReach: 'Rising: reach', airFloat: 'Top: float', airArrow: 'Arrow', airSpread: 'Falling: spread', diveSwan: 'Swan (slow)', diveDart: 'Dart (fast)',
+  swingClimbReach: 'Reaching (this hand up the web)', swingClimbPull: 'Hauled (hand at his chest)',
   zip: 'Reaching (start)', zipPull: 'Hauled through (end)', flip: 'Tuck', glide: 'Glide'
 };
 // The joints as sliders: [joint, axis, label, min, max, sign] in degrees shown (sign turns the stored angle so that
@@ -298,6 +307,15 @@ const ZIP_ROWS = [
   ['flowSpan', 'Arms, chest, head: change takes', 2, 100, 1, '%'], ['flowAt', 'Arms, chest, head: change centred at', 0, 100, 1, '%'],
   ['snap', 'Snap during the zip', 6, 40, 0.5, 'x']
 ];
+// The climb up a web that's being taken in: when it's worth one, its pace, and how each hand's turn is shared out
+const CLIMB_ROWS = [
+  ['minHaul', 'He climbs when the web has to come in by at least', 0.2, 6, 0.05, 'm'],
+  ['pace', 'Hands a second', 1, 6, 0.1, 'x'],
+  ['pullShare', 'Of each hand’s turn, the pull takes', 10, 90, 1, '%'],
+  ['heave', 'Each pull heaves him up the web by', 0, 0.5, 0.01, 'm'],
+  ['snap', 'Snap during the climb', 6, 40, 0.5, 'x'],
+  ['ease', 'Going into the climb and out of it takes', 0.05, 0.6, 0.01, 's']
+];
 const ZIP_TILT_ROWS = [['leanStart', 'Whole figure tipped forward at the start', -20, 100, 1, 'deg'], ['leanEnd', 'Whole figure tipped forward at the end', -20, 100, 1, 'deg']];
 const FEEL_ROWS = [
   ['stiffness', 'Snap', 6, 40, 0.5, 'x'], ['swingStiffness', 'Snap on a web: arms, chest, head', 3, 30, 0.5, 'x'], ['swingLegStiffness', 'Snap on a web: legs', 3, 40, 0.5, 'x'], ['damping', 'Settle (low: bouncy)', 0.3, 1, 0.01, 'x2'],
@@ -314,7 +332,8 @@ const UNIT = {
   '%': { to: (v) => v * 100, from: (v) => v / 100, fmt: (v) => `${Math.round(v)}%` },
   x: { to: (v) => v, from: (v) => v, fmt: (v) => v.toFixed(1) },
   x2: { to: (v) => v, from: (v) => v, fmt: (v) => v.toFixed(2) },
-  s: { to: (v) => v, from: (v) => v, fmt: (v) => `${v.toFixed(2)} s` }
+  s: { to: (v) => v, from: (v) => v, fmt: (v) => `${v.toFixed(2)} s` },
+  m: { to: (v) => v, from: (v) => v, fmt: (v) => `${v.toFixed(2)} m` }
 };
 
 // ---- State ----------------------------------------------------------------------------------------------------------
@@ -367,6 +386,8 @@ function buildControls() {
   if (move.group === 'gait') box.append(section('Walk & run', GAIT_ROWS.map((r) => tableRow(HERO_MOVES.gait, r))));
   if (move.web) box.append(section('Timing along the arc (this swing only)', SWING_ROWS.map((r) => tableRow(HERO_MOVES.swing, [move.web + r[0][0].toUpperCase() + r[0].slice(1), ...r.slice(1)])), true,
     'His legs and the rest of him go from the first pose to the second at their own times. A short kick near the bottom with a long change for the arms, chest and head is how a person rides a swing. Drag the timeline to see it. Each swing keeps its own timing: changing it here leaves the other swings as they are.'));
+  if (move.climb) box.append(section('The climb', CLIMB_ROWS.map((r) => tableRow(HERO_MOVES.climb, r)), true,
+    'He climbs for as long as the web is still coming in (a second or two of the way down), then sees out the pair of hands he’s on and goes back to riding the swing. Each hand’s turn is a pull (from the first pose to the second) and then the other hand’s reach (on to the first pose, mirrored). Press Play a whole swing to see it where the game has it.'));
   if (move.zip) {
     box.append(section('Timing through the zip', ZIP_ROWS.map((r) => tableRow(HERO_MOVES.zip, r)), true,
       'He goes from the first pose to the second during the zip: his legs and the rest of him each at their own time, as on a swing. 0% is the moment he fires, 100% the end of the zip. The web is seen until he lets it go, so it follows the zip’s length.'));
@@ -415,9 +436,9 @@ function pickMove(id) {
   $('scrub').disabled = $('playBtn').disabled = !move.time;
   $('sideBtn').disabled = !(move.sided || move.id === 'slide');
   $('websBtn').hidden = move.id !== 'sling';
-  $('sideWebBtn').hidden = !move.web;
-  $('seqBtn').hidden = !(move.web || move.air);
-  $('turnBtn').hidden = !(move.web || move.air || move.id === 'gait');
+  $('sideWebBtn').hidden = !(move.web || move.climb);
+  $('seqBtn').hidden = !(move.web || move.air || move.climb);
+  $('turnBtn').hidden = !(move.web || move.air || move.climb || move.id === 'gait');
   if ($('seqBtn').hidden) setSeq(false);
   if ($('turnBtn').hidden) setTurning(false);
   $('replayBtn').disabled = Boolean(move.time && move.time.loop);
@@ -464,7 +485,7 @@ function placeCamera(dt) {
 // Sets the game's Spider-Man up for the move at `u` (from a clean slate each frame) and lets the game animate him
 function resetEnt() {
   ent.state = 'ground'; ent.position.set(0, 0, 0); ent.velocity.set(0, 0, 0); ent.heading = 0; ent.crouch = 0; ent.speed = 0;
-  ent.web.phase = 'none'; ent.zip.time = ent.zip.anim = -1; ent.flip = 1; ent.gliding = ent.diving = false; ent.landing = -1;
+  ent.web.phase = 'none'; ent.web.climbHands = ent.web.climbStop = -1; ent.web.climbShare = 0; ent.zip.time = ent.zip.anim = -1; ent.flip = 1; ent.gliding = ent.diving = false; ent.landing = -1;
   ent.sling.phase = 'none'; ent.sling.draw = 0; ent.perch.on = ent.perch.going = false; ent.stickYaw = null;
   ent.animState = 'air';
 }
@@ -485,7 +506,17 @@ function wholeSwing(dt) {
       inAir(air)(ent, 2 + seqT * 14, side);
       w.phase = 'shooting'; w.travelled = 26 * (seqT - fired) / 0.1;
     }
-  } else if (seqT < 2.2) { onWeb(web)(ent, -Math.cos((seqT - 0.6) / 1.6 * Math.PI), side); ent.web.swingTime = seqT - 0.6; }
+  } else if (seqT < 2.2) {
+    onWeb(web)(ent, -Math.cos((seqT - 0.6) / 1.6 * Math.PI), side); ent.web.swingTime = seqT - 0.6;
+    if (move.climb) {
+      // (the climb as the game has it: from the moment the web catches, down the arc while it's being taken in,
+      // ending on a pair of hands)
+      const C = HERO_MOVES.climb, t = seqT - 0.6;
+      const stop = Math.max(2, Math.floor(0.8 * C.pace / 2) * 2), hands = t * C.pace;
+      ent.web.climbHands = hands < stop ? hands : -1;
+      ent.web.climbShare = Math.max(0, Math.min(1, t / C.ease, 1 - (t - stop / C.pace) / C.ease));
+    }
+  }
   if (seqT >= fired && seqT < 2.2) ent.web.shotTime = seqT - fired;
   else inAir(air)(ent, -9 + (seqT - 2.2) * 12, -side);
 }
@@ -578,7 +609,7 @@ const r4 = (v) => Math.round(v * 10000) / 10000;
 function rounded(moves) {
   const out = clone(moves);
   for (const name in out.poses) for (const joint in out.poses[name]) out.poses[name][joint] = out.poses[name][joint].map(r4);
-  for (const g of ['gait', 'tilt', 'swing', 'zip', 'feel']) for (const k in out[g]) out[g][k] = r4(out[g][k]);
+  for (const g of ['gait', 'tilt', 'swing', 'climb', 'zip', 'feel']) for (const k in out[g]) out[g][k] = r4(out[g][k]);
   return out;
 }
 let db = null;
@@ -620,6 +651,7 @@ function wireKeep() {
     if (move.group === 'gait') Object.assign(HERO_MOVES.gait, HERO_MOVES_DEFAULT.gait);
     for (const k of move.tilt || []) HERO_MOVES.tilt[k] = HERO_MOVES_DEFAULT.tilt[k];
     if (move.zip) Object.assign(HERO_MOVES.zip, HERO_MOVES_DEFAULT.zip);
+    if (move.climb) Object.assign(HERO_MOVES.climb, HERO_MOVES_DEFAULT.climb);
     if (move.web) for (const k in HERO_MOVES_DEFAULT.swing) if (k.startsWith(move.web)) HERO_MOVES.swing[k] = HERO_MOVES_DEFAULT.swing[k];
     buildControls(); changed();
   });

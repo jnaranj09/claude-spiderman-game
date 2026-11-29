@@ -65,7 +65,7 @@ if (kind === 'moves') {
     }
     table = table.slice(0, at) + block + table.slice(stop);
   }
-  for (const group of ['gait', 'tilt', 'swing', 'zip', 'feel']) {
+  for (const group of ['gait', 'tilt', 'swing', 'climb', 'zip', 'feel']) {
     for (const key in saved[group] || {}) {
       const a = saved[group][key], b = game[group][key];
       if (b === undefined) { console.log('unknown', group, key); continue; }

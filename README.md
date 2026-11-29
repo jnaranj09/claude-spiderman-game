@@ -215,6 +215,15 @@ low, he hauls the web down in front of his body instead of swinging the arm out 
 hangs in line with it, so he leans over sideways to a web stuck to a building off to one side (`feel.webLean`: 1 all
 the way, as it is; less and his body keeps nearer the line of his arc, his arm going out to the web instead).
 
+A swing whose arc, as thrown, would take him into the street or a roof has its web taken in over the way down (that
+was always so, and it's all the physics there is to it). He's now seen doing it: he climbs the web hand over hand,
+two poses taken in turn by each hand (reaching up it, then hauled on it with his knees snatched up), the web running
+down through both hands, each pull heaving him a little up it. He climbs while the web is still coming in and he's
+still on his way down, sees out the pair of hands he's on, and goes back to riding the swing. When it's worth a
+climb, its pace, how each hand's turn is shared between pull and reach, the heave and how quickly he goes into it
+are `HERO_MOVES.climb`; the poses are `swingClimbReach` and `swingClimbPull`, and all of it is a move in
+`pose-editor.html`.
+
 There's also rooftop landings, release flips, a zip that goes from a reaching pose to a hauled-through one (two
 poses with their own timing and a tip of the whole figure, `HERO_MOVES.zip`; no spin), a camera that orbits around him and won't pass
 through buildings, a speed-based field-of-view kick, and a synthesized *thwip*.

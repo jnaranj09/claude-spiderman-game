@@ -1483,3 +1483,70 @@ test('two zips are never from the same hand, whichever button is tapped and what
   tap('up');
   assert.equal(sides[3], -sides[2], 'the other hand from the zip before it');
 });
+
+test('a swing that would take him into the street is climbed hand over hand while its web comes in', () => {
+  const C = spider.HERO_MOVES.climb;
+  // Held swings down an avenue: from the street (the first arcs would scrape it, so their webs are taken in), and
+  // from well up among tall towers (nothing under those arcs)
+  const ride = (height, from, seconds) => {
+    const controllers = world(avenue(height));
+    const ent = spiderEntity(-6, from, 0, 0);
+    if (from) { ent.state = 'air'; ent.velocity.set(0, 0, 16); }
+    controllers.keys.up = true;
+    const swings = [];
+    let last = 'none', off = 0, now = null;
+    for (let i = 0; i < 60 * seconds; i++) {
+      const web = ent.web;
+      if (controllers.keys.up && web.phase === 'attached' && web.passedBottom && web.rising && ent.velocity.y < 2) { controllers.keys.up = false; off = 0; }
+      else if (!controllers.keys.up && (off += 1 / 60) > 0.15) controllers.keys.up = true;
+      spider.updateSpiderMan(controllers, ent, 1 / 60);
+      if (web.phase === 'attached' && last !== 'attached') swings.push(now = { need: 0, hands: -1, share: 0, low: Infinity, endedOn: null, shareAtEnd: 0, was: -1 });
+      if (web.phase === 'attached') {
+        now.need = Math.max(now.need, web.length - web.targetLength);
+        now.hands = Math.max(now.hands, web.climbHands);
+        now.share = Math.max(now.share, web.climbShare);
+        now.low = Math.min(now.low, ent.position.y);
+        // (the count he stopped at: the last one seen before the climb was over)
+        if (now.was >= 0 && web.climbHands < 0) now.endedOn = now.was;
+        now.was = web.climbHands;
+        now.shareAtEnd = web.climbShare;
+        assert.ok(web.climbShare >= 0 && web.climbShare <= 1);
+      }
+      last = web.phase;
+    }
+    return swings;
+  };
+  const low = ride(60, 0, 12);
+  const climbed = low.filter((s) => s.hands > 0);
+  assert.ok(climbed.length >= 1, 'climbs the web of a swing thrown from the street');
+  for (const s of low) {
+    if (s.need >= C.minHaul + 0.05) assert.ok(s.hands > 0, `a web that had ${s.need.toFixed(1)} m to come in is climbed`);
+    if (s.need < C.minHaul - 0.05) assert.equal(s.hands, -1, `one with only ${s.need.toFixed(1)} m to come in is not`);
+  }
+  for (const s of climbed) {
+    assert.equal(s.share, 1, 'all of him is in it');
+    assert.ok(s.hands >= 2 - 1.01 * C.pace / 60, `at least a pair of hands (${s.hands.toFixed(2)})`);
+    // (he stops having just completed an even count: the hand the web was thrown from is the upper one again)
+    assert.ok(s.endedOn !== null, 'the climb ends before he lets go');
+    const pair = Math.ceil(s.endedOn / 2) * 2;
+    assert.ok(pair - s.endedOn < 1.01 * C.pace / 60, `ends on a pair of hands (${s.endedOn.toFixed(2)})`);
+    assert.equal(s.shareAtEnd, 0, 'and he is back to riding the swing by the time he lets go');
+    assert.ok(s.low > 1, `still clear of the street (${s.low.toFixed(1)} m)`);
+  }
+  const high = ride(140, 90, 12);
+  assert.ok(high.length >= 3, `${high.length} swings up high`);
+  for (const s of high) if (s.need < C.minHaul - 0.05) assert.equal(s.hands, -1, 'no climb where the arc is clear');
+  assert.ok(high.some((s) => s.hands === -1), 'most swings are just swings');
+  // The climb is the moves' own: two poses with every joint, and settings a save can change
+  for (const name of ['swingClimbReach', 'swingClimbPull']) {
+    for (const joint of spider.HERO_JOINTS) assert.equal(spider.HERO_MOVES.poses[name][joint].length, 3, `${name}.${joint}`);
+  }
+  const before = JSON.parse(JSON.stringify(spider.HERO_MOVES));
+  spider.setHeroMoves({ climb: { pace: 5, minHaul: 99, nonsense: 1 }, poses: { swingClimbPull: { knL: [1, 0, 0] } } });
+  assert.equal(spider.HERO_MOVES.climb.pace, 5);
+  assert.equal(spider.HERO_MOVES.climb.nonsense, undefined);
+  assert.deepEqual([...spider.HERO_MOVES.poses.swingClimbPull.knL], [1, 0, 0]);
+  assert.ok(ride(60, 0, 6).every((s) => s.hands === -1), 'never, with the least haul worth a climb set out of reach');
+  spider.setHeroMoves(before);
+  assert.equal(spider.HERO_MOVES.climb.pace, before.climb.pace);
+});
