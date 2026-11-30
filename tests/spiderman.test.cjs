@@ -1537,13 +1537,16 @@ test('a swing that would take him into the street is climbed hand over hand whil
   assert.ok(high.length >= 3, `${high.length} swings up high`);
   for (const s of high) if (s.need < C.minHaul - 0.05) assert.equal(s.hands, -1, 'no climb where the arc is clear');
   assert.ok(high.some((s) => s.hands === -1), 'most swings are just swings');
-  // The climb is the moves' own: two poses with every joint, and settings a save can change
-  for (const name of ['swingClimbReach', 'swingClimbPull']) {
+  // The climb is the moves' own: three poses with every joint (reaching, mid-pull, hauled), and settings a save can
+  // change
+  for (const name of ['swingClimbReach', 'swingClimbMid', 'swingClimbPull']) {
     for (const joint of spider.HERO_JOINTS) assert.equal(spider.HERO_MOVES.poses[name][joint].length, 3, `${name}.${joint}`);
   }
   const before = JSON.parse(JSON.stringify(spider.HERO_MOVES));
-  spider.setHeroMoves({ climb: { pace: 5, minHaul: 99, nonsense: 1 }, poses: { swingClimbPull: { knL: [1, 0, 0] } } });
+  spider.setHeroMoves({ climb: { pace: 5, minHaul: 99, midAt: 0.3, nonsense: 1 }, poses: { swingClimbPull: { knL: [1, 0, 0] }, swingClimbMid: { elL: [-2.2, 0, 0] } } });
   assert.equal(spider.HERO_MOVES.climb.pace, 5);
+  assert.equal(spider.HERO_MOVES.climb.midAt, 0.3);
+  assert.deepEqual([...spider.HERO_MOVES.poses.swingClimbMid.elL], [-2.2, 0, 0]);
   assert.equal(spider.HERO_MOVES.climb.nonsense, undefined);
   assert.deepEqual([...spider.HERO_MOVES.poses.swingClimbPull.knL], [1, 0, 0]);
   assert.ok(ride(60, 0, 6).every((s) => s.hands === -1), 'never, with the least haul worth a climb set out of reach');

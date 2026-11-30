@@ -564,8 +564,10 @@ function climbWeb(web, need, dt) {
 // Where in the climb he is: which hand's turn it is (`side`: 1 his left, -1 his right; it starts with the hand the
 // web is in, already up on it), how far through its pull he is (`pull` 0..1: from reaching up to hauled down to his
 // chest) and then how far into the other hand's reach (`next` 0..1), and how high the pull has heaved him (`heave`
-// 0..1: up with each pull, sinking back as the next hand goes up)
-const _climbAt = { side: 1, pull: 0, next: 0, heave: 0 };
+// 0..1: up with each pull, sinking back as the next hand goes up). The pull goes by way of a pose of its own
+// (`mid`: how much of him is in it, all of him when the pull is climb.midAt through; `hauled`: how much is in the
+// pull's last pose)
+const _climbAt = { side: 1, pull: 0, mid: 0, hauled: 0, next: 0, heave: 0 };
 function climbAt(web) {
   const C = HERO_MOVES.climb;
   const hands = Math.max(0, web.climbHands);
@@ -573,6 +575,9 @@ function climbAt(web) {
   const share = Math.max(0.05, Math.min(0.95, C.pullShare));
   _climbAt.side = (turn % 2 === 0 ? 1 : -1) * (web.side > 0 ? 1 : -1);
   _climbAt.pull = smoothstep01(u / share);
+  const midAt = Math.max(0.05, Math.min(0.95, C.midAt));
+  _climbAt.mid = _climbAt.pull < midAt ? _climbAt.pull / midAt : (1 - _climbAt.pull) / (1 - midAt);
+  _climbAt.hauled = Math.max(0, (_climbAt.pull - midAt) / (1 - midAt));
   _climbAt.next = smoothstep01((u - share) / (1 - share));
   _climbAt.heave = (_climbAt.pull - u) / (1 - share);
   return _climbAt;
@@ -2717,6 +2722,11 @@ const HERO_MOVES = {
     // gripping it in front of his chest, leant forward from the hips and turned a little, legs trailing behind him...
     swingClimbReach: { spine: [-0.0175, 0.2, 0.1396], neck: [-0.45, 0, 0], shL: [-3.1765, -0.576, 0.1396], elL: [-0.4363, 0, 0], shR: [-0.8681, 0.4712, -0.6458], elR: [-1.8065, 0, 0],
       hipL: [0.9425, 0.2269, 0.3491], knL: [0.7679, 0, 0], ftL: [0.5, 0, 0], hipR: [1.1694, -0.2793, -0.4014], knR: [1.5, 0, 0], ftR: [0.5, 0, 0], lean: [0.4712, -0.2443, 0] },
+    // ...partway through the pull (climb.midAt): everything about halfway, but that arm's elbow well bent, so his hand
+    // comes straight down the web as a pulling hand does. (Without this pose the arm's angles went straight from
+    // reaching to hauled, the elbow only half bent halfway down, and his hand swung out in front of the web)...
+    swingClimbMid: { spine: [-0.1309, 0.05, 0.0698], neck: [-0.3, 0, 0], shL: [-1.4449, -0.5585, 0.3976], elL: [-1.9616, 0, 0], shR: [-1.647, 0.6807, -0.2531], elR: [-1.165, 0, 0],
+      hipL: [0.8465, 0.1135, 0.4102], knL: [0.6981, 0, 0], ftL: [0.5, 0, 0], hipR: [0.6982, -0.3491, -0.3054], knR: [1.2213, 0, 0], ftR: [0.5, 0, 0], lean: [0.3665, -0.2094, 0] },
     // ...then hauled: that hand drawn down beside him, elbow bent, his back arched and his legs still trailing, the
     // other hand let go and already on its way up the web for its own reach
     swingClimbPull: { spine: [-0.2443, -0.1, 0], neck: [-0.15, 0, 0], shL: [-0.3142, -0.5411, 0.4189], elL: [-1.5708, 0, 0], shR: [-2.426, 0.8901, 0.1396], elR: [-0.5236, 0, 0],
@@ -2776,11 +2786,11 @@ const HERO_MOVES = {
     layoutKickAt: 0.4, layoutKickSpan: 0.6, layoutFlowAt: -0.2, layoutFlowSpan: 0.8
   },
   // Climbing the web as it's taken in (see climbWeb): he climbs once at least minHaul metres of it have to come in,
-  // at `pace` hands a second. Of each hand's turn, pullShare is the pull (from poses.swingClimbReach to
-  // swingClimbPull) and the rest the other hand's reach; each pull heaves him `heave` metres up the web, sinking
-  // back as the next hand goes up. `snap` is how fast his joints follow through it (1/s, as the zip has its own) and
+  // at `pace` hands a second. Of each hand's turn, pullShare is the pull (from poses.swingClimbReach through
+  // swingClimbMid, which he's in midAt of the way through the pull, to swingClimbPull) and the rest the other hand's
+  // reach; each pull heaves him `heave` metres up the web, sinking back as the next hand goes up. `snap` is how fast his joints follow through it (1/s, as the zip has its own) and
   // `ease` how long he takes going into the climb and coming out of it (seconds)
-  climb: { minHaul: 0.75, pace: 3, pullShare: 0.55, heave: 0.15, snap: 18, ease: 0.2 },
+  climb: { minHaul: 0.75, pace: 3, pullShare: 0.55, midAt: 0.5, heave: 0.15, snap: 18, ease: 0.2 },
   // The zip, as he's seen doing it: from the reaching pose (poses.zip) to the hauled-through one (poses.zipPull) over
   // `time` seconds. As on a swing his legs and the rest of him change at their own times (kickAt, flowAt: where
   // along the zip, 0 its start and 1 its end; kickSpan, flowSpan: over how much of it), and the whole figure tips
@@ -2971,15 +2981,16 @@ function targetPose(ent, t) {
     const kick = along(W[`${style}KickAt`], W[`${style}KickSpan`]), flow = along(W[`${style}FlowAt`], W[`${style}FlowSpan`]);
     // (every way he rides a web is a pair of poses: going down, going up)
     const pair = SWING_POSES[style] || SWING_POSES.pump;
-    // (less of it, by as much as he's climbing the web instead: reaching with one hand, hauled on it, then reaching
-    // with the other, each pose mirrored for the hand whose turn it is)
+    // (less of it, by as much as he's climbing the web instead: reaching with one hand, pulling on it by way of the
+    // mid-pull pose, hauled, then reaching with the other, each pose mirrored for the hand whose turn it is)
     const climb = web.phase === 'attached' ? web.climbShare : 0;
     addPoseParts(t, P[pair[0]], (1 - kick) * (1 - climb), (1 - flow) * (1 - climb), s);
     addPoseParts(t, P[pair[1]], kick * (1 - climb), flow * (1 - climb), s);
     if (climb > 0) {
       const at = climbAt(web);
-      addPose(t, P.swingClimbReach, climb * (1 - at.pull), at.side);
-      addPose(t, P.swingClimbPull, climb * (at.pull - at.next), at.side);
+      addPose(t, P.swingClimbReach, climb * (1 - at.mid - at.hauled), at.side);
+      addPose(t, P.swingClimbMid, climb * at.mid, at.side);
+      addPose(t, P.swingClimbPull, climb * (at.hauled - at.next), at.side);
       addPose(t, P.swingClimbReach, climb * at.next, -at.side);
     }
     if (web.double) {
