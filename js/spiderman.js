@@ -2714,13 +2714,13 @@ const HERO_MOVES = {
       hipL: [-1.5184, 0.2793, -0.0524], knL: [0, 0, 0], ftL: [-0.2, 0, 0], hipR: [-1.5882, 0, -0.2094], knR: [0.6632, 0, 0], ftR: [0.3, 0, 0] },
     // Climbing the web, hand over hand, when it has to come in for the swing to clear the street (see climbWeb). Two
     // poses, taken in turn by each hand (mirrored for the other). Reaching: this hand high up the web, the other
-    // gripping it in front of his chest, hanging long, looking up it...
-    swingClimbReach: { spine: [-0.1, 0.2, 0.15], neck: [-0.45, 0, 0], shL: [-2.508, 0, -0.115], elL: [-0.1, 0, 0], shR: [-0.8681, 0, 0.5938], elR: [-1.8065, 0, 0],
-      hipL: [-0.5, 0, 0.12], knL: [0.9, 0, 0], ftL: [0.5, 0, 0], hipR: [-1.0, 0, -0.12], knR: [1.5, 0, 0], ftR: [0.5, 0, 0] },
-    // ...then hauled: that hand drawn down to his chest, his knees snatched up under him (clear of the street), the
-    // other hand let go and already on its way up for its own reach
-    swingClimbPull: { spine: [0.3, -0.1, 0], neck: [-0.15, 0, 0], shL: [-0.9321, 0, -0.9], elL: [-2.2235, 0, 0], shR: [-1.9209, 0, 0.1631], elR: [-1.7102, 0, 0],
-      hipL: [-1.7, 0, 0.2], knL: [2.0, 0, 0], ftL: [0.5, 0, 0], hipR: [-1.5, 0, -0.2], knR: [1.9, 0, 0], ftR: [0.5, 0, 0] },
+    // gripping it in front of his chest, leant forward from the hips and turned a little, legs trailing behind him...
+    swingClimbReach: { spine: [-0.0175, 0.2, 0.1396], neck: [-0.45, 0, 0], shL: [-3.1765, -0.576, 0.1396], elL: [-0.4363, 0, 0], shR: [-0.8681, 0.4712, -0.6458], elR: [-1.8065, 0, 0],
+      hipL: [0.9425, 0.2269, 0.3491], knL: [0.7679, 0, 0], ftL: [0.5, 0, 0], hipR: [1.1694, -0.2793, -0.4014], knR: [1.5, 0, 0], ftR: [0.5, 0, 0], lean: [0.4712, -0.2443, 0] },
+    // ...then hauled: that hand drawn down beside him, elbow bent, his back arched and his legs still trailing, the
+    // other hand let go and already on its way up the web for its own reach
+    swingClimbPull: { spine: [-0.2443, -0.1, 0], neck: [-0.15, 0, 0], shL: [-0.3142, -0.5411, 0.4189], elL: [-1.5708, 0, 0], shR: [-2.426, 0.8901, 0.1396], elR: [-0.5236, 0, 0],
+      hipL: [0.7505, 0, 0.4712], knL: [0.6283, 0, 0], ftL: [0.5, 0, 0], hipR: [0.2269, -0.4189, -0.2094], knR: [0.9425, 0, 0], ftR: [0.5, 0, 0], lean: [0.2618, -0.1745, 0] },
     // Between webs. Reaching forward & up for the next one, a knee driven up
     airReach: { spine: [0.2967, -0.5934, 0.192], neck: [0.0698, 0.2269, 0.1222], shL: [-0.4363, -0.8378, 1.1519], elL: [-0.8727, 0, 0], shR: [0.3491, -0.1745, -0.8901], elR: [-1.1519, 0, 0],
       hipL: [-0.7156, 0.2793, 0.3316], knL: [1.3265, 0, 0], ftL: [0.4, 0, 0], hipR: [0.2618, -0.2094, -0.4189], knR: [0.5585, 0, 0], ftR: [0.5, 0, 0] },
