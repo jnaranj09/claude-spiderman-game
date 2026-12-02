@@ -221,7 +221,8 @@ three poses taken in turn by each hand (reaching up it, partway through the pull
 hand comes straight down the web, then hauled on it, legs trailing behind him), the web running
 down through both hands, each pull heaving him a little up it. He climbs while the web is still coming in and he's
 still on his way down, sees out the pair of hands he's on, and goes back to riding the swing. When it's worth a
-climb, its pace, how each hand's turn is shared between pull and reach, the heave and how quickly he goes into it
+climb, its pace, how each hand's turn is shared between pull and reach, the heave, how far his body tips over to a
+web off to one side while he climbs (its own `sideLean`, in place of `feel.webLean`) and how quickly he goes into it
 are `HERO_MOVES.climb`; the poses are `swingClimbReach`, `swingClimbMid` and `swingClimbPull`, and all of it is a move in
 `pose-editor.html`.
 
