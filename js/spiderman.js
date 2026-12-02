@@ -2720,17 +2720,17 @@ const HERO_MOVES = {
     // Climbing the web, hand over hand, when it has to come in for the swing to clear the street (see climbWeb). Two
     // poses, taken in turn by each hand (mirrored for the other). Reaching: this hand high up the web, the other
     // gripping it in front of his chest, leant forward from the hips and turned a little, legs trailing behind him...
-    swingClimbReach: { spine: [-0.0175, 0.2, 0.2618], neck: [-0.9425, 0, 0], shL: [-2.7402, -0.576, 0.1396], elL: [-0.4363, 0, 0], shR: [-0.0349, 0.4363, -0.9599], elR: [-1.8065, 0, 0],
-      hipL: [0.3665, 0.2269, -0.0524], knL: [0.7679, 0, 0], ftL: [0.5, 0, 0], hipR: [0.4363, -0.1047, -0.1396], knR: [1.5, 0, 0], ftR: [0.5, 0, 0], lean: [0.2094, -0.1222, 0] },
+    swingClimbReach: { spine: [-0.0175, 0.2, 0.2618], neck: [-0.9425, 0, -0.2094], shL: [-2.7402, -0.576, 0.1396], elL: [-0.4363, 0, 0], shR: [-0.0349, 0.4363, -0.9599], elR: [-1.8065, 0, 0],
+      hipL: [-0.1222, 0.2269, -0.0524], knL: [0.7679, 0, 0], ftL: [0.5, 0, 0], hipR: [-0.192, -0.1047, -0.1396], knR: [1.1345, 0, 0], ftR: [0.5, 0, 0], lean: [0.2094, -0.1222, 0] },
     // ...partway through the pull (climb.midAt): everything about halfway, but that arm's elbow well bent, so his hand
     // comes straight down the web as a pulling hand does. (Without this pose the arm's angles went straight from
     // reaching to hauled, the elbow only half bent halfway down, and his hand swung out in front of the web)...
     swingClimbMid: { spine: [-0.1309, 0.05, 0.0698], neck: [-0.9599, 0, 0], shL: [-1.4449, -1.0123, -0.2269], elL: [-1.9616, 0, 0], shR: [-1.647, 0.6807, -0.2531], elR: [-1.165, 0, 0],
-      hipL: [1.0472, 0.1135, 0], knL: [0.6981, 0, 0], ftL: [0.5, 0, 0], hipR: [0.2793, -0.3491, -0.2793], knR: [1.2213, 0, 0], ftR: [0.5, 0, 0], lean: [0.3665, -0.0175, 0] },
+      hipL: [0.4887, 0.1135, 0], knL: [0.6981, 0, 0], ftL: [0.5, 0, 0], hipR: [-0.4189, -0.3491, -0.2793], knR: [1.2213, 0, 0], ftR: [0.5, 0, 0], lean: [0.3665, -0.0175, 0] },
     // ...then hauled: that hand drawn down beside him, elbow bent, his back arched and his legs still trailing, the
     // other hand let go and already on its way up the web for its own reach
-    swingClimbPull: { spine: [-0.2443, -0.1, -0.2618], neck: [-0.5934, 0, 0], shL: [-0.3142, -0.5411, 0.0524], elL: [-0.8029, 0, 0], shR: [-2.0769, 0.8901, -0.4538], elR: [-0.5236, 0, 0],
-      hipL: [0.8552, 0, -0.0349], knL: [0.6283, 0, 0], ftL: [0.5, 0, 0], hipR: [-0.6981, -0.2269, -0.2094], knR: [2.0944, 0, 0], ftR: [0.5, 0, 0], lean: [0.2618, -0.1745, 0] },
+    swingClimbPull: { spine: [-0.2443, -0.1, -0.2618], neck: [-0.5934, 0, 0.2618], shL: [-0.3142, -0.5411, 0.0524], elL: [-0.8029, 0, 0], shR: [-2.0769, 0.8901, -0.4538], elR: [-0.5236, 0, 0],
+      hipL: [-0.2094, 0.4538, 0.1396], knL: [0.6283, 0, 0], ftL: [0.5, 0, 0], hipR: [-1.9897, 0.1047, -0.2094], knR: [2.0944, 0, 0], ftR: [0.5, 0, 0], lean: [0.2618, -0.1745, 0] },
     // Between webs. Reaching forward & up for the next one, a knee driven up
     airReach: { spine: [0.2967, -0.5934, 0.192], neck: [0.0698, 0.2269, 0.1222], shL: [-0.4363, -0.8378, 1.1519], elL: [-0.8727, 0, 0], shR: [0.3491, -0.1745, -0.8901], elR: [-1.1519, 0, 0],
       hipL: [-0.7156, 0.2793, 0.3316], knL: [1.3265, 0, 0], ftL: [0.4, 0, 0], hipR: [0.2618, -0.2094, -0.4189], knR: [0.5585, 0, 0], ftR: [0.5, 0, 0] },
@@ -2791,7 +2791,7 @@ const HERO_MOVES = {
   // reach; each pull heaves him `heave` metres up the web, sinking back as the next hand goes up. sideLean is the
   // feel's webLean for as long as he climbs: how much of the way his body tips over to a web off to one side. `snap` is how fast his joints follow through it (1/s, as the zip has its own) and
   // `ease` how long he takes going into the climb and coming out of it (seconds)
-  climb: { minHaul: 0.75, pace: 2.5, pullShare: 0.55, midAt: 0.5, heave: 0.15, sideLean: 0.35, snap: 18, ease: 0.2 },
+  climb: { minHaul: 0.75, pace: 2.5, pullShare: 0.55, midAt: 0.5, heave: 0.15, sideLean: 0.35, snap: 17, ease: 0.2 },
   // The zip, as he's seen doing it: from the reaching pose (poses.zip) to the hauled-through one (poses.zipPull) over
   // `time` seconds. As on a swing his legs and the rest of him change at their own times (kickAt, flowAt: where
   // along the zip, 0 its start and 1 its end; kickSpan, flowSpan: over how much of it), and the whole figure tips
