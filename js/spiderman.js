@@ -2718,22 +2718,22 @@ const HERO_MOVES = {
     swingLayoutUp: { spine: [-0.0698, 0.25, 0.1], neck: [0.35, -0.2, 0], shL: [-3.2987, -0.2443, -0.1745], elL: [-0.4887, 0, 0], shR: [-0.3142, 1.5708, -3.1416], elR: [-0.2094, 0, 0],
       hipL: [-1.5184, 0.2793, -0.0524], knL: [0, 0, 0], ftL: [-0.2, 0, 0], hipR: [-1.5882, 0, -0.2094], knR: [0.6632, 0, 0], ftR: [0.3, 0, 0] },
     // Climbing the web, hand over hand, when it has to come in for the swing to clear the street (see climbWeb). Three
-    // poses, taken in turn by each hand (mirrored for the other). His legs are a spider's, as at the end of a zip:
-    // every haul snatches him up into a wide crouch, knees high and splayed, the hauling side's the higher and
-    // wider; every reach stretches the reaching side long, from its fingertips to its pointed toes, the other knee
-    // still up and out. Reaching: this hand high up the web, the other gripping it in front of his chest; this
-    // side's leg long, the other knee high and wide...
+    // poses, taken in turn by each hand (mirrored for the other). His legs pedal under him the way a climber's or a
+    // runner's do, each knee coming up on the side of the hand that's hauling: highest as that hand gets to his
+    // chest, when the other arm and the other leg make one long line from fingertips to pointed toes. So his legs
+    // pass each other as a hand reaches the top. Reaching: this hand high up the web, the other gripping it in
+    // front of his chest; this side's knee starting up, heel tucked, the other leg on its way down...
     swingClimbReach: { spine: [-0.0175, 0.2, 0.2618], neck: [-0.9425, 0, -0.2094], shL: [-2.7402, -0.576, 0.1396], elL: [-0.4363, 0, 0], shR: [-0.0349, 0.4363, -0.9599], elR: [-1.8065, 0, 0],
-      hipL: [-0.3, 0, 0.45], knL: [0.55, 0, 0], ftL: [0.8, 0, 0], hipR: [-1.9, 0, -1], knR: [2.2, 0, 0], ftR: [0.7, 0, 0], lean: [0.2094, -0.1222, 0] },
+      hipL: [-0.25, 0.1, 0.12], knL: [1.25, 0, 0], ftL: [0.6, 0, 0], hipR: [-0.75, -0.15, -0.3], knR: [1.1, 0, 0], ftR: [0.6, 0, 0], lean: [0.2094, -0.1222, 0] },
     // ...partway through the pull (climb.midAt): that arm's elbow well bent, so his hand comes straight down the web
-    // as a pulling hand does, that side's knee coming up and out to join the other in the crouch. (Without this pose the arm's angles went straight from
+    // as a pulling hand does, that side's knee most of the way up and the other leg nearly straight. (Without this pose the arm's angles went straight from
     // reaching to hauled, the elbow only half bent halfway down, and his hand swung out in front of the web)...
     swingClimbMid: { spine: [-0.1309, 0.05, 0.0698], neck: [-0.9599, 0, 0], shL: [-1.4449, -1.0123, -0.2269], elL: [-1.9616, 0, 0], shR: [-1.647, 0.6807, -0.2531], elR: [-1.165, 0, 0],
-      hipL: [-1.3, 0, 0.9], knL: [1.9, 0, 0], ftL: [0.7, 0, 0], hipR: [-1.85, 0, -0.85], knR: [2.2, 0, 0], ftR: [0.7, 0, 0], lean: [0.3665, -0.0175, 0] },
-    // ...then hauled: that hand drawn down beside him, elbow bent, both knees up and wide in the crouch (this side's
-    // highest), the other hand let go and already on its way up the web for its own reach
+      hipL: [-1, 0.2, 0.3], knL: [1.95, 0, 0], ftL: [0.5, 0, 0], hipR: [-0.05, -0.05, -0.1], knR: [0.5, 0, 0], ftR: [0.75, 0, 0], lean: [0.3665, -0.0175, 0] },
+    // ...then hauled: that hand drawn down beside him, elbow bent, that side's knee high and turned out a little, the
+    // other hand let go and already on its way up the web for its own reach, the other leg long behind him
     swingClimbPull: { spine: [-0.2443, -0.1, -0.2618], neck: [-0.5934, 0, 0.2618], shL: [-0.3142, -0.5411, 0.0524], elL: [-0.8029, 0, 0], shR: [-2.0769, 0.8901, -0.4538], elR: [-0.5236, 0, 0],
-      hipL: [-2.5, 0, 1.3], knL: [1.95, 0, 0], ftL: [0.7, 0, 0], hipR: [-2, 0, -0.7], knR: [2.2, 0, 0], ftR: [0.7, 0, 0], lean: [0.2618, -0.1745, 0] },
+      hipL: [-1.25, 0.25, 0.35], knL: [1.9, 0, 0], ftL: [0.5, 0, 0], hipR: [0.3, 0, -0.05], knR: [0.25, 0, 0], ftR: [0.8, 0, 0], lean: [0.2618, -0.1745, 0] },
     // Between webs. Reaching forward & up for the next one, a knee driven up
     airReach: { spine: [0.2967, -0.5934, 0.192], neck: [0.0698, 0.2269, 0.1222], shL: [-0.4363, -0.8378, 1.1519], elL: [-0.8727, 0, 0], shR: [0.3491, -0.1745, -0.8901], elR: [-1.1519, 0, 0],
       hipL: [-0.7156, 0.2793, 0.3316], knL: [1.3265, 0, 0], ftL: [0.4, 0, 0], hipR: [0.2618, -0.2094, -0.4189], knR: [0.5585, 0, 0], ftR: [0.5, 0, 0] },
