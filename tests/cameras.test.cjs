@@ -399,3 +399,57 @@ test('a view dragged round or up or down drifts back behind him unless locked; u
   settle(10);
   assert.ok(Math.abs(h.camera.orbitPitchOffset - 0.09) < 0.02 && Math.abs(h.camera.orbitYawOffset) < 0.05, 'unlocked: all the way back');
 });
+
+test('letting go of a swing, the swing cam tips up over Spider-Man by itself, then eases back through the next swing', () => {
+  const start = () => {
+    const h = cameraHarness({
+      position: new Vector3(0, 40, 100), velocity: new Vector3(0, 0, 20), heading: 0, speed: 20, type: 'spider',
+      chaseDistance: 4.6, chaseHeight: 1.7, chaseZoom: 2.4, cameraTargetOffset: new Vector3(0, 1.3, 0),
+      state: 'swing', cameraLock: 0, altitude: 40, swingCam: 'swing', swingRise: 0, swingOnWeb: true
+    });
+    h.camera.setCameraPreset('swing', true);
+    h.time = 0;
+    h.run = (seconds) => { for (let i = 0; i < seconds * 60; i++) h.camera.update(1 / 60, h.time += 1 / 60); };
+    h.height = () => h.camera.camera.position.y - 40;
+    h.back = () => 100 - h.camera.camera.position.z;
+    h.pitch = () => {
+      const c = h.camera.camera;
+      return Math.atan2(c.position.y - c.target.y, Math.hypot(c.position.x - c.target.x, c.position.z - c.target.z));
+    };
+    return h;
+  };
+  const h = start();
+  h.run(5);
+  const height = h.height(), back = h.back(), pitch = h.pitch();
+  // (swingRise is left at 0 all through, to tell this tip from the rise it comes on top of)
+  h.entity.swingOnWeb = false;
+  h.run(0.75);
+  assert.ok(h.height() > height + 1.5, `higher (${(h.height() - height).toFixed(1)} m)`);
+  assert.ok(h.back() < back - 0.2, `and in over him (${(back - h.back()).toFixed(1)} m)`);
+  assert.ok(h.pitch() > pitch + 0.08, `looking down on him more (${(h.pitch() - pitch).toFixed(2)} rad)`);
+  h.entity.swingOnWeb = true; // the next web
+  h.run(0.5);
+  assert.ok(h.height() > height + 1.5, `still up there as the next swing starts (${(h.height() - height).toFixed(1)} m)`);
+  h.run(1.5);
+  const partway = h.height() - height;
+  assert.ok(partway > 0.15 && partway < 1.5, `on its way back through the swing (${partway.toFixed(1)} m)`);
+  h.run(4);
+  assert.ok(Math.abs(h.height() - height) < 0.05, `back where it was (${(h.height() - height).toFixed(2)} m)`);
+  assert.ok(Math.abs(h.pitch() - pitch) < 0.01, 'looking as it did');
+
+  // A view dragged up tips no further than a drag can take it; a locked view doesn't tip at all; landing ends it
+  const dragged = start();
+  dragged.camera.setViewLocked(true);
+  dragged.run(5);
+  const lockedHeight = dragged.height();
+  dragged.entity.swingOnWeb = false;
+  dragged.run(0.75);
+  assert.ok(Math.abs(dragged.height() - lockedHeight) < 0.01, 'a locked view stays as it was put');
+  const landed = start();
+  landed.run(5);
+  landed.entity.swingOnWeb = false;
+  landed.entity.swingCam = 'off';
+  landed.entity.swingOnWeb = false;
+  landed.run(0.1);
+  assert.equal(landed.camera.swingKickHold, 0, 'landing straight off the web: no tip');
+});

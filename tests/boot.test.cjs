@@ -31,7 +31,8 @@ test('native module entry and imports share canonical preloaded URLs on GitHub P
   assert.equal(entries.length, 1);
   assert.equal(entries[0][1], './js/main.js');
   assert.ok(links.includes(entries[0][1]));
-  assert.equal([...html.matchAll(/<script\b/g)].length, 2, 'only the import map and native entry are needed');
+  // (and the few lines that put the version on screen, on their own so it shows whether or not the game loads)
+  assert.equal([...html.matchAll(/<script\b/g)].length, 3, 'only the import map, the native entry and the version label are needed');
   const base = 'https://example.test/slop-newyork/';
   const urls = new Set(links.map((src) => new URL(src, base).href));
   for (const src of links) {

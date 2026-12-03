@@ -19,6 +19,13 @@ const SWING_CAM_LOOK_UP = 0.5;       // m: how much higher it aims up the far si
 const SWING_CAM_LOOK_DOWN = 4;     // m: how much lower it aims up there (looking down more steeply), at the default zoom
 const SWING_CAM_RISE_RATE = 2;     // 1/s: how quickly it rises (and tilts down) as he lets go
 const SWING_CAM_SINK_RATE = 1.6;   // 1/s: how slowly it comes back down (and level) as he falls into the next swing
+// Each time he lets go of a swing the view also tips up over him by itself, the way a short drag down the screen
+// tips it: the camera swings up and in on its orbit round him, looking down on him more. It holds there a moment,
+// then eases back through the next swing, the same as a dragged view does once it's let go
+const SWING_CAM_KICK = 0.25;       // rad: how far it tips (the drag's own limits still apply)
+const SWING_CAM_KICK_HOLD = 1.5;   // s: how long it stays tipped after he lets go
+const SWING_CAM_KICK_IN = 6;       // 1/s: how quickly it tips
+const SWING_CAM_KICK_BACK = 1.5;   // 1/s: how slowly it eases back
 
 const CAMERA_PRESETS = [
   { id: 'chase',       name: '3rd-Person Chase',         short: 'Chase',       category: 'follow', fov: 56 },
@@ -57,6 +64,9 @@ class CameraSystem {
     this.zoomMultiplier = 1.0;
     this.isDragging = false;
     this.userOrbitTimer = 0;
+    // The swing cam's tip up over him as he lets go of a swing (0 .. 1 of SWING_CAM_KICK), and how long it's still held
+    this.swingKick = 0;
+    this.swingKickHold = 0;
 
     this.currentPos = new THREE.Vector3(0, 10, 380);
     this.currentLookAt = new THREE.Vector3(0, 8, 440);
@@ -171,6 +181,26 @@ class CameraSystem {
     this.orbitPitchOffset = 0.09;
     this.zoomMultiplier = 1;
     this.userOrbitTimer = 0;
+    this.swingKick = this.swingKickHold = 0;
+  }
+
+  // The swing cam's tip up over Spider-Man each time he lets go of a swing in mid-air (radians, added to the orbit's
+  // tilt). Not while the view is locked: that view stays as it was put
+  swingKickTilt(entity, dt) {
+    const onWeb = !!entity.swingOnWeb;
+    const swinging = entity.swingCam === 'swing';
+    if (this._kickEntity !== entity) {
+      this._kickEntity = entity;
+      this.swingKick = this.swingKickHold = 0;
+    } else if (this._kickOnWeb && !onWeb && swinging) {
+      this.swingKickHold = SWING_CAM_KICK_HOLD;
+    }
+    this._kickOnWeb = onWeb;
+    if (!swinging || this.viewLocked) this.swingKickHold = 0;
+    const want = this.swingKickHold > 0 ? 1 : 0;
+    this.swingKickHold = Math.max(0, this.swingKickHold - dt);
+    this.swingKick += (want - this.swingKick) * (1 - Math.exp(-dt * (want > this.swingKick ? SWING_CAM_KICK_IN : SWING_CAM_KICK_BACK)));
+    return this.swingKick * SWING_CAM_KICK;
   }
 
   // Which way the camera looks, as a heading (radians, 0 = +Z): Spider-Man's stick is relative to it
@@ -269,7 +299,11 @@ class CameraSystem {
         // (chaseZoom: how far out this entity's view starts, which pinch / wheel zoom then scales)
         const zoom = this.zoomMultiplier * (entity.chaseZoom ?? 1);
         const dist = entity.chaseDistance * zoom * (1 + Math.min(0.25, this.smoothedSpeed * 0.01));
-        let height = entity.chaseHeight * zoom + Math.sin(this.orbitPitchOffset) * dist * 0.85;
+        // (the swing cam tips up over him by itself as he lets go of a swing, within the limits of a dragged view)
+        const orbitPitch = this.activePresetId === 'swing' && spider
+          ? Math.min(0.68, this.orbitPitchOffset + this.swingKickTilt(entity, dt))
+          : this.orbitPitchOffset;
+        let height = entity.chaseHeight * zoom + Math.sin(orbitPitch) * dist * 0.85;
         // The swing cam dips low behind him through each swing and rises above him at its end (eased; dragging the
         // view up or down still tilts it from there)
         if (this.activePresetId === 'swing' && entity.type === 'spider') {
@@ -296,7 +330,7 @@ class CameraSystem {
         const side = entity.cameraSide || 0;
         const lean = Math.min(1, Math.hypot(tilt, side));
         const sideX = Math.cos(totalYaw) * side, sideZ = -Math.sin(totalYaw) * side; // towards his left, scaled
-        const horizDist = (Math.cos(this.orbitPitchOffset) * dist + speedLag) * (1 - 0.35 * lean);
+        const horizDist = (Math.cos(orbitPitch) * dist + speedLag) * (1 - 0.35 * lean);
         desiredPos.set(
           entity.position.x - Math.sin(totalYaw) * horizDist - sideX * dist * 1.25,
           Math.max(0.65, entity.position.y + height - tilt * dist * 1.25),

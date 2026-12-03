@@ -1215,6 +1215,27 @@ test('the swing cam is told to stay low climbing off the ground, then to ride hi
   assert.equal(ent.swingRise, 1, 'up high, looking down');
 });
 
+test('the swing cam is told when he is on a swing and when he has let go of it in mid-air', () => {
+  const controllers = world(avenue(150));
+  controllers.cameraYaw = 0;
+  const ent = spiderEntity(-6, 50, 0, 0);
+  ent.state = 'air';
+  ent.velocity.set(0, 0, 12);
+  assert.equal(ent.swingOnWeb, false);
+  let onWeb = false;
+  for (let i = 0; i < 180 && !onWeb; i++) {
+    step(controllers, ent, 1 / 60, { webRight: true });
+    onWeb = ent.swingOnWeb;
+  }
+  assert.ok(onWeb && ent.web.phase === 'attached', 'on the web');
+  step(controllers, ent, 0.5, { webRight: true });
+  assert.equal(ent.swingOnWeb, true, 'all through the swing');
+  step(controllers, ent, 1 / 30, { webRight: false });
+  assert.equal(ent.state, 'air');
+  assert.equal(ent.swingOnWeb, false, 'let go');
+  assert.equal(ent.swingCam, 'swing', 'and still swinging, as far as the camera goes');
+});
+
 test('steering on the web swings him round without costing the swing its speed or its push', () => {
   const swing = (keys) => {
     const controllers = world(avenue(150));

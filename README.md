@@ -94,7 +94,13 @@ up at the end of a swing. As he lets go it rises above him (5 m) and looks down 
 staying up there through a dive; it sinks back slowly as he falls into the next swing (the lag is a time, so through
 fast swings it trails a little behind, which livens the camera up). Climbing off the ground (the first zips and jumps,
 before any swing) it stays a little below him, looking up past him to aim the webs. It never goes below the street.
-(`SWING_CAM_*` in `js/cameras.js`, all scaled with the zoom.)
+(`SWING_CAM_*` in `js/cameras.js`, all scaled with the zoom.) Each time he lets go of a swing in mid-air the view also tips up over him by itself, the way a short
+drag down the screen tips it (0.25 rad up its orbit round him: higher, a little closer, looking down on him more),
+holds there for a second and a half and eases back through the next swing (`SWING_CAM_KICK` and the three constants
+after it, in `js/cameras.js`). A locked view doesn't tip.
+
+The game's version is shown very small at the top of the screen (`js/version.js`, one number that goes up by one with
+every change pushed: `node tools/stamp-version.mjs` sets it, and a test fails if a change goes without).
 
 **Camera view lock:** dragging the view (or the right stick) turns the camera round him or tilts it up or down;
 shortly after you let go it drifts back behind him at the usual tilt. The padlock button at the top right (next to

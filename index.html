@@ -116,6 +116,14 @@
     </div>
   </div>
 
+  <!-- Which build this is, very small at the top of the screen (styled here, not in the stylesheet, and filled in
+       by its own script, so it shows whatever else did or didn't load) -->
+  <div id="game-version" aria-hidden="true" style="position: fixed; top: max(1px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 10000; font: 600 8px/1 system-ui, sans-serif; letter-spacing: 0.04em; color: #fff; opacity: 0.55; text-shadow: 0 0 2px #000, 0 0 2px #000; pointer-events: none; user-select: none;"></div>
+  <script type="module">
+    import { GAME_VERSION } from './js/version.js';
+    document.getElementById('game-version').textContent = 'v' + GAME_VERSION;
+  </script>
+
   <!-- 3D WebGPU Viewport Container -->
   <main id="canvas-container" aria-label="3D Interactive Slop New York Viewport"></main>
 
