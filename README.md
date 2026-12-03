@@ -219,7 +219,7 @@ A swing whose arc, as thrown, would take him into the street or a roof has its w
 was always so, and it's all the physics there is to it). He's now seen doing it: he climbs the web hand over hand,
 three poses taken in turn by each hand (reaching up it, partway through the pull with that elbow well bent so his
 hand comes straight down the web, then hauled on it; he looks up the web the whole way, chest curled in to it and
-hips tipped back, a knee tucking up high on the side of the hand that's going up it), the web running
+hips tipped back, his legs held tucked up in front of him, both knees high as each pull ends), the web running
 down through both hands, each pull heaving him a little up it. He climbs while the web is still coming in and he's
 still on his way down, sees out the pair of hands he's on, and goes back to riding the swing. When it's worth a
 climb, its pace, how each hand's turn is shared between pull and reach, the heave, how far his body tips over to a
