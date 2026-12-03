@@ -2723,24 +2723,22 @@ const HERO_MOVES = {
     swingLayoutUp: { spine: [-0.0698, 0.25, 0.1], neck: [0.35, -0.2, 0], shL: [-3.2987, -0.2443, -0.1745], elL: [-0.4887, 0, 0], shR: [-0.3142, 1.5708, -3.1416], elR: [-0.2094, 0, 0],
       hipL: [-1.5184, 0.2793, -0.0524], knL: [0, 0, 0], ftL: [-0.2, 0, 0], hipR: [-1.5882, 0, -0.2094], knR: [0.6632, 0, 0], ftR: [0.3, 0, 0] },
     // Climbing the web, hand over hand, when it has to come in for the swing to clear the street (see climbWeb). Three
-    // poses, taken in turn by each hand (mirrored for the other). All through it he's looking up the web, his chest
-    // curled in towards it and his hips tipped back, so he hangs under his hands, and his legs are held tucked up in
-    // front of him: the knee on the pulling hand's side stays high through the whole of that hand's turn, and the
-    // other one comes up to join it over the pull, then drops part of the way as its own hand takes over.
-    // Reaching: this hand high up the web, the other gripping it in front of his chest; this side's knee tucked up
-    // high, heel under him, the other knee up too, a little lower...
-    swingClimbReach: { spine: [0.6283, 0.2, 0.2618], neck: [-0.7156, 0, -0.2094], shL: [-2.7402, -0.576, 0.1396], elL: [-0.4363, 0, 0], shR: [-0.0349, 0.4363, -0.9599], elR: [-1.8065, 0, 0],
-      hipL: [-2.3562, 0.1, 0.5061], knL: [1.9722, 0, 0], ftL: [0.6, 0, 0], hipR: [-1.3614, -0.15, -0.3], knR: [1.1, 0, 0], ftR: [0.6, 0, 0], lean: [-0.6981, -0.1222, 0] },
+    // poses, taken in turn by each hand (mirrored for the other). All through it he's looking up the web with his
+    // back arched and his legs swept back behind him, knees a little bent and toes pointed: one long bow from his
+    // hands to his feet, held, the legs only trading places a little as the hands change over.
+    // Reaching: this hand high up the web, the other gripping it in front of his chest; this side's leg the longer
+    // of the two, the other's knee bent a little more...
+    swingClimbReach: { spine: [-0.3, 0.2, 0.2618], neck: [-0.7156, 0, -0.2094], shL: [-2.7402, -0.576, 0.1396], elL: [-0.4363, 0, 0], shR: [-0.0349, 0.4363, -0.9599], elR: [-1.8065, 0, 0],
+      hipL: [0.2, 0.1, 0.12], knL: [0.6, 0, 0], ftL: [0.8, 0, 0], hipR: [0.45, -0.1, -0.15], knR: [1, 0, 0], ftR: [0.8, 0, 0], lean: [-0.1, -0.1222, 0] },
     // ...partway through the pull (climb.midAt): that arm's elbow well bent, so his hand comes straight down the web
-    // as a pulling hand does, that side's knee still high, its shin swinging out, and the other knee starting up.
-    // (Without this pose the arm's angles went straight from reaching to hauled, the elbow only half bent halfway
-    // down, and his hand swung out in front of the web)...
-    swingClimbMid: { spine: [0.6283, 0.05, 0.0698], neck: [-0.7156, 0, 0], shL: [-1.4449, -1.0123, -0.2269], elL: [-1.9616, 0, 0], shR: [-1.647, 0.6807, -0.2531], elR: [-1.165, 0, 0],
-      hipL: [-1.9373, 0.2, 0.3], knL: [1.2392, 0, 0], ftL: [0.5, 0, 0], hipR: [-0.925, -0.1745, -0.2269], knR: [1.309, 0, 0], ftR: [0.75, 0, 0], lean: [-0.6981, -0.0175, 0] },
-    // ...then hauled: that hand drawn down beside him, elbow bent, both knees up high in front of him, the other
-    // hand let go and already on its way up the web for its own reach
-    swingClimbPull: { spine: [0.6283, -0.1, -0.2618], neck: [-0.7156, 0, 0.2618], shL: [-0.3142, -0.5411, 0.0524], elL: [-0.8029, 0, 0], shR: [-2.0769, 0.8901, -0.4538], elR: [-0.5236, 0, 0],
-      hipL: [-1.7977, 0.25, 0.35], knL: [0.9948, 0, 0], ftL: [0.5, 0, 0], hipR: [-1.9024, -0.192, -0.4363], knR: [1.5533, 0, 0], ftR: [0.8, 0, 0], lean: [-0.6981, 0.0349, 0] },
+    // as a pulling hand does, his legs level with each other. (Without this pose the arm's angles went straight from
+    // reaching to hauled, the elbow only half bent halfway down, and his hand swung out in front of the web)...
+    swingClimbMid: { spine: [-0.3, 0.05, 0.0698], neck: [-0.7156, 0, 0], shL: [-1.4449, -1.0123, -0.2269], elL: [-1.9616, 0, 0], shR: [-1.647, 0.6807, -0.2531], elR: [-1.165, 0, 0],
+      hipL: [0.3, 0.1, 0.12], knL: [0.75, 0, 0], ftL: [0.8, 0, 0], hipR: [0.4, -0.1, -0.15], knR: [0.9, 0, 0], ftR: [0.8, 0, 0], lean: [-0.1, -0.0175, 0] },
+    // ...then hauled: that hand drawn down beside him, elbow bent, that side's knee now the more bent of the two,
+    // the other hand let go and already on its way up the web for its own reach
+    swingClimbPull: { spine: [-0.3, -0.1, -0.2618], neck: [-0.7156, 0, 0.2618], shL: [-0.3142, -0.5411, 0.0524], elL: [-0.8029, 0, 0], shR: [-2.0769, 0.8901, -0.4538], elR: [-0.5236, 0, 0],
+      hipL: [0.4, 0.1, 0.12], knL: [0.95, 0, 0], ftL: [0.8, 0, 0], hipR: [0.25, -0.1, -0.15], knR: [0.65, 0, 0], ftR: [0.8, 0, 0], lean: [-0.1, 0.0349, 0] },
     // Between webs. Reaching forward & up for the next one, a knee driven up
     airReach: { spine: [0.2967, -0.5934, 0.192], neck: [0.0698, 0.2269, 0.1222], shL: [-0.4363, -0.8378, 1.1519], elL: [-0.8727, 0, 0], shR: [0.3491, -0.1745, -0.8901], elR: [-1.1519, 0, 0],
       hipL: [-0.7156, 0.2793, 0.3316], knL: [1.3265, 0, 0], ftL: [0.4, 0, 0], hipR: [0.2618, -0.2094, -0.4189], knR: [0.5585, 0, 0], ftR: [0.5, 0, 0] },
