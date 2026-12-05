@@ -209,6 +209,12 @@ the motion are one table, `HERO_MOVES` (`js/spiderman.js`), shaped live in `pose
 animation code on a made-up state, so you pick a move, drag its timeline (or play it, slowed down), stop on a pose and
 bend his joints.
 
+A shoulder's and a hip's three sliders there are not the game's three angles. The game turns such a joint sideways,
+then about his upright, then forward, and with the middle turn at 90 degrees the other two are the same turn (the arm
+could no longer be opened sideways). The sliders are forward, sideways and a twist about the limb's own length, which
+never gets in the way of the other two; with no twist they are the game's own numbers. The editor works the game's
+angles out of them each time one is moved (`ballSliders`, `ballAngles`); the game itself is as it was.
+
 The rest of how he moves: each joint follows its pose like a damped spring (quick, with a little overshoot and
 settle); on a web he rides one of four ways, each a pair of poses (going down the arc, going up it) with the legs
 snapping through at the bottom: the usual trail-then-pike; a crouch in which he draws the web down in front of him,

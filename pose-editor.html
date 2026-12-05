@@ -295,10 +295,55 @@ const POSE_LABEL = {
 };
 // The joints as sliders: [joint, axis, label, min, max, sign] in degrees shown (sign turns the stored angle so that
 // more always means what the label says, on both sides)
+// (how far each of a shoulder's and a hip's three sliders goes: forward/back, sideways, twist, in degrees)
+const BALL_RANGE = { sh: [[-220, 140], [-90, 200], [-180, 180]], hip: [[-180, 90], [-45, 110], [-90, 90]] };
 const limb = (S, sign) => ({
-  arm: [[`sh${S}`, 'x', 'Arm back (−forward)', -200, 120, 1], [`sh${S}`, 'z', 'Arm out sideways', -40, 180, sign], [`sh${S}`, 'y', 'Arm twist', -90, 90, sign], [`el${S}`, 'x', 'Elbow bend', 0, 150, -1]],
-  leg: [[`hip${S}`, 'x', 'Thigh back (−forward)', -150, 80, 1], [`hip${S}`, 'z', 'Thigh out sideways', -30, 90, sign], [`hip${S}`, 'y', 'Thigh twist', -60, 60, sign], [`kn${S}`, 'x', 'Knee bend', 0, 150, 1], [`ft${S}`, 'x', 'Toes pointed (−pulled up)', -45, 60, 1]]
+  arm: [[`sh${S}`, 'x', 'Arm back (−forward)', ...BALL_RANGE.sh[0], 1], [`sh${S}`, 'z', 'Arm out sideways', ...BALL_RANGE.sh[1], sign], [`sh${S}`, 'y', 'Arm twist (about its own length)', ...BALL_RANGE.sh[2], sign], [`el${S}`, 'x', 'Elbow bend', 0, 150, -1]],
+  leg: [[`hip${S}`, 'x', 'Thigh back (−forward)', ...BALL_RANGE.hip[0], 1], [`hip${S}`, 'z', 'Thigh out sideways', ...BALL_RANGE.hip[1], sign], [`hip${S}`, 'y', 'Thigh twist (about its own length)', ...BALL_RANGE.hip[2], sign], [`kn${S}`, 'x', 'Knee bend', 0, 150, 1], [`ft${S}`, 'x', 'Toes pointed (−pulled up)', -45, 60, 1]]
 });
+// A shoulder or a hip turns three ways. The game keeps them as three angles turned one after the other (sideways,
+// then a turn about his upright, then forward), and with the middle one at 90 degrees the other two become the same
+// turn: the arm could no longer be opened out sideways. So their sliders are these three instead: sideways and
+// forward as the game has them with no twist, and the twist a turn of the limb about its own length, which can
+// never get in the way of the other two. Worked out from the game's angles as the sliders are made, and put back
+// into them (as the nearest of the angles that give the same turn) each time one is moved.
+const BALL = /^(sh|hip)[LR]$/;
+const _ballE = new THREE.Euler(), _ballQ = new THREE.Quaternion();
+const near = (v, ref) => v - Math.round((v - ref) / TAU) * TAU;
+const apart = (o, ref) => o.reduce((d, v, i) => d + (v - ref[i]) ** 2, 0);
+const nearestTo = (ref, options) => options.map((o) => o.map((v, i) => near(v, ref[i])))
+  .reduce((best, o) => (apart(o, ref) < apart(best, ref) ? o : best));
+// (the game's [x, y, z] to [forward/back, sideways, twist]. Two sets of the three give any one turn, and each of them
+// again a full turn round: the one its sliders can show, and of those the nearest to the game's own numbers)
+function ballSliders([x, y, z], joint) {
+  _ballQ.setFromEuler(_ballE.set(x, y, z, 'XYZ'));
+  _ballE.setFromQuaternion(_ballQ, 'XZY');
+  const a = _ballE.x, b = _ballE.z, c = _ballE.y, ref = [x, z, y];
+  const range = BALL_RANGE[joint.slice(0, -1)], side = joint.endsWith('R') ? -1 : 1;
+  const beyond = (v, i) => { const shown = v * DEG * (i ? side : 1); return Math.max(0, range[i][0] - shown, shown - range[i][1]); };
+  const cost = (o) => apart(o, ref) + o.reduce((d, v, i) => d + (beyond(v, i) > 0.5 ? 1000 + beyond(v, i) : 0), 0);
+  const fitted = (o) => o.map((v, i) => [near(v, ref[i]), near(v, ref[i]) - TAU, near(v, ref[i]) + TAU]
+    .reduce((best, w) => (beyond(w, i) < beyond(best, i) - 1e-9 ? w : best)));
+  return [[a, b, c], [a + Math.PI, Math.PI - b, c + Math.PI]].map(fitted).reduce((best, o) => (cost(o) < cost(best) ? o : best));
+}
+// (where each shoulder's and hip's sliders were left, so that they are found there again while the game's angles
+// are still the ones they gave)
+const ballLeft = new Map();
+// (and back: the game's angles for those three. Of the angles that give that turn, the nearest to the sliders' own
+// numbers, which with no twist are the game's as they always were; so the same sliders always give the game the
+// same angles, however they were dragged there)
+function ballAngles([a, b, c]) {
+  _ballQ.setFromEuler(_ballE.set(a, c, b, 'XZY'));
+  const m = new THREE.Matrix4().makeRotationFromQuaternion(_ballQ).elements;
+  const sinY = Math.max(-1, Math.min(1, m[8]));
+  if (Math.abs(sinY) > 1 - 1e-10) {
+    // (the game's middle angle at 90: only the other two's sum, or difference, is set. Share it between them)
+    const up = Math.sign(sinY), spare = near(Math.atan2(m[6], m[5]) - (a + up * b), 0) / 2;
+    return [a + spare, up * Math.PI / 2, b + up * spare];
+  }
+  const x = Math.atan2(-m[9], m[10]), y = Math.asin(sinY), z = Math.atan2(-m[4], m[0]);
+  return nearestTo([a, c, b], [[x, y, z], [x + Math.PI, Math.PI - y, z + Math.PI]]);
+}
 const JOINT_GROUPS = [
   { title: 'Whole body', rows: [['lean', 'y', 'Whole body turned to his left (−right)', -180, 180, 1], ['lean', 'x', 'Lean forward from the hips (back straight)', -40, 100, 1]] },
   { title: 'Chest & head', rows: [['spine', 'x', 'Bend the back forward (−arch)', -45, 80, 1], ['spine', 'y', 'Twist to his left', -50, 50, 1], ['spine', 'z', 'Left shoulder up', -30, 30, 1],
@@ -441,6 +486,20 @@ function buildControls() {
     JOINT_GROUPS.forEach((g, i) => {
       const rows = g.rows.filter(([joint]) => pose[joint]).map(([joint, axis, label, min, max, sign]) => {
         const k = 'xyz'.indexOf(axis);
+        if (BALL.test(joint)) {
+          const key = `${poseName}.${joint}`, n = 'xzy'.indexOf(axis);
+          let left = ballLeft.get(key);
+          if (!left || left.gave.some((angle, i) => Math.abs(angle - pose[joint][i]) > 1e-9)) {
+            left = { at: ballSliders(pose[joint], joint), gave: [...pose[joint]] };
+            ballLeft.set(key, left);
+          }
+          return sliderRow(label, min, max, 1, left.at[n] * DEG * sign, (v) => `${Math.round(v)}°`, (v) => {
+            left.at[n] = v / DEG * sign;
+            ballAngles(left.at).forEach((angle, i) => { pose[joint][i] = angle; });
+            left.gave = [...pose[joint]];
+            changed();
+          });
+        }
         return sliderRow(label, min, max, 1, pose[joint][k] * DEG * sign, (v) => `${Math.round(v)}°`, (v) => { pose[joint][k] = v / DEG * sign; changed(); });
       });
       if (rows.length) box.append(section(g.title, rows, i < 4));
@@ -779,7 +838,7 @@ async function start() {
   status(draft ? 'Picked up your unsaved changes' : 'Ready');
   connectStore();
   window.__movesEditorReady = true;
-  window.__movesEditor = { ent, HERO_MOVES, extras, crawl };
+  window.__movesEditor = { ent, HERO_MOVES, extras, crawl, ballSliders, ballAngles };
 }
 start();
 </script>
