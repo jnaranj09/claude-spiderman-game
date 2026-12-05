@@ -1529,7 +1529,12 @@ test('crawling a wall, a double click of the stick turns him round to perch on i
   assert.equal(spider.HERO_MOVES.wallPerch.time, 0.5);
   assert.equal('nonsense' in spider.HERO_MOVES.wallPerch, false);
   spider.setHeroMoves({ wallPerch: { time: P.time, tip: 0.35, out: 0.16 } });
-  for (const name of ['wallPerch', 'wallZip']) {
+  // (the wall zip goes from its first pose to its second during the pull, and back to the crawl after that)
+  const Z = spider.HERO_MOVES.wallZip;
+  for (const key of ['speed', 'fade', 'into', 'kickAt', 'kickSpan', 'flowAt', 'flowSpan', 'backAt']) assert.ok(Number.isFinite(Z[key]), key);
+  assert.ok(Math.max(Z.kickAt + Z.kickSpan / 2, Z.flowAt + Z.flowSpan / 2) <= Z.backAt + 1e-9, 'all in the second pose before he starts back to the crawl');
+  assert.ok(Z.into < Math.min(Z.kickAt - Z.kickSpan / 2, Z.flowAt - Z.flowSpan / 2) * Z.speed / Z.fade, 'and all in the first before he starts to change');
+  for (const name of ['wallPerch', 'wallZip', 'wallZipPull']) {
     for (const joint of ['spine', 'neck', 'shL', 'shR', 'elL', 'elR', 'hipL', 'hipR', 'knL', 'knR', 'ftL', 'ftR']) {
       const a = spider.HERO_MOVES.poses[name][joint];
       assert.ok(Array.isArray(a) && a.length === 3 && a.every(Number.isFinite), `${name}.${joint}`);

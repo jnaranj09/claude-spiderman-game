@@ -2785,12 +2785,17 @@ const HERO_MOVES = {
       hipL: [-1.2424, 0.9191, 0.8851], knL: [0.7505, 0, 0], ftL: [0.23, 0, 0], hipR: [-2.3116, 0.0352, -1.2237], knR: [2.4292, 0, 0], ftR: [-0.7737, 0, 0], lean: [0, 0.0175, 0] },
     // Perched on a wall, his back to it, looking down at the street: his hips against it, knees wide, both feet and
     // one hand on it (his left; mirrored, the right), the other arm resting over its knee
-    wallPerch: { spine: [0.3, 0, 0], neck: [0.35, 0, 0], shL: [1.2105, 0.0199, 0.9422], elL: [-0.7046, 0, 0], shR: [-0.0589, -0.0044, -0.8303], elR: [-1.3758, 0, 0],
-      hipL: [-1.493, -0.3524, 0.9745], knL: [2.5164, 0, 0], ftL: [0.2765, 0, 0], hipR: [-1.493, 0.3524, -0.9745], knR: [2.5164, 0, 0], ftR: [0.2765, 0, 0] },
-    // Pulled along a wall by a web, head first: the arm that fired stretched out ahead on the web (his left; mirrored,
-    // the right), the other hand skimming the wall by his hip, his body flat to it and his legs trailing
+    wallPerch: { spine: [0.3142, 0.2094, 0], neck: [-0.1222, -0.7679, 0], shL: [0.6974, 0.4256, 1.0222], elL: [-0.7046, 0, 0], shR: [-0.0569, -0.0047, -0.768], elR: [-0.6458, 0, 0],
+      hipL: [-1.493, -0.3524, 0.9745], knL: [2.5164, 0, 0], ftL: [0.2765, 0, 0], hipR: [-0.862, -0.198, -0.5172], knR: [1.1868, 0, 0], ftR: [0.2765, 0, 0], lean: [0.1047, 0.0698, 0] },
+    // Pulled along a wall by a web, head first, two poses as in a zip through the air. Reaching: the arm that fired
+    // stretched out ahead on the web (his left; mirrored, the right), the other hand skimming the wall by his hip,
+    // his body flat to it and his legs trailing...
     wallZip: { spine: [-0.15, 0, 0], neck: [-0.7, 0, 0], shL: [0.4223, -0.6387, 3.1416], elL: [-0.2168, 0, 0], shR: [-0.2407, -0.0138, -0.3553], elR: [-0.4421, 0, 0],
       hipL: [-0.5006, -0.01, 0.0542], knL: [0.7837, 0, 0], ftL: [-0.2346, 0, 0], hipR: [-1.0302, -0.6642, -0.5718], knR: [1.2959, 0, 0], ftR: [-0.7854, 0, 0] },
+    // ...then hauled through on it: that arm pulled down past his chest, the other back along his side, legs
+    // straight out behind him and together
+    wallZipPull: { spine: [-0.25, 0, 0], neck: [-0.8, 0, 0], shL: [0.8701, -0.3785, 1.85], elL: [-1.8086, 0, 0], shR: [-0.2209, 0.0067, -0.25], elR: [0, 0, 0],
+      hipL: [-0.4484, 0.0226, 0.0251], knL: [0.6312, 0, 0], ftL: [0.1358, 0, 0], hipR: [-0.4492, -0.0234, -0.0469], knR: [0.6621, 0, 0], ftR: [0.0069, 0, 0] },
     // Between webs. Reaching forward & up for the next one, a knee driven up
     airReach: { spine: [0.2967, -0.5934, 0.192], neck: [0.0698, 0.2269, 0.1222], shL: [-0.4363, -0.8378, 1.1519], elL: [-0.8727, 0, 0], shR: [0.3491, -0.1745, -0.8901], elR: [-1.1519, 0, 0],
       hipL: [-0.7156, 0.2793, 0.3316], knL: [1.3265, 0, 0], ftL: [0.4, 0, 0], hipR: [0.2618, -0.2094, -0.4189], knR: [0.5585, 0, 0], ftR: [0.5, 0, 0] },
@@ -2837,9 +2842,10 @@ const HERO_MOVES = {
   // whole figure tips forward out over the street (rad), and how far out from the wall's face his hips sit (m)
   wallPerch: { time: 0.35, tip: 0.35, out: 0.16 },
   // Pulled along a wall by a web (a web button, crawling): the speed it adds to his crawl (m/s) and how fast that
-  // fades (m/s²), which is how long the pull lasts; how long he takes to get into its pose (s), and how far through
-  // the pull he starts going back to the crawl (0 .. 1)
-  wallZip: { speed: 15, fade: 14, into: 0.12, backAt: 0.45 },
+  // fades (m/s²), which is how long the pull lasts; how long he takes to get into its first pose (s); when, through
+  // the pull (0 its start, 1 its end), his legs and the rest of him go from that pose to the second, as in a zip
+  // through the air (kickAt, kickSpan, flowAt, flowSpan); and how far through it he starts back to the crawl
+  wallZip: { speed: 15, fade: 14, into: 0.1, kickAt: 0.35, kickSpan: 0.25, flowAt: 0.4, flowSpan: 0.3, backAt: 0.7 },
   // A run along a wall. How it looks (rad): `lean` is how far he leans up off the wall, from standing square to it
   // (0: straight out from it sideways, as he'd stand on a floor; a quarter turn: upright, flat alongside it); from
   // that lean his legs angle back in to the wall (`legsIn`), and his chest and head bend on up towards upright
@@ -2919,14 +2925,26 @@ function overPose(t, pose, w, mirror = 1) {
   addPose(t, pose, w, mirror);
 }
 
-// How much of the wall zip's pose he's in, pulled along a wall by a web (see wallZip in the controller): into it over
-// `into` seconds from the shot, and back to the crawl from `backAt` of the way through the pull (which is over when
-// the speed it gave him has faded away)
-function wallZipShare(ent) {
+// Pulled along a wall by a web (see wallZip in the controller): how far through the pull he is, 0 .. 1 (it's over when
+// the speed it gave him has faded away), or -1 not being pulled
+function wallZipThrough(ent) {
   const Z = HERO_MOVES.wallZip, w = ent.wall;
-  if (ent.state !== 'wall' || w.dash <= 0) return 0;
-  const since = Math.max(0, Z.speed - w.dash) / Math.max(0.1, Z.fade), whole = Z.speed / Math.max(0.1, Z.fade);
-  return smoothstep01(since / Math.max(0.02, Z.into)) * (1 - smoothstep01((since / whole - Z.backAt) / Math.max(0.02, 1 - Z.backAt)));
+  if (ent.state !== 'wall' || w.dash <= 0) return -1;
+  return Math.max(0, Math.min(1, 1 - w.dash / Math.max(0.1, Z.speed)));
+}
+// How much of the wall zip's poses he's in, over the crawl: into them over `into` seconds from the shot, and back to
+// the crawl from `backAt` of the way through the pull
+function wallZipShare(ent) {
+  const Z = HERO_MOVES.wallZip, u = wallZipThrough(ent);
+  if (u < 0) return 0;
+  const whole = Z.speed / Math.max(0.1, Z.fade);
+  return smoothstep01(u * whole / Math.max(0.02, Z.into)) * (1 - smoothstep01((u - Z.backAt) / Math.max(0.02, 1 - Z.backAt)));
+}
+// ...and how far from its first pose (reaching) to its second (hauled through) his legs (`part` 'kick') or the rest of
+// him ('flow') are, as in a zip through the air (see zipAlong)
+function wallZipAlong(ent, part) {
+  const Z = HERO_MOVES.wallZip;
+  return smoothstep01((Math.max(0, wallZipThrough(ent)) - Z[`${part}At`]) / Math.max(Z[`${part}Span`], 0.02) + 0.5);
 }
 
 // Adds `pose` into t by weight (t starts from rest: all zeros); `mirror` -1 swaps his sides
@@ -3052,7 +3070,14 @@ function targetPose(ent, t) {
     // perched on the wall, the perch (each mirrored for the hand that fires, or holds on)
     crawlPose(t, ent);
     const zipped = wallZipShare(ent), turned = smoothstep01(ent.wall.perchTurn);
-    if (zipped > 0) overPose(t, P.wallZip, zipped, ent.zip.side > 0 ? 1 : -1);
+    if (zipped > 0) {
+      // (reaching along the web, then hauled through on it: his legs and the rest of him at their own times, as in
+      // a zip through the air)
+      const kick = wallZipAlong(ent, 'kick'), flow = wallZipAlong(ent, 'flow'), s = ent.zip.side > 0 ? 1 : -1;
+      for (const name of JOINTS) { const j = t[name]; j.x *= 1 - zipped; j.y *= 1 - zipped; j.z *= 1 - zipped; }
+      addPoseParts(t, P.wallZip, zipped * (1 - kick), zipped * (1 - flow), s);
+      addPoseParts(t, P.wallZipPull, zipped * kick, zipped * flow, s);
+    }
     if (turned > 0) overPose(t, P.wallPerch, turned, ent.wall.perchSide);
   } else if (ent.state === 'sling') {
     // Drawing the slingshot. He starts in the crouch pose and, as he draws the webs back, leans back against them

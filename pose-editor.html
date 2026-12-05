@@ -252,7 +252,16 @@ const MOVES = [
     },
     note: 'Crawling a wall, a double click of the stick turns him round to perch on it: his back to the wall, looking out over the street, on both feet and one hand. Push the stick and he turns back to crawl on. Nothing pins his hands and feet to the wall, so set them on it by eye (Side shows the wall edge on; Other side swaps the hand that holds).' },
   // (the timeline is the pull, then the crawl he goes back to. Played, the wall goes by at his real speed)
-  { id: 'wallzip', label: 'Wall zip', poses: ['wallZip'], get at() { return [Math.min(HERO_MOVES.wallZip.into, wallZipWhole() * HERO_MOVES.wallZip.backAt)]; },
+  { id: 'wallzip', label: 'Wall zip', poses: ['wallZip', 'wallZipPull'],
+    // (where on the timeline he's all in each pose: the first once he's into it and before his legs or the rest of
+    // him start to change; the second once both have changed and before he starts back to the crawl)
+    get at() {
+      const Z = HERO_MOVES.wallZip, whole = wallZipWhole();
+      const from = Math.min(Z.kickAt - Z.kickSpan / 2, Z.flowAt - Z.flowSpan / 2), to = Math.max(Z.kickAt + Z.kickSpan / 2, Z.flowAt + Z.flowSpan / 2);
+      const first = Math.max(0, Math.min(from * whole, Math.max(Z.into, (Z.into + from * whole) / 2)));
+      const second = Math.min(whole * 0.999, Math.max(to * whole, (to + Math.max(to, Z.backAt)) / 2 * whole));
+      return [first, second];
+    },
     wall: true, onWall: true, wallZip: true, sided: true, view: 'back',
     time: { label: 'Through the pull', min: 0, max: 1.6, loop: true, period: () => 1.6, fmt: (u) => (u <= wallZipWhole() ? `${u.toFixed(2)} s` : 'crawling on') },
     onPose: () => {},
@@ -266,7 +275,7 @@ const MOVES = [
       ent.zip.side = side; ent.zip.time = playing && u < 0.35 ? u : -1;
       ent.zip.anchor.set(-sn * 9, 2.2 + 1.2 + c * 9, 0.4); ent.zip.normal.set(0, 0, -1);
     },
-    note: 'Crawling, a web button with the stick the way he is going shoots a web along the wall that pulls him on, much faster than he crawls. This is the pose he is pulled in: he goes into it as the web catches and back to the crawl as the pull fades. The arm that fired is his left here (Other side swaps it). Press Play to see it at the game’s pace, the wall going by at his real speed; Crawling towards turns the pull another way.' },
+    note: 'Crawling, a web button with the stick the way he is going shoots a web along the wall that pulls him on, much faster than he crawls. Two poses, as in a zip through the air: reaching along the web, then hauled through on it. He goes into the first as the web catches, changes to the second part of the way through the pull (his legs and the rest of him each at their own time), and goes back to the crawl as it fades. The arm that fired is his left here (Other side swaps it). Press Play to see it at the game’s pace, the wall going by at his real speed; Crawling towards turns the pull another way.' },
   { id: 'pump', label: 'Swing: the usual way', poses: ['swingPumpDown', 'swingPumpUp'], at: [-1, 1], sided: true,
     time: { label: 'Along the arc', min: -1, max: 1, fmt: (u) => (u < -0.05 ? 'going down' : u > 0.05 ? 'going up' : 'bottom') }, set: onWeb('pump'), web: 'pump' },
   { id: 'tuck', label: 'Swing: crouched, the web drawn down', poses: ['swingTuckDown', 'swingTuckUp'], at: [-1, 1], sided: true,
@@ -315,7 +324,7 @@ const MOVES = [
   { id: 'glide', label: 'Glide', poses: ['glide'], set: (ent) => { ent.position.set(0, 1.2, 0); ent.state = 'air'; ent.gliding = true; ent.velocity.set(0, -3, 25); } }
 ];
 const POSE_LABEL = {
-  crouch: 'Start (undrawn)', slingBrace: 'Braced (drawn)', perch: 'Perch', brake: 'Brake', heroLanding: 'Knee and fist', wallPerch: 'Perched', wallZip: 'Pulled along',
+  crouch: 'Start (undrawn)', slingBrace: 'Braced (drawn)', perch: 'Perch', brake: 'Brake', heroLanding: 'Knee and fist', wallPerch: 'Perched', wallZip: 'Reaching', wallZipPull: 'Hauled through',
   swingPumpDown: 'Going down', swingPumpUp: 'Going up', swingTuckDown: 'Knees coming up (down)', swingTuckUp: 'Crouch, web hand low (up)', swingStrideDown: 'Mid-step (down)', swingStrideUp: 'High kick (up)', swingLayoutDown: 'Arched, legs trailing (down)', swingLayoutUp: 'One knee up (up)',
   airReach: 'Rising: reach', airFloat: 'Top: float', airArrow: 'Arrow', airSpread: 'Falling: spread', diveSwan: 'Swan (slow)', diveDart: 'Dart (fast)',
   swingClimbReach: 'Reaching (this hand up the web)', swingClimbMid: 'Mid-pull (elbow bent)', swingClimbPull: 'Hauled (hand at his chest)',
@@ -406,7 +415,10 @@ const WALLPERCH_ROWS = [
 ];
 const WALLZIP_ROWS = [
   ['speed', 'Speed the pull adds to his crawl', 4, 30, 0.5, 'mps', 'pull'], ['fade', 'How fast it fades, m/s each second (higher: a shorter pull)', 5, 40, 0.5, 'x', 'pull'],
-  ['into', 'Into the pose over', 0.02, 0.6, 0.01, 's', 'pull'], ['backAt', 'Starts back to the crawl this far through the pull', 0, 100, 1, '%', 'pull']
+  ['into', 'Into the first pose over', 0.02, 0.6, 0.01, 's', 'pull'],
+  ['kickSpan', 'Legs: the change takes', 2, 100, 1, '%', 'pull'], ['kickAt', 'Legs: change centred at', 0, 100, 1, '%', 'pull'],
+  ['flowSpan', 'Arms, chest, head: change takes', 2, 100, 1, '%', 'pull'], ['flowAt', 'Arms, chest, head: change centred at', 0, 100, 1, '%', 'pull'],
+  ['backAt', 'Starts back to the crawl at', 0, 100, 1, '%', 'pull']
 ];
 const WALLRUN_COST_ROWS = [
   ['hitLoss', 'Hitting it: speed rubbed off, as a share of how hard he hits it', 0, 100, 1, '%', 'hit'],
@@ -606,7 +618,7 @@ function buildControls() {
   if (move.wallZip) {
     const show = () => () => { setU(0); if (!playing) setPlaying(true); };
     box.append(section('Wall zip: the pull', WALLZIP_ROWS.map((r) => tableRow(HERO_MOVES.wallZip, r, show(r[6]))), true,
-      'Drag one and the web fires again. The pull adds its speed to his crawl at once and fades from there, so speed over fade is how long it lasts (as it is, just over a second). He takes the pose as the web catches, and starts back to the crawl part of the way through. His joints follow at the crawl’s own snap and settle (under Wall crawl).'));
+      'Drag one and the web fires again. The pull adds its speed to his crawl at once and fades from there, so speed over fade is how long it lasts (as it is, just over a second). He takes the first pose as the web catches, goes from it to the second during the pull (0% is the moment he fires, 100% the end of the pull), and starts back to the crawl part of the way through: keep that after the changes, or the second pose is never all there. His joints follow at the crawl’s own snap and settle (under Wall crawl).'));
   }
   if (move.wallRun) {
     const rows = (list) => list.map((r) => tableRow(HERO_MOVES.wallRun, r, wallRunShow(r[6])));
