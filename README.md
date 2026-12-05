@@ -54,7 +54,10 @@ stop and clings on. Holding a web button kicks off and swings on; running up to 
 roof. Touching a wall slowly makes him **cling**.
 Then the stick crawls him: up climbs head-first with long alternating reaches, down goes head-first down the
 wall, slower and splayed, and the sides crawl sideways. Let go of the stick and he holds still. Climbing to the
-top vaults onto the roof and crawling down to the street stands him up. A web button while crawling, with the
+top vaults onto the roof and crawling down to the street stands him up. The crawl is a stride between a key pose and
+its own mirror image (`crawlUp` climbing and sideways, `crawlDown` head first down, in `HERO_MOVES.poses`: both set
+his palms and toes on the wall, the hand and foot that are stepping lifting off it), with its speeds, stride and
+turn-over in `HERO_MOVES.crawl`; all of it can be shaped in the moves editor (Wall crawl). A web button while crawling, with the
 stick the way he's crawling (or facing), shoots a web along the wall that pulls him on, much faster than he
 crawls; with the stick the other way he jumps off the building, out into the street; with the stick centred he
 kicks off and carries on.

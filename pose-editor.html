@@ -225,6 +225,18 @@ const MOVES = [
   { id: 'slide', label: 'Wall slide', poses: ['slide'], tilt: ['slideLean', 'slideTurn'], wall: true, view: 'top',
     set: (ent, u, side) => onWall(ent, -side, 0, -side),
     note: 'The wall is behind him. Slide lean is what brings the trailing hand onto the wall.' },
+  // (the timeline is one stride; the slider under it turns him from head up, through sideways, to head first down)
+  { id: 'crawl', label: 'Wall crawl', poses: ['crawlUp', 'crawlDown'], at: [0.25, 0.25], crawl: true, wall: true, view: 'back', sided: true,
+    time: { label: 'Stride', min: 0, max: 1, loop: true, fmt: (u) => `${Math.round(u * 100)}%`,
+      period: (m) => { const C = HERO_MOVES.crawl; return TAU / Math.max(0.5, C.stride * (m.crawlDir > 2 ? C.downSpeed : m.crawlDir > 0.8 ? C.sideSpeed : C.upSpeed)); } },
+    // (picking a pose turns him to where the crawl is all that pose)
+    onPose: (i) => setCrawlDir(i ? 180 : 0),
+    set: (ent, u, side, m) => {
+      ent.position.set(0, 2.2, 0); ent.state = 'wall';
+      const w = ent.wall; w.nx = 0; w.nz = -1; w.angle = m.crawlDir * side; w.move = 1; w.dash = 0;
+      ent.climbPhase = u * TAU;
+    },
+    note: 'A stride goes from the pose to its own mirror image and back, so you only shape one end of it: his left hand and right foot furthest on. Climbing and going sideways use the first pose; head first down the wall uses the second. Drag Crawling towards to turn him over and see him go from one to the other. Other side turns him the other way round.' },
   { id: 'pump', label: 'Swing: the usual way', poses: ['swingPumpDown', 'swingPumpUp'], at: [-1, 1], sided: true,
     time: { label: 'Along the arc', min: -1, max: 1, fmt: (u) => (u < -0.05 ? 'going down' : u > 0.05 ? 'going up' : 'bottom') }, set: onWeb('pump'), web: 'pump' },
   { id: 'tuck', label: 'Swing: crouched, the web drawn down', poses: ['swingTuckDown', 'swingTuckUp'], at: [-1, 1], sided: true,
@@ -277,6 +289,7 @@ const POSE_LABEL = {
   swingPumpDown: 'Going down', swingPumpUp: 'Going up', swingTuckDown: 'Knees coming up (down)', swingTuckUp: 'Crouch, web hand low (up)', swingStrideDown: 'Mid-step (down)', swingStrideUp: 'High kick (up)', swingLayoutDown: 'Arched, legs trailing (down)', swingLayoutUp: 'One knee up (up)',
   airReach: 'Rising: reach', airFloat: 'Top: float', airArrow: 'Arrow', airSpread: 'Falling: spread', diveSwan: 'Swan (slow)', diveDart: 'Dart (fast)',
   swingClimbReach: 'Reaching (this hand up the web)', swingClimbMid: 'Mid-pull (elbow bent)', swingClimbPull: 'Hauled (hand at his chest)',
+  crawlUp: 'Climbing & sideways', crawlDown: 'Head first down',
   zip: 'Reaching (start)', zipPull: 'Hauled through (end)', flip: 'Tuck', glide: 'Glide'
 };
 // The joints as sliders: [joint, axis, label, min, max, sign] in degrees shown (sign turns the stored angle so that
@@ -324,6 +337,15 @@ const CLIMB_ROWS = [
   ['snap', 'Snap during the climb', 6, 40, 0.5, 'x'],
   ['ease', 'Going into the climb and out of it takes', 0.05, 0.6, 0.01, 's']
 ];
+// The crawl on a wall: his speed each way, the length of his stride, the hands' lift and how he turns over
+const CRAWL_ROWS = [
+  ['upSpeed', 'Speed climbing', 1, 9, 0.1, 'mps'], ['downSpeed', 'Speed going down', 1, 9, 0.1, 'mps'], ['sideSpeed', 'Speed sideways', 1, 9, 0.1, 'mps'],
+  ['stride', 'Steps per metre (more: shorter, quicker steps)', 0.8, 6, 0.05, 'x2'],
+  ['lift', 'Reaching hand comes off the wall (climbing)', 0, 40, 1, 'deg'], ['liftDown', 'Reaching hand comes off the wall (head first down)', 0, 40, 1, 'deg'],
+  ['footLift', 'Stepping foot comes off the wall', 0, 40, 1, 'deg'],
+  ['turn', 'How quickly he turns to the way he crawls', 2, 20, 0.5, 'x'],
+  ['downFrom', 'Starts going over to the head-first pose once turned', 60, 170, 1, 'deg'], ['downBy', 'All the way in it once turned', 70, 180, 1, 'deg']
+];
 const ZIP_TILT_ROWS = [['leanStart', 'Whole figure tipped forward at the start', -20, 100, 1, 'deg'], ['leanEnd', 'Whole figure tipped forward at the end', -20, 100, 1, 'deg']];
 const FEEL_ROWS = [
   ['stiffness', 'Snap', 6, 40, 0.5, 'x'], ['swingStiffness', 'Snap on a web: arms, chest, head', 3, 30, 0.5, 'x'], ['swingLegStiffness', 'Snap on a web: legs', 3, 40, 0.5, 'x'], ['damping', 'Settle (low: bouncy)', 0.3, 1, 0.01, 'x2'],
@@ -341,14 +363,20 @@ const UNIT = {
   x: { to: (v) => v, from: (v) => v, fmt: (v) => v.toFixed(1) },
   x2: { to: (v) => v, from: (v) => v, fmt: (v) => v.toFixed(2) },
   s: { to: (v) => v, from: (v) => v, fmt: (v) => `${v.toFixed(2)} s` },
-  m: { to: (v) => v, from: (v) => v, fmt: (v) => `${v.toFixed(2)} m` }
+  m: { to: (v) => v, from: (v) => v, fmt: (v) => `${v.toFixed(2)} m` },
+  mps: { to: (v) => v, from: (v) => v, fmt: (v) => `${v.toFixed(1)} m/s` }
 };
 
 // ---- State ----------------------------------------------------------------------------------------------------------
 const DRAFT_KEY = 'spidey-moves-draft-v4';
 let sideWeb = true, floorWebs = false, seq = false, seqT = 0, turning = false, turnYaw = 0;
 let move = MOVES[0], poseName = null, u = 0, playing = false, speed = 1, side = 1, replay = 0;
-const extras = { pace: 13 };
+const extras = { pace: 13, crawlDir: 0 };
+function setCrawlDir(deg) {
+  extras.crawlDir = deg / DEG;
+  const input = $('dirRow') && $('dirRow').querySelector('input');
+  if (input) { input.value = deg; input.dispatchEvent(new Event('input')); }
+}
 function saveDraft() { try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ moves: clone(HERO_MOVES), at: Date.now() })); } catch (e) { /* storage off */ } }
 function loadDraft() { try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); return d && d.moves ? d : null; } catch (e) { return null; } }
 let saveTimer = 0;
@@ -396,6 +424,8 @@ function buildControls() {
     'His legs and the rest of him go from the first pose to the second at their own times. A short kick near the bottom with a long change for the arms, chest and head is how a person rides a swing. Drag the timeline to see it. Each swing keeps its own timing: changing it here leaves the other swings as they are.'));
   if (move.climb) box.append(section('The climb', CLIMB_ROWS.map((r) => tableRow(HERO_MOVES.climb, r)), true,
     'He climbs for as long as the web is still coming in (a second or two of the way down), then sees out the pair of hands he’s on and goes back to riding the swing. Each hand’s turn is a pull (from the first pose through the second to the third) and then the other hand’s reach (on to the first pose, mirrored). Press Play a whole swing to see it where the game has it.'));
+  if (move.crawl) box.append(section('The crawl', CRAWL_ROWS.map((r) => tableRow(HERO_MOVES.crawl, r)), true,
+    'The speeds are how fast he really moves on a wall in the game with the stick held right over. Steps per metre sets how many strides that takes: his limbs go faster as he does.'));
   if (move.zip) {
     box.append(section('Timing through the zip', ZIP_ROWS.map((r) => tableRow(HERO_MOVES.zip, r)), true,
       'He goes from the first pose to the second during the zip: his legs and the rest of him each at their own time, as on a swing. 0% is the moment he fires, 100% the end of the zip. The web is seen until he lets it go, so it follows the zip’s length.'));
@@ -417,6 +447,7 @@ function buildPoseKeys() {
       poseName = name;
       // (to where on the timeline the move is all this pose)
       if (move.at) setU(move.at[i]);
+      if (move.onPose) move.onPose(i);
       setPlaying(false); setSeq(false);
       buildPoseKeys(); buildControls();
     });
@@ -457,6 +488,7 @@ function pickMove(id) {
   setU(move.at ? move.at[0] : move.time ? move.time.min : 0);
   setPlaying(false);
   if ($('paceRow')) $('paceRow').hidden = move.id !== 'gait';
+  if ($('dirRow')) { $('dirRow').hidden = !move.crawl; if (move.crawl) setCrawlDir(0); }
   wall.visible = wallGrid.visible = Boolean(move.wall);
   if (move.view) setView(move.view);
   else if (orbit.view === 'top') setView('three');
@@ -610,6 +642,10 @@ function wireMoves() {
   const paceRow = sliderRow('Pace', 0, 13, 0.1, extras.pace, (v) => `${v.toFixed(1)} m/s`, (v) => { extras.pace = v; });
   paceRow.id = 'paceRow'; paceRow.style.padding = '0 12px 10px';
   $('moveNote').after(paceRow);
+  // (and so does which way he's crawling, on a wall)
+  const dirRow = sliderRow('Crawling towards', 0, 180, 1, 0, (v) => (v < 20 ? 'up' : v > 160 ? 'down' : v > 70 && v < 110 ? 'sideways' : `${Math.round(v)}° from up`), (v) => { extras.crawlDir = v / DEG; });
+  dirRow.id = 'dirRow'; dirRow.style.padding = '0 12px 10px'; dirRow.hidden = true;
+  paceRow.after(dirRow);
 }
 
 // ---- Keeping it -------------------------------------------------------------------------------------------------------
@@ -617,7 +653,7 @@ const r4 = (v) => Math.round(v * 10000) / 10000;
 function rounded(moves) {
   const out = clone(moves);
   for (const name in out.poses) for (const joint in out.poses[name]) out.poses[name][joint] = out.poses[name][joint].map(r4);
-  for (const g of ['gait', 'tilt', 'swing', 'climb', 'zip', 'feel']) for (const k in out[g]) out[g][k] = r4(out[g][k]);
+  for (const g of ['gait', 'tilt', 'swing', 'crawl', 'climb', 'zip', 'feel']) for (const k in out[g]) out[g][k] = r4(out[g][k]);
   return out;
 }
 let db = null;
@@ -696,7 +732,7 @@ async function start() {
   status(draft ? 'Picked up your unsaved changes' : 'Ready');
   connectStore();
   window.__movesEditorReady = true;
-  window.__movesEditor = { ent, HERO_MOVES };
+  window.__movesEditor = { ent, HERO_MOVES, extras };
 }
 start();
 </script>

@@ -68,9 +68,7 @@ const RELEASE_RISE = 0.5;        // a held swing lets go once he's up past this 
 const RELEASE_LIFT_CEILING = 68; // m above the street: the release's upward fling fades out towards this height
 const DIVE_GRAVITY = 48.4 / GRAVITY; // gravity multiplier while diving (a dive pulls at 48 m/s², whatever a fall does)
 const DIVE_MAX_FALL = 60;        // m/s
-const CRAWL_UP_SPEED = 4.2;      // m/s on a wall, only while the stick is held
-const CRAWL_DOWN_SPEED = 3.2;
-const CRAWL_SIDE_SPEED = 3.6;
+// (how fast he crawls a wall, his stride and how he turns on it: HERO_MOVES.crawl)
 const WALL_RUN_MIN_SPEED = 9;    // hitting a wall faster than this runs along / up it
 const WALL_RUN_STEER = 3.5;      // how fast the stick turns a run across the wall's face (1/s)
 const WALL_RUN_BRAKE = 7;        // m/s² a run loses with the stick let go (until he stops and clings on)
@@ -2213,15 +2211,16 @@ function updateSpiderMan(controllers, ent, dt) {
     const lx = -w.nz, lz = w.nx;
     const vert = fwdIn - backIn;
     if (Math.hypot(vert, turn) > 0.12) {
-      const vy = vert * (vert > 0 ? CRAWL_UP_SPEED : CRAWL_DOWN_SPEED);
-      const vs = turn * CRAWL_SIDE_SPEED;
+      const C = HERO_MOVES.crawl;
+      const vy = vert * (vert > 0 ? C.upSpeed : C.downSpeed);
+      const vs = turn * C.sideSpeed;
       v.set(lx * vs, vy, lz * vs);
       // The body turns head first towards where he crawls (round through the side, never flipping over)
       let diff = Math.atan2(vs, vy) - w.angle;
       diff -= Math.round(diff / (Math.PI * 2)) * Math.PI * 2;
-      w.angle += diff * (1 - Math.exp(-dt * 7));
+      w.angle += diff * (1 - Math.exp(-dt * C.turn));
       w.move = Math.hypot(vs, vy);
-      ent.climbPhase += dt * w.move * 2.4;
+      ent.climbPhase += dt * w.move * C.stride;
     } else {
       v.set(0, 0, 0);
       w.move = 0;
@@ -2233,7 +2232,7 @@ function updateSpiderMan(controllers, ent, dt) {
       v.z += lz * w.dashS * w.dash;
       w.dash = Math.max(0, w.dash - WALL_ZIP_DECAY * dt);
       w.angle += angleDiff(Math.atan2(w.dashS, w.dashV), w.angle) * (1 - Math.exp(-dt * 10));
-      w.move = Math.max(w.move, CRAWL_UP_SPEED);
+      w.move = Math.max(w.move, HERO_MOVES.crawl.upSpeed);
     }
     p.addScaledVector(v, dt);
     ent.heading = Math.atan2(-w.nx, -w.nz);
@@ -2543,38 +2542,34 @@ function setPose(t, name, x, y, z) {
   j.x = x; j.y = y; j.z = z;
 }
 
-// Crawling a wall, chest to it. `down`: head first down the wall, wary and splayed (shorter reaches, arms wide,
-// knees out like a spider); otherwise the long alternating reach of a climb. Diagonal limbs move together.
-function crawlPose(t, ent, down) {
-  const c = Math.sin(ent.climbPhase);
-  const lift = Math.max(0, Math.cos(ent.climbPhase)); // the reaching hand comes off the wall
-  if (down) {
-    setPose(t, 'spine', 0.3, 0, 0);
-    setPose(t, 'neck', -0.75, 0, 0);
-    setPose(t, 'shL', -0.75 - lift * 0.2, 0, 1.75 + c * 0.3);
-    setPose(t, 'shR', -0.75 - (1 - lift) * 0.2, 0, -1.75 + c * 0.3);
-    setPose(t, 'elL', -1.25 + c * 0.25, 0, 0);
-    setPose(t, 'elR', -1.25 - c * 0.25, 0, 0);
-    setPose(t, 'hipL', -0.75 - c * 0.3, 0, 0.85);
-    setPose(t, 'hipR', -0.75 + c * 0.3, 0, -0.85);
-    setPose(t, 'knL', 2.0 + c * 0.2, 0, 0);
-    setPose(t, 'knR', 2.0 - c * 0.2, 0, 0);
-    setPose(t, 'ftL', -0.4, 0, 0);
-    setPose(t, 'ftR', -0.4, 0, 0);
-  } else {
-    setPose(t, 'spine', 0.12, 0, 0);
-    setPose(t, 'neck', -0.55, 0, 0);
-    setPose(t, 'shL', -0.35 - lift * 0.15, 0, 2.35 + c * 0.5);
-    setPose(t, 'shR', -0.35 - (1 - lift) * 0.15, 0, -2.35 + c * 0.5);
-    setPose(t, 'elL', -0.85 + c * 0.45, 0, 0);
-    setPose(t, 'elR', -0.85 - c * 0.45, 0, 0);
-    setPose(t, 'hipL', -1.25 + c * 0.5, 0, 0.6);
-    setPose(t, 'hipR', -1.25 - c * 0.5, 0, -0.6);
-    setPose(t, 'knL', 1.85 - c * 0.45, 0, 0);
-    setPose(t, 'knR', 1.85 + c * 0.45, 0, 0);
-    setPose(t, 'ftL', -0.3, 0, 0);
-    setPose(t, 'ftR', -0.3, 0, 0);
-  }
+// Crawling a wall, chest to it: a stride that goes from one key pose to its own mirror image and back, so diagonal
+// limbs move together (the pose is the end of the stride with his left hand and right foot furthest on). Climbing,
+// and going sideways, it's poses.crawlUp, the long alternating reach of a climb; head first down the wall it's
+// poses.crawlDown, wary and splayed (shorter reaches, arms wide, knees out like a spider). He goes from the one to
+// the other as his body turns over to head down (see crawlDownShare). Each hand comes a little off the wall as it
+// travels on to its next hold
+function crawlPose(t, ent) {
+  const C = HERO_MOVES.crawl, P = HERO_MOVES.poses;
+  const c = Math.sin(ent.climbPhase), k = Math.cos(ent.climbPhase);
+  const down = crawlDownShare(ent.wall.angle), left = 0.5 + 0.5 * c;
+  addPose(t, P.crawlUp, (1 - down) * left, 1);
+  addPose(t, P.crawlUp, (1 - down) * (1 - left), -1);
+  addPose(t, P.crawlDown, down * left, 1);
+  addPose(t, P.crawlDown, down * (1 - left), -1);
+  // (the hand and the foot that are travelling on, a diagonal pair, come off the wall: the arm swung back from it at
+  // the shoulder, the thigh at the hip)
+  const lift = mix(C.lift, C.liftDown, down);
+  t.shL.x -= Math.max(0, k) * lift;
+  t.shR.x -= Math.max(0, -k) * lift;
+  t.hipR.x += Math.max(0, k) * C.footLift;
+  t.hipL.x += Math.max(0, -k) * C.footLift;
+}
+// How much of the head-first-down crawl he's in (0 .. 1), by how far his body has turned from head up (`angle`,
+// radians): none of it until he's past crawl.downFrom, all of it by crawl.downBy
+function crawlDownShare(angle) {
+  const C = HERO_MOVES.crawl;
+  const turned = Math.abs(wrapAngle(angle));
+  return smoothstep01((turned - C.downFrom) / Math.max(0.01, C.downBy - C.downFrom));
 }
 
 const TAU = Math.PI * 2;
@@ -2739,6 +2734,15 @@ const HERO_MOVES = {
     // the other hand let go and already on its way up the web for its own reach
     swingClimbPull: { spine: [-0.3, -0.1, -0.2618], neck: [-0.7156, 0, 0.2618], shL: [-0.3142, -0.5411, 0.0524], elL: [-0.8029, 0, 0], shR: [-2.0769, 0.8901, -0.4538], elR: [-0.5236, 0, 0],
       hipL: [0.4, 0.1, 0.12], knL: [0.95, 0, 0], ftL: [0.8, 0, 0], hipR: [0.25, -0.1, -0.15], knR: [0.65, 0, 0], ftR: [0.8, 0, 0], lean: [-0.1, 0.0349, 0] },
+    // Crawling a wall (see crawlPose): the end of a stride, left hand and right foot furthest on; the other end is
+    // its mirror image. Both poses put his palms and his toes on the wall (0.3 m in front of his hips) with elbows,
+    // knees and heels clear of it. Climbing and going sideways: a long reach above his head, the other hand low
+    // with its elbow well bent, the knee under the reaching hand's far side drawn up high and out, the other leg long...
+    crawlUp: { spine: [0.12, 0, 0], neck: [-0.55, 0, 0], shL: [-0.161, -0.3935, 2.6985], elL: [-0.6089, 0, 0], shR: [-0.5882, -0.2947, -1.202], elR: [-1.7787, 0, 0],
+      hipL: [-1.5996, 0.6396, 1.2032], knL: [1.4032, 0, 0], ftL: [0.23, 0, 0], hipR: [-2.1045, 0.0352, -1.2237], knR: [2.4292, 0, 0], ftR: [-0.7737, 0, 0] },
+    // ...and head first down the wall: arms out wide and bent, knees out to the sides like a spider's, back rounded
+    crawlDown: { spine: [0.3, 0, 0], neck: [-0.75, 0, 0], shL: [-1.2577, -0.0756, 1.5979], elL: [-1.3407, 0, 0], shR: [-0.8048, -0.4304, -1.1995], elR: [-1.4101, 0, 0],
+      hipL: [-1.9778, 0.3753, 1.5109], knL: [1.7356, 0, 0], ftL: [-0.4949, 0, 0], hipR: [-2.2658, 0.1723, -1.3264], knR: [2.2052, 0, 0], ftR: [-0.7854, 0, 0] },
     // Between webs. Reaching forward & up for the next one, a knee driven up
     airReach: { spine: [0.2967, -0.5934, 0.192], neck: [0.0698, 0.2269, 0.1222], shL: [-0.4363, -0.8378, 1.1519], elL: [-0.8727, 0, 0], shR: [0.3491, -0.1745, -0.8901], elR: [-1.1519, 0, 0],
       hipL: [-0.7156, 0.2793, 0.3316], knL: [1.3265, 0, 0], ftL: [0.4, 0, 0], hipR: [0.2618, -0.2094, -0.4189], knR: [0.5585, 0, 0], ftR: [0.5, 0, 0] },
@@ -2793,6 +2797,13 @@ const HERO_MOVES = {
     strideKickAt: 0.4, strideKickSpan: 0.6, strideFlowAt: -0.2, strideFlowSpan: 0.8,
     layoutKickAt: 0.4, layoutKickSpan: 0.6, layoutFlowAt: -0.2, layoutFlowSpan: 0.8
   },
+  // Crawling a wall (see crawlPose): how fast he goes up it, down it and sideways (m/s, the stick held right over),
+  // how much of a stride a metre of wall is (`stride`, radians of the cycle: more is shorter, quicker steps), how far
+  // each hand comes off the wall on its way to its next hold (`lift`, rad at the shoulder; `liftDown` head first down)
+  // and each foot on its way to its own (`footLift`, rad at the hip),
+  // how quickly his body turns to the way he's crawling (`turn`, 1/s), and how far round from head up he has to have
+  // turned before he starts going over to the head-first pose (downFrom) and is all the way in it (downBy; rad)
+  crawl: { upSpeed: 4.2, downSpeed: 3.2, sideSpeed: 3.6, stride: 2.4, lift: 0.3, liftDown: 0.35, footLift: 0.15, turn: 7, downFrom: 1.75, downBy: 2.45 },
   // Climbing the web as it's taken in (see climbWeb): he climbs once at least minHaul metres of it have to come in,
   // at `pace` hands a second. Of each hand's turn, pullShare is the pull (from poses.swingClimbReach through
   // swingClimbMid, which he's in midAt of the way through the pull, to swingClimbPull) and the rest the other hand's
@@ -2829,7 +2840,7 @@ function setHeroMoves(saved) {
       if (JOINTS.includes(joint) && Array.isArray(a) && a.length === 3 && a.every(Number.isFinite)) pose[joint] = [a[0], a[1], a[2]];
     }
   }
-  for (const group of ['gait', 'tilt', 'swing', 'climb', 'zip', 'feel']) {
+  for (const group of ['gait', 'tilt', 'swing', 'crawl', 'climb', 'zip', 'feel']) {
     for (const key in saved[group] || {}) {
       if (key in HERO_MOVES[group] && Number.isFinite(saved[group][key])) HERO_MOVES[group][key] = saved[group][key];
     }
@@ -2946,7 +2957,7 @@ function targetPose(ent, t) {
   } else if (ent.state === 'wallrun') {
     gaitPose(t, ent, RUN_SPEED, 0.5);
   } else if (ent.state === 'wall') {
-    crawlPose(t, ent, Math.cos(ent.wall.angle) < -0.5);
+    crawlPose(t, ent);
   } else if (ent.state === 'sling') {
     // Drawing the slingshot. He starts in the crouch pose and, as he draws the webs back, leans back against them
     // into the brace pose (the whole figure tipping with it: crouchPitch). Both poses hold his arms and head as for

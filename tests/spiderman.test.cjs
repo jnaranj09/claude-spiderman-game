@@ -638,6 +638,40 @@ test('a head-on hit at speed runs up the wall instead of stopping dead', () => {
   assert.ok(ent.position.y > 12.5, `ran up to ${ent.position.y.toFixed(1)} m`); // (3 m up from where he met it, in 0.2 s)
 });
 
+test('the wall crawl is two key poses and its own settings, all of them set from a saved set of moves', () => {
+  const before = JSON.parse(JSON.stringify(spider.HERO_MOVES));
+  for (const name of ['crawlUp', 'crawlDown']) {
+    const pose = spider.HERO_MOVES.poses[name];
+    for (const joint of ['spine', 'neck', 'shL', 'shR', 'elL', 'elR', 'hipL', 'hipR', 'knL', 'knR', 'ftL', 'ftR']) {
+      assert.ok(Array.isArray(pose[joint]) && pose[joint].length === 3 && pose[joint].every(Number.isFinite), `${name}.${joint}`);
+    }
+  }
+  const climbed = () => {
+    const controllers = world(tower());
+    const ent = spiderEntity(0, 0, 0, Math.PI / 2);
+    step(controllers, ent, 2, { forward: 0.6 });
+    assert.equal(ent.state, 'wall');
+    const y = ent.position.y, phase = ent.climbPhase;
+    step(controllers, ent, 1, { forward: 1 });
+    return { up: ent.position.y - y, strides: (ent.climbPhase - phase) / (Math.PI * 2) };
+  };
+  const C = spider.HERO_MOVES.crawl;
+  const usual = climbed();
+  assert.ok(Math.abs(usual.up - C.upSpeed) < 0.2, `climbs at his crawl's own speed (${usual.up.toFixed(1)} m in a second)`);
+  assert.ok(Math.abs(usual.strides - C.upSpeed * C.stride / (Math.PI * 2)) < 0.1, `striding as it says (${usual.strides.toFixed(2)} strides)`);
+  try {
+    spider.setHeroMoves({ crawl: { upSpeed: 2, stride: 4, nonsense: 1 }, poses: { crawlDown: { knL: [1, 0, 0] } } });
+    const slow = climbed();
+    assert.ok(Math.abs(slow.up - 2) < 0.15, `a saved speed is the speed he climbs at (${slow.up.toFixed(1)} m)`);
+    assert.ok(Math.abs(slow.strides - 2 * 4 / (Math.PI * 2)) < 0.1, `and a saved stride the stride (${slow.strides.toFixed(2)})`);
+    assert.equal(spider.HERO_MOVES.poses.crawlDown.knL.join(), '1,0,0');
+    assert.equal('nonsense' in spider.HERO_MOVES.crawl, false);
+  } finally {
+    spider.setHeroMoves(before);
+  }
+  assert.equal(spider.HERO_MOVES.crawl.upSpeed, before.crawl.upSpeed);
+});
+
 test('the stick steers a wall run like a crawl, and letting go of it slows him to a stop on the wall', () => {
   const controllers = world(tower());
   const run = () => {
