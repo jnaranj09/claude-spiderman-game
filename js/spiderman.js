@@ -2738,11 +2738,11 @@ const HERO_MOVES = {
     // its mirror image. Both poses put his palms and his toes on the wall (0.3 m in front of his hips) with elbows,
     // knees and heels clear of it. Climbing and going sideways: a long reach above his head, the other hand low
     // with its elbow well bent, the knee under the reaching hand's far side drawn up high and out, the other leg long...
-    crawlUp: { spine: [0.12, 0, 0], neck: [-0.55, 0, 0], shL: [-0.161, -0.3935, 2.6985], elL: [-0.6089, 0, 0], shR: [-0.5882, -0.2947, -1.202], elR: [-1.7787, 0, 0],
-      hipL: [-1.5996, 0.6396, 1.2032], knL: [1.4032, 0, 0], ftL: [0.23, 0, 0], hipR: [-2.1045, 0.0352, -1.2237], knR: [2.4292, 0, 0], ftR: [-0.7737, 0, 0] },
+    crawlUp: { spine: [0.12, 0, 0.2269], neck: [-0.8727, 0, -0.2269], shL: [-1.3265, -1.3788, 1.5708], elL: [-0.2618, 0, 0], shR: [-0.5882, -0.2947, -1.202], elR: [-1.9722, 0, 0],
+      hipL: [-1.2424, 0.9191, 0.8851], knL: [0.7505, 0, 0], ftL: [0.23, 0, 0], hipR: [-2.3116, 0.0352, -1.2237], knR: [2.4292, 0, 0], ftR: [-0.7737, 0, 0], lean: [0, 0.0175, 0] },
     // ...and head first down the wall: arms out wide and bent, knees out to the sides like a spider's, back rounded
-    crawlDown: { spine: [0.3, 0, 0], neck: [-0.75, 0, 0], shL: [-1.2577, -0.0756, 1.5979], elL: [-1.3407, 0, 0], shR: [-0.8048, -0.4304, -1.1995], elR: [-1.4101, 0, 0],
-      hipL: [-1.9778, 0.3753, 1.5109], knL: [1.7356, 0, 0], ftL: [-0.4949, 0, 0], hipR: [-2.2658, 0.1723, -1.3264], knR: [2.2052, 0, 0], ftR: [-0.7854, 0, 0] },
+    crawlDown: { spine: [0.12, 0, 0.2269], neck: [-0.8727, 0, -0.2269], shL: [-1.3265, -1.3788, 1.5708], elL: [-0.2618, 0, 0], shR: [-0.5882, -0.2947, -1.202], elR: [-1.9722, 0, 0],
+      hipL: [-1.2424, 0.9191, 0.8851], knL: [0.7505, 0, 0], ftL: [0.23, 0, 0], hipR: [-2.3116, 0.0352, -1.2237], knR: [2.4292, 0, 0], ftR: [-0.7737, 0, 0], lean: [0, 0.0175, 0] },
     // Between webs. Reaching forward & up for the next one, a knee driven up
     airReach: { spine: [0.2967, -0.5934, 0.192], neck: [0.0698, 0.2269, 0.1222], shL: [-0.4363, -0.8378, 1.1519], elL: [-0.8727, 0, 0], shR: [0.3491, -0.1745, -0.8901], elR: [-1.1519, 0, 0],
       hipL: [-0.7156, 0.2793, 0.3316], knL: [1.3265, 0, 0], ftL: [0.4, 0, 0], hipR: [0.2618, -0.2094, -0.4189], knR: [0.5585, 0, 0], ftR: [0.5, 0, 0] },
@@ -2806,7 +2806,7 @@ const HERO_MOVES = {
   // `snap` is how fast his joints follow the stride (1/s, as the walk, the zip and the climb have their own: the
   // feel's is too soft for a cycle this quick, and left his hands going barely half as far as the poses reach) and
   // `settle` the damping they follow it with (1: no overshoot)
-  crawl: { upSpeed: 4.2, downSpeed: 3.2, sideSpeed: 3.6, stride: 2.4, lift: 0.3, liftDown: 0.35, footLift: 0.15, turn: 7, downFrom: 1.75, downBy: 2.45,
+  crawl: { upSpeed: 4.2, downSpeed: 3.2, sideSpeed: 3.6, stride: 2.4, lift: 0.3, liftDown: 0.3, footLift: 0.15, turn: 7, downFrom: 1.75, downBy: 2.45,
     snap: 25, settle: 0.7 },
   // Climbing the web as it's taken in (see climbWeb): he climbs once at least minHaul metres of it have to come in,
   // at `pace` hands a second. Of each hand's turn, pullShare is the pull (from poses.swingClimbReach through

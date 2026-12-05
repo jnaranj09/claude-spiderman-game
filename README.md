@@ -55,7 +55,7 @@ roof. Touching a wall slowly makes him **cling**.
 Then the stick crawls him: up climbs head-first with long alternating reaches, down goes head-first down the
 wall, slower and splayed, and the sides crawl sideways. Let go of the stick and he holds still. Climbing to the
 top vaults onto the roof and crawling down to the street stands him up. The crawl is a stride between a key pose and
-its own mirror image (`crawlUp` climbing and sideways, `crawlDown` head first down, in `HERO_MOVES.poses`: both set
+its own mirror image (`crawlUp` climbing and sideways, `crawlDown` head first down, for now a copy of it, in `HERO_MOVES.poses`: both set
 his palms and toes on the wall, the hand and foot that are stepping lifting off it), with its speeds, stride and
 turn-over in `HERO_MOVES.crawl`, and its own `snap` and `settle` for how his joints follow the stride (the feel's
 springs are too soft for a cycle this quick: they left his hands going half as far as the poses reach). All of it can
