@@ -420,6 +420,12 @@ const WALLZIP_ROWS = [
   ['flowSpan', 'Arms, chest, head: change takes', 2, 100, 1, '%', 'pull'], ['flowAt', 'Arms, chest, head: change centred at', 0, 100, 1, '%', 'pull'],
   ['backAt', 'Starts back to the crawl at', 0, 100, 1, '%', 'pull']
 ];
+// ...and how far off the wall each of its two poses has him: his whole figure tipped up off it about his hips, and his
+// hips further out from it than crawling (shown holding the pose the row is for)
+const WALLZIP_LIFT_ROWS = [
+  ['tipStart', 'Reaching: head tipped up off the wall', -20, 80, 1, 'deg', 'first'], ['tipEnd', 'Hauled through: head tipped up off the wall', -20, 80, 1, 'deg', 'second'],
+  ['outStart', 'Reaching: hips further out from the wall', -0.1, 0.5, 0.01, 'm', 'first'], ['outEnd', 'Hauled through: hips further out from the wall', -0.1, 0.5, 0.01, 'm', 'second']
+];
 const WALLRUN_COST_ROWS = [
   ['hitLoss', 'Hitting it: speed rubbed off, as a share of how hard he hits it', 0, 100, 1, '%', 'hit'],
   ['shed', 'Running on it: share of his extra speed dragged off each second', 0, 3, 0.05, 'x2', 'hit'],
@@ -619,6 +625,10 @@ function buildControls() {
     const show = () => () => { setU(0); if (!playing) setPlaying(true); };
     box.append(section('Wall zip: the pull', WALLZIP_ROWS.map((r) => tableRow(HERO_MOVES.wallZip, r, show(r[6]))), true,
       'Drag one and the web fires again. The pull adds its speed to his crawl at once and fades from there, so speed over fade is how long it lasts (as it is, just over a second). He takes the first pose as the web catches, goes from it to the second during the pull (0% is the moment he fires, 100% the end of the pull), and starts back to the crawl part of the way through: keep that after the changes, or the second pose is never all there. His joints follow at the crawl’s own snap and settle (under Wall crawl).'));
+    // (these hold him in the pose the row is for, so what it does can be seen)
+    const hold = (which) => () => { setPlaying(false); setU(move.at[which === 'first' ? 0 : 1]); };
+    box.append(section('Wall zip: how far off the wall', WALLZIP_LIFT_ROWS.map((r) => tableRow(HERO_MOVES.wallZip, r, hold(r[6]))), true,
+      'The wall’s own version of the zip’s whole-figure tip. Each pose has a tip (his whole figure turned about his hips, head out from the wall: 0° is flat along it, as he crawls) and how much further out from the wall his hips are held than crawling. He moves from the first pair to the second along with his arms, chest and head, and back to none as he goes back to the crawl. Drag one and he holds that pose: look from Side to see it against the wall.'));
   }
   if (move.wallRun) {
     const rows = (list) => list.map((r) => tableRow(HERO_MOVES.wallRun, r, wallRunShow(r[6])));

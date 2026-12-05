@@ -1531,9 +1531,22 @@ test('crawling a wall, a double click of the stick turns him round to perch on i
   spider.setHeroMoves({ wallPerch: { time: P.time, tip: 0.35, out: 0.16 } });
   // (the wall zip goes from its first pose to its second during the pull, and back to the crawl after that)
   const Z = spider.HERO_MOVES.wallZip;
-  for (const key of ['speed', 'fade', 'into', 'kickAt', 'kickSpan', 'flowAt', 'flowSpan', 'backAt']) assert.ok(Number.isFinite(Z[key]), key);
+  for (const key of ['speed', 'fade', 'into', 'kickAt', 'kickSpan', 'flowAt', 'flowSpan', 'backAt', 'tipStart', 'tipEnd', 'outStart', 'outEnd']) assert.ok(Number.isFinite(Z[key]), key);
   assert.ok(Math.max(Z.kickAt + Z.kickSpan / 2, Z.flowAt + Z.flowSpan / 2) <= Z.backAt + 1e-9, 'all in the second pose before he starts back to the crawl');
   assert.ok(Z.into < Math.min(Z.kickAt - Z.kickSpan / 2, Z.flowAt - Z.flowSpan / 2) * Z.speed / Z.fade, 'and all in the first before he starts to change');
+  // (as in a zip through the air, the pull tips his whole figure: from the first pose's tip up off the wall and
+  // hips out from it to the second's, and back to the crawl's none)
+  const pulled = (through) => ({ state: 'wall', wall: { dash: Z.speed * (1 - through) } });
+  const whole = Z.speed / Z.fade, first = (Z.into / whole + Math.min(Z.kickAt - Z.kickSpan / 2, Z.flowAt - Z.flowSpan / 2)) / 2;
+  const second = (Math.max(Z.kickAt + Z.kickSpan / 2, Z.flowAt + Z.flowSpan / 2) + Z.backAt) / 2;
+  for (const part of ['tip', 'out']) {
+    assert.equal(spider.wallZipLift({ state: 'wall', wall: { dash: 0 } }, part), 0, `${part}: none, crawling`);
+    assert.equal(spider.wallZipLift({ state: 'air', wall: { dash: 9 } }, part), 0, `${part}: none, off the wall`);
+    assert.ok(Math.abs(spider.wallZipLift(pulled(first), part) - Z[`${part}Start`]) < 1e-6, `${part}: the first pose's, reaching`);
+    assert.ok(Math.abs(spider.wallZipLift(pulled(second), part) - Z[`${part}End`]) < 1e-6, `${part}: the second's, hauled through`);
+    assert.ok(Math.abs(spider.wallZipLift(pulled(0.999), part)) < 0.01, `${part}: none again as the pull ends`);
+  }
+  assert.ok(Z.tipEnd > Z.tipStart && Z.outEnd > Z.outStart, 'hauled through he is tucked up off the wall, further than reaching');
   for (const name of ['wallPerch', 'wallZip', 'wallZipPull']) {
     for (const joint of ['spine', 'neck', 'shL', 'shR', 'elL', 'elR', 'hipL', 'hipR', 'knL', 'knR', 'ftL', 'ftR']) {
       const a = spider.HERO_MOVES.poses[name][joint];

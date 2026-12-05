@@ -73,12 +73,16 @@ A web button while crawling, with the
 stick the way he's crawling (or facing), shoots a web along the wall that pulls him on, much faster than he
 crawls; with the stick the other way he jumps off the building, out into the street; with the stick centred he
 kicks off and carries on. Pulled along
-the wall he goes through two poses of his own, as in a zip through the air: reaching (`wallZip`: the arm that fired
-stretched out ahead, his body flat to the wall, legs trailing), then hauled through on the web (`wallZipPull`:
-that arm pulled down past his chest, legs straight out behind him). He goes into the first as the web catches,
-changes to the second during the pull (his legs and the rest of him at their own times) and goes back to the crawl
-as it fades; the poses, those times, the pull's speed and how fast it fades (`HERO_MOVES.wallZip`) are in the
-moves editor too (Wall zip).
+the wall he goes through two poses, the two of a zip through the air fitted to a wall: reaching (`wallZip`: a dive
+along it, the arm that fired thrown out ahead with its hand at the wall, chest turned after it, one knee tucked
+and his legs kicked up behind him off the wall), then hauled through on the web into a tuck (`wallZipPull`: knees
+drawn up wide, feet under him at the wall, that arm hauled straight down past his chest, the other flung out to
+the side). He goes into the first as the web catches, changes to the second during the pull (his legs and the rest
+of him at their own times, the same times in seconds as the air zip's) and goes back to the crawl as it fades.
+Where the air zip tips his whole figure forward, this tips it up off the wall about his hips and holds his hips
+further out from it, from one pair of settings in the first pose to another in the second (`tipStart`, `tipEnd`,
+`outStart`, `outEnd`): that is what makes room for the tuck. The poses, those times and settings, the pull's speed
+and how fast it fades (`HERO_MOVES.wallZip`) are in the moves editor too (Wall zip).
 
 **Fast turns:** push the stick well off the way he's going (into a side street, or back the way he came) and press
 a web button.

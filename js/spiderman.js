@@ -2787,15 +2787,17 @@ const HERO_MOVES = {
     // one hand on it (his left; mirrored, the right), the other arm resting over its knee
     wallPerch: { spine: [0.3142, 0.2094, 0], neck: [-0.1222, -0.7679, 0], shL: [0.6974, 0.4256, 1.0222], elL: [-0.7046, 0, 0], shR: [-0.0569, -0.0047, -0.768], elR: [-0.6458, 0, 0],
       hipL: [-1.493, -0.3524, 0.9745], knL: [2.5164, 0, 0], ftL: [0.2765, 0, 0], hipR: [-0.862, -0.198, -0.5172], knR: [1.1868, 0, 0], ftR: [0.2765, 0, 0], lean: [0.1047, 0.0698, 0] },
-    // Pulled along a wall by a web, head first, two poses as in a zip through the air. Reaching: the arm that fired
-    // stretched out ahead on the web (his left; mirrored, the right), the other hand skimming the wall by his hip,
-    // his body flat to it and his legs trailing...
-    wallZip: { spine: [-0.15, 0, 0], neck: [-0.7, 0, 0], shL: [0.4223, -0.6387, 3.1416], elL: [-0.2168, 0, 0], shR: [-0.2407, -0.0138, -0.3553], elR: [-0.4421, 0, 0],
-      hipL: [-0.5006, -0.01, 0.0542], knL: [0.7837, 0, 0], ftL: [-0.2346, 0, 0], hipR: [-1.0302, -0.6642, -0.5718], knR: [1.2959, 0, 0], ftR: [-0.7854, 0, 0] },
-    // ...then hauled through on it: that arm pulled down past his chest, the other back along his side, legs
-    // straight out behind him and together
-    wallZipPull: { spine: [-0.25, 0, 0], neck: [-0.8, 0, 0], shL: [0.8701, -0.3785, 1.85], elL: [-1.8086, 0, 0], shR: [-0.2209, 0.0067, -0.25], elR: [0, 0, 0],
-      hipL: [-0.4484, 0.0226, 0.0251], knL: [0.6312, 0, 0], ftL: [0.1358, 0, 0], hipR: [-0.4492, -0.0234, -0.0469], knR: [0.6621, 0, 0], ftR: [0.0069, 0, 0] },
+    // Pulled along a wall by a web, head first: the two poses of a zip through the air (zip, zipPull below), fitted
+    // to a wall. Reaching: a dive along it, the arm that fired thrown out ahead to the web with its hand at the
+    // wall (his left; mirrored, the right), chest turned after it, the other arm folded, one knee tucked and both
+    // legs kicked up behind him off the wall...
+    wallZip: { spine: [0.1396, -0.4363, 0], neck: [-1.0297, 0.384, 0], shL: [-2.3017, -1.0981, 0.8135], elL: [-0.2899, 0, 0], shR: [-0.576, -0.2967, -1.0821], elR: [-1.7977, 0, 0],
+      hipL: [-0.4887, 0.0524, 0.6458], knL: [1.9373, 0, 0], ftL: [0.6, 0, 0], hipR: [-0.1047, -0.3316, -0.4887], knR: [0.9, 0, 0], ftR: [0.6, 0, 0] },
+    // ...then hauled through on it into a tuck, his hips out from the wall and his head tipped up off it (the pull's
+    // tip and out settings): knees drawn up wide, feet under him at the wall, that arm hauled straight down past
+    // his chest to the wall, the other flung out to the side
+    wallZipPull: { spine: [0.8552, -0.35, -0.3491], neck: [-1.0647, -0.0175, 0.384], shL: [-1.0612, -0.0158, 0.3922], elL: [-0.0175, 0, 0], shR: [0.1222, 0.1745, -1.2043], elR: [-0.5411, 0, 0],
+      hipL: [-1.7039, -0.0952, 0.7727], knL: [2.3623, 0, 0], ftL: [0.562, 0, 0], hipR: [-1.4169, -0.0908, -0.9496], knR: [2.0549, 0, 0], ftR: [0.7015, 0, 0] },
     // Between webs. Reaching forward & up for the next one, a knee driven up
     airReach: { spine: [0.2967, -0.5934, 0.192], neck: [0.0698, 0.2269, 0.1222], shL: [-0.4363, -0.8378, 1.1519], elL: [-0.8727, 0, 0], shR: [0.3491, -0.1745, -0.8901], elR: [-1.1519, 0, 0],
       hipL: [-0.7156, 0.2793, 0.3316], knL: [1.3265, 0, 0], ftL: [0.4, 0, 0], hipR: [0.2618, -0.2094, -0.4189], knR: [0.5585, 0, 0], ftR: [0.5, 0, 0] },
@@ -2844,8 +2846,12 @@ const HERO_MOVES = {
   // Pulled along a wall by a web (a web button, crawling): the speed it adds to his crawl (m/s) and how fast that
   // fades (m/s²), which is how long the pull lasts; how long he takes to get into its first pose (s); when, through
   // the pull (0 its start, 1 its end), his legs and the rest of him go from that pose to the second, as in a zip
-  // through the air (kickAt, kickSpan, flowAt, flowSpan); and how far through it he starts back to the crawl
-  wallZip: { speed: 15, fade: 14, into: 0.1, kickAt: 0.35, kickSpan: 0.25, flowAt: 0.4, flowSpan: 0.3, backAt: 0.7 },
+  // through the air (kickAt, kickSpan, flowAt, flowSpan); how far through it he starts back to the crawl; and, in
+  // the first pose and in the second, how far his whole figure is tipped up off the wall about his hips, his head
+  // out from it (tipStart, tipEnd: rad), and how much further out from it his hips are held than crawling
+  // (outStart, outEnd: m), both moving from the one to the other with his arms, chest and head
+  wallZip: { speed: 15, fade: 14, into: 0.1, kickAt: 0.22, kickSpan: 0.22, flowAt: 0.3, flowSpan: 0.37, backAt: 0.75,
+    tipStart: 0, tipEnd: 0.6, outStart: 0, outEnd: 0.15 },
   // A run along a wall. How it looks (rad): `lean` is how far he leans up off the wall, from standing square to it
   // (0: straight out from it sideways, as he'd stand on a floor; a quarter turn: upright, flat alongside it); from
   // that lean his legs angle back in to the wall (`legsIn`), and his chest and head bend on up towards upright
@@ -2945,6 +2951,12 @@ function wallZipShare(ent) {
 function wallZipAlong(ent, part) {
   const Z = HERO_MOVES.wallZip;
   return smoothstep01((Math.max(0, wallZipThrough(ent)) - Z[`${part}At`]) / Math.max(Z[`${part}Span`], 0.02) + 0.5);
+}
+// ...and how far the pull has his whole figure tipped up off the wall (`part` 'tip': rad) or his hips out from it
+// ('out': m), from the one setting to the other with the rest of him, and back to none as he goes back to the crawl
+function wallZipLift(ent, part) {
+  const Z = HERO_MOVES.wallZip, share = wallZipShare(ent);
+  return share > 0 ? share * mix(Z[`${part}Start`], Z[`${part}End`], wallZipAlong(ent, 'flow')) : 0;
 }
 
 // Adds `pose` into t by weight (t starts from rest: all zeros); `mirror` -1 swaps his sides
@@ -3203,6 +3215,13 @@ function bodyOrientation(ent, out) {
       _by.multiplyScalar(Math.cos(tip)).addScaledVector(_bz, Math.sin(tip));
       _bz.multiplyScalar(Math.cos(tip)).addScaledVector(_axis, -Math.sin(tip));
     }
+    // Pulled along it by a web: tipped up off it about his hips, his head out from the wall
+    const lift = wallZipLift(ent, 'tip');
+    if (lift !== 0) {
+      _axis.copy(_by);
+      _by.multiplyScalar(Math.cos(lift)).addScaledVector(_bz, -Math.sin(lift));
+      _bz.multiplyScalar(Math.cos(lift)).addScaledVector(_axis, Math.sin(lift));
+    }
   } else if (ent.state === 'wallrun') {
     // Running on a wall, the way he's going. Straight up or down it he stands square to it, as on a floor. Along it
     // he leans up off it, his head higher than his feet: by `lean` from square to the wall, on a level run
@@ -3280,7 +3299,8 @@ function pelvisOffset(ent, out) {
     // (crawling, his hips 0.3 m off the wall; perched, as near it as the perch says; and swung out from it in
     // between, to bring his knees and feet round clear of it)
     const turned = smoothstep01(w.perchTurn);
-    const back = mix(0.12, WALL_GAP - HERO_MOVES.wallPerch.out, turned) - 0.3 * Math.sin(Math.PI * turned);
+    // (...and pulled along it by a web, as far further out as the pull's settings hold him)
+    const back = mix(0.12, WALL_GAP - HERO_MOVES.wallPerch.out, turned) - 0.3 * Math.sin(Math.PI * turned) - wallZipLift(ent, 'out');
     return out.set(-w.nx * back, 1.0, -w.nz * back);
   }
   // (the feet's placing moves him in or out to the wall's face from here: see plantFeet)
@@ -3701,7 +3721,7 @@ function updateSpiderManVisuals(ent, dt, active) {
 }
 
 export {
-  HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG,
+  HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, wallZipLift,
   createSpiderManEntity, createSpiderManState, updateSpiderMan, updateSpiderManVisuals, resetSpiderMan,
   perchOnRooftop, clipCameraToBuildings, findAnchor, rayBox, footprintContains
 };
