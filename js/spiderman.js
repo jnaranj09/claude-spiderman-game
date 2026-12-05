@@ -75,8 +75,6 @@ const WALL_RUN_BRAKE = 7;        // m/s² a run loses with the stick let go (unt
 const WALL_RUN_MAX = 30;         // m/s, running down a wall
 const WALL_RUN_DRAG = 0.6;       // m/s² a run loses anyway, the stick held the way he runs
 const WALL_RUN_STOP = 4.5;       // m/s: slower than this he's out of steam, and clings on
-const WALL_ZIP_SPEED = 15;       // m/s a web pulled along the wall adds to a crawl...
-const WALL_ZIP_DECAY = 14;       // ...fading at this rate (m/s²)
 const WALL_ZIP_CONE = 1.75;      // rad: a stick within this of the way he's crawling zips along the wall; past it he jumps off
 const WALL_JUMP_OUT = 12;        // m/s away from the wall jumping off it...
 const WALL_JUMP_UP = 7 * KICK;   // ...and upwards
@@ -783,7 +781,8 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     // crawl direction in the wall's plane (the body's up while crawling) and how fast the stick is moving him
     // ...and a web pulled along it: speed (fading) and direction (the figure's left, up) of the pull, and whether
     // this press has been used on the wall already (and the face he's on, for the camera to swing round a corner)
-    wall: { nx: 0, nz: 0, faceX: 0, faceZ: 0, top: 0, time: 0, tx: 0, tz: 0, ux: 0, uy: 1, uz: 0, move: 0, dash: 0, dashS: 0, dashV: 1,
+    // (perched: turned round on the wall to look out over the street. perchTurn: how far round he is, 0 .. 1)
+    wall: { nx: 0, nz: 0, faceX: 0, faceZ: 0, top: 0, time: 0, tx: 0, tz: 0, ux: 0, uy: 1, uz: 0, move: 0, dash: 0, dashS: 0, dashV: 1, perched: false, perchTurn: 0, perchSide: 1,
       used: false },
     // Running along / up a wall: direction (in the wall's plane) and speed
     // (side: which way his chest turns sliding along it, +1 or -1 round the wall's normal from the way he's going)
@@ -1509,6 +1508,8 @@ function startCrawl(ent, angle = 0) {
   ent.wall.move = 0;
   ent.wall.dash = 0;
   ent.wall.used = false;
+  ent.wall.perched = false;
+  ent.wall.perchTurn = 0;
   ent.velocity.set(0, 0, 0);
 }
 
@@ -1533,7 +1534,8 @@ function wallZip(ent, s, u, ground) {
   const p = ent.position;
   const zip = ent.zip;
   const lx = -w.nz, lz = w.nx;
-  w.dash = WALL_ZIP_SPEED;
+  w.dash = HERO_MOVES.wallZip.speed;
+  w.perched = false;
   w.dashS = s;
   w.dashV = u;
   w.used = true;
@@ -1756,6 +1758,19 @@ function updateSpiderMan(controllers, ent, dt) {
     if (ent.state === 'air' && zip.pull <= 0 && !ent.gliding) ent.diving = !ent.diving;
     // (a dive folds the wings)
     if (ent.diving) ent.gliding = false;
+    // On a wall, a double click turns him round to perch on it, his back to it, looking out over the street (and
+    // another turns him back to it)
+    if (ent.state === 'wall') {
+      if (perch.click > 0 || clicks > 1) {
+        perch.click = 0;
+        const w = ent.wall;
+        w.perched = !w.perched;
+        // (the hand that stays on the wall: the one he was crawling towards, sideways; or his left)
+        if (w.perched && w.perchTurn <= 0) w.perchSide = Math.sin(w.angle) < -0.3 ? -1 : 1;
+      } else {
+        perch.click = PERCH_DOUBLE;
+      }
+    }
     // On his feet, a double click near a roof's edge perches him on it (and another stands him up again)
     if (ent.state === 'ground' && ent.brake.time < 0) {
       if (perch.click > 0 || clicks > 1) {
@@ -2224,7 +2239,15 @@ function updateSpiderMan(controllers, ent, dt) {
     const w = ent.wall;
     const lx = -w.nz, lz = w.nx;
     const vert = fwdIn - backIn;
-    if (Math.hypot(vert, turn) > 0.12) {
+    // Perched (see the double click, above): he stays put, head up, until the stick is pushed over, which turns him
+    // back to the wall to crawl on
+    if (w.perched && Math.hypot(vert, turn) > 0.5) w.perched = false;
+    w.perchTurn = Math.max(0, Math.min(1, w.perchTurn + (w.perched ? dt : -dt) / Math.max(0.05, HERO_MOVES.wallPerch.time)));
+    if (w.perched) {
+      v.set(0, 0, 0);
+      w.move = 0;
+      w.angle += angleDiff(0, w.angle) * (1 - Math.exp(-dt * HERO_MOVES.crawl.turn));
+    } else if (Math.hypot(vert, turn) > 0.12) {
       const C = HERO_MOVES.crawl;
       const vy = vert * (vert > 0 ? C.upSpeed : C.downSpeed);
       const vs = turn * C.sideSpeed;
@@ -2244,7 +2267,7 @@ function updateSpiderMan(controllers, ent, dt) {
       v.x += lx * w.dashS * w.dash;
       v.y += w.dashV * w.dash;
       v.z += lz * w.dashS * w.dash;
-      w.dash = Math.max(0, w.dash - WALL_ZIP_DECAY * dt);
+      w.dash = Math.max(0, w.dash - HERO_MOVES.wallZip.fade * dt);
       w.angle += angleDiff(Math.atan2(w.dashS, w.dashV), w.angle) * (1 - Math.exp(-dt * 10));
       w.move = Math.max(w.move, HERO_MOVES.crawl.upSpeed);
     }
@@ -2501,8 +2524,10 @@ function updateSpiderMan(controllers, ent, dt) {
   // ...and along it, to the side he's crawling (positive: his left)
   let pitch = 0, side = 0;
   if (ent.state === 'wall') {
-    pitch = Math.cos(ent.wall.angle) * 0.8;
-    side = Math.sin(ent.wall.angle) * 0.8;
+    // (perched on it, down at the street he's looking out over)
+    const turned = smoothstep01(ent.wall.perchTurn);
+    pitch = mix(Math.cos(ent.wall.angle) * 0.8, -0.45, turned);
+    side = Math.sin(ent.wall.angle) * 0.8 * (1 - turned);
   } else if (ent.state === 'wallrun' && Math.abs(ent.wallRun.dy) > 0.7) {
     pitch = 0.8 * Math.sign(ent.wallRun.dy);
   } else if (perch.on) {
@@ -2758,6 +2783,14 @@ const HERO_MOVES = {
     // ...and head first down the wall: arms out wide and bent, knees out to the sides like a spider's, back rounded
     crawlDown: { spine: [0.12, 0, 0.2269], neck: [-0.8727, 0, -0.2269], shL: [-1.3265, -1.3788, 1.5708], elL: [-0.2618, 0, 0], shR: [-0.5882, -0.2947, -1.202], elR: [-1.9722, 0, 0],
       hipL: [-1.2424, 0.9191, 0.8851], knL: [0.7505, 0, 0], ftL: [0.23, 0, 0], hipR: [-2.3116, 0.0352, -1.2237], knR: [2.4292, 0, 0], ftR: [-0.7737, 0, 0], lean: [0, 0.0175, 0] },
+    // Perched on a wall, his back to it, looking down at the street: his hips against it, knees wide, both feet and
+    // one hand on it (his left; mirrored, the right), the other arm resting over its knee
+    wallPerch: { spine: [0.3, 0, 0], neck: [0.35, 0, 0], shL: [1.2105, 0.0199, 0.9422], elL: [-0.7046, 0, 0], shR: [-0.0589, -0.0044, -0.8303], elR: [-1.3758, 0, 0],
+      hipL: [-1.493, -0.3524, 0.9745], knL: [2.5164, 0, 0], ftL: [0.2765, 0, 0], hipR: [-1.493, 0.3524, -0.9745], knR: [2.5164, 0, 0], ftR: [0.2765, 0, 0] },
+    // Pulled along a wall by a web, head first: the arm that fired stretched out ahead on the web (his left; mirrored,
+    // the right), the other hand skimming the wall by his hip, his body flat to it and his legs trailing
+    wallZip: { spine: [-0.15, 0, 0], neck: [-0.7, 0, 0], shL: [0.4223, -0.6387, 3.1416], elL: [-0.2168, 0, 0], shR: [-0.2407, -0.0138, -0.3553], elR: [-0.4421, 0, 0],
+      hipL: [-0.5006, -0.01, 0.0542], knL: [0.7837, 0, 0], ftL: [-0.2346, 0, 0], hipR: [-1.0302, -0.6642, -0.5718], knR: [1.2959, 0, 0], ftR: [-0.7854, 0, 0] },
     // Between webs. Reaching forward & up for the next one, a knee driven up
     airReach: { spine: [0.2967, -0.5934, 0.192], neck: [0.0698, 0.2269, 0.1222], shL: [-0.4363, -0.8378, 1.1519], elL: [-0.8727, 0, 0], shR: [0.3491, -0.1745, -0.8901], elR: [-1.1519, 0, 0],
       hipL: [-0.7156, 0.2793, 0.3316], knL: [1.3265, 0, 0], ftL: [0.4, 0, 0], hipR: [0.2618, -0.2094, -0.4189], knR: [0.5585, 0, 0], ftR: [0.5, 0, 0] },
@@ -2800,6 +2833,13 @@ const HERO_MOVES = {
   // How far the whole figure tips (rad): forward as he sets up a slingshot, perched, and in the hard landing, back against a drawn
   // slingshot
   tilt: { crouch: 0.1396, perch: 0.8552, heroLanding: 0.45, slingBack: 0.7505 },
+  // Perched on a wall (a double click of the stick, crawling): how long he takes to turn round to it (s), how far the
+  // whole figure tips forward out over the street (rad), and how far out from the wall's face his hips sit (m)
+  wallPerch: { time: 0.35, tip: 0.35, out: 0.16 },
+  // Pulled along a wall by a web (a web button, crawling): the speed it adds to his crawl (m/s) and how fast that
+  // fades (m/s²), which is how long the pull lasts; how long he takes to get into its pose (s), and how far through
+  // the pull he starts going back to the crawl (0 .. 1)
+  wallZip: { speed: 15, fade: 14, into: 0.12, backAt: 0.45 },
   // A run along a wall. How it looks (rad): `lean` is how far he leans up off the wall, from standing square to it
   // (0: straight out from it sideways, as he'd stand on a floor; a quarter turn: upright, flat alongside it); from
   // that lean his legs angle back in to the wall (`legsIn`), and his chest and head bend on up towards upright
@@ -2865,12 +2905,28 @@ function setHeroMoves(saved) {
       if (JOINTS.includes(joint) && Array.isArray(a) && a.length === 3 && a.every(Number.isFinite)) pose[joint] = [a[0], a[1], a[2]];
     }
   }
-  for (const group of ['gait', 'tilt', 'wallRun', 'swing', 'crawl', 'climb', 'zip', 'feel']) {
+  for (const group of ['gait', 'tilt', 'wallRun', 'wallPerch', 'wallZip', 'swing', 'crawl', 'climb', 'zip', 'feel']) {
     for (const key in saved[group] || {}) {
       if (key in HERO_MOVES[group] && Number.isFinite(saved[group][key])) HERO_MOVES[group][key] = saved[group][key];
     }
   }
   return HERO_MOVES;
+}
+
+// Lays `pose` over what t already holds, by the share w of it (1: all the pose)
+function overPose(t, pose, w, mirror = 1) {
+  for (const name of JOINTS) { const j = t[name]; j.x *= 1 - w; j.y *= 1 - w; j.z *= 1 - w; }
+  addPose(t, pose, w, mirror);
+}
+
+// How much of the wall zip's pose he's in, pulled along a wall by a web (see wallZip in the controller): into it over
+// `into` seconds from the shot, and back to the crawl from `backAt` of the way through the pull (which is over when
+// the speed it gave him has faded away)
+function wallZipShare(ent) {
+  const Z = HERO_MOVES.wallZip, w = ent.wall;
+  if (ent.state !== 'wall' || w.dash <= 0) return 0;
+  const since = Math.max(0, Z.speed - w.dash) / Math.max(0.1, Z.fade), whole = Z.speed / Math.max(0.1, Z.fade);
+  return smoothstep01(since / Math.max(0.02, Z.into)) * (1 - smoothstep01((since / whole - Z.backAt) / Math.max(0.02, 1 - Z.backAt)));
 }
 
 // Adds `pose` into t by weight (t starts from rest: all zeros); `mirror` -1 swaps his sides
@@ -2992,7 +3048,12 @@ function targetPose(ent, t) {
     t.spine.z -= W.chestUp * level;
     t.neck.z -= W.headUp * level;
   } else if (ent.state === 'wall') {
+    // The crawl; pulled along the wall by a web, the pose for that over it for as long as the pull is strong; and
+    // perched on the wall, the perch (each mirrored for the hand that fires, or holds on)
     crawlPose(t, ent);
+    const zipped = wallZipShare(ent), turned = smoothstep01(ent.wall.perchTurn);
+    if (zipped > 0) overPose(t, P.wallZip, zipped, ent.zip.side > 0 ? 1 : -1);
+    if (turned > 0) overPose(t, P.wallPerch, turned, ent.wall.perchSide);
   } else if (ent.state === 'sling') {
     // Drawing the slingshot. He starts in the crouch pose and, as he draws the webs back, leans back against them
     // into the brace pose (the whole figure tipping with it: crouchPitch). Both poses hold his arms and head as for
@@ -3105,6 +3166,18 @@ function bodyOrientation(ent, out) {
     const c = Math.cos(w.angle), s = Math.sin(w.angle);
     _bz.set(-w.nx, 0, -w.nz);
     _by.set(-w.nz * s, c, w.nx * s);
+    const turned = smoothstep01(w.perchTurn);
+    if (turned > 0) {
+      // Perching on it: round about his own upright (away from the hand that stays on the wall) until his back is to
+      // it, and tipped forward out over the street
+      const about = turned * Math.PI * w.perchSide;
+      _axis.crossVectors(_by, _bz);
+      _bz.multiplyScalar(Math.cos(about)).addScaledVector(_axis, Math.sin(about));
+      const tip = HERO_MOVES.wallPerch.tip * turned;
+      _axis.copy(_by);
+      _by.multiplyScalar(Math.cos(tip)).addScaledVector(_bz, Math.sin(tip));
+      _bz.multiplyScalar(Math.cos(tip)).addScaledVector(_axis, -Math.sin(tip));
+    }
   } else if (ent.state === 'wallrun') {
     // Running on a wall, the way he's going. Straight up or down it he stands square to it, as on a floor. Along it
     // he leans up off it, his head higher than his feet: by `lean` from square to the wall, on a level run
@@ -3178,7 +3251,13 @@ function bodyOrientation(ent, out) {
 // to the facade when crawling, a leg's length out from it when running along it
 function pelvisOffset(ent, out) {
   const w = ent.wall;
-  if (ent.state === 'wall') return out.set(-w.nx * 0.12, 1.0, -w.nz * 0.12);
+  if (ent.state === 'wall') {
+    // (crawling, his hips 0.3 m off the wall; perched, as near it as the perch says; and swung out from it in
+    // between, to bring his knees and feet round clear of it)
+    const turned = smoothstep01(w.perchTurn);
+    const back = mix(0.12, WALL_GAP - HERO_MOVES.wallPerch.out, turned) - 0.3 * Math.sin(Math.PI * turned);
+    return out.set(-w.nx * back, 1.0, -w.nz * back);
+  }
   // (the feet's placing moves him in or out to the wall's face from here: see plantFeet)
   if (ent.state === 'wallrun') return out.set(w.nx * 0.1, 1.0, w.nz * 0.1);
   if (crouched(ent)) return out.set(0, CROUCH_PELVIS, 0);

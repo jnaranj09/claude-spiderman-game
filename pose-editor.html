@@ -242,6 +242,31 @@ const MOVES = [
       ent.climbPhase = u * TAU;
     },
     note: 'A stride goes from the pose to its own mirror image and back, so you only shape one end of it: his left hand and right foot furthest on. Climbing and going sideways use the first pose; head first down the wall uses the second. Press Play to see it at the game’s pace, the wall going by at his real speed. Click from one pose to the other (or drag Crawling towards) and he turns over as he does in the game.' },
+  // (the timeline is his turn round from the crawl to the perch: Play turns him there and back)
+  { id: 'wallperch', label: 'Wall perch', poses: ['wallPerch'], at: [1.25], wall: true, onWall: true, wallPerch: true, sided: true, view: 'perch',
+    time: { label: 'Turning round and back', min: 0, max: 2.6, loop: true, period: () => 2.6, fmt: (u) => { const t = perchTurnAt(u); return t <= 0 ? 'crawling' : t >= 1 ? 'perched' : u < 1.3 ? 'turning round' : 'turning back'; } },
+    set: (ent, u, side) => {
+      ent.position.set(0, 2.2, 0); ent.state = 'wall';
+      const w = ent.wall; w.nx = 0; w.nz = -1; w.angle = 0; w.move = 0; w.dash = 0; w.perched = true; w.perchTurn = perchTurnAt(u); w.perchSide = side;
+      ent.climbPhase = 0;
+    },
+    note: 'Crawling a wall, a double click of the stick turns him round to perch on it: his back to the wall, looking out over the street, on both feet and one hand. Push the stick and he turns back to crawl on. Nothing pins his hands and feet to the wall, so set them on it by eye (Side shows the wall edge on; Other side swaps the hand that holds).' },
+  // (the timeline is the pull, then the crawl he goes back to. Played, the wall goes by at his real speed)
+  { id: 'wallzip', label: 'Wall zip', poses: ['wallZip'], get at() { return [Math.min(HERO_MOVES.wallZip.into, wallZipWhole() * HERO_MOVES.wallZip.backAt)]; },
+    wall: true, onWall: true, wallZip: true, sided: true, view: 'back',
+    time: { label: 'Through the pull', min: 0, max: 1.6, loop: true, period: () => 1.6, fmt: (u) => (u <= wallZipWhole() ? `${u.toFixed(2)} s` : 'crawling on') },
+    onPose: () => {},
+    set: (ent, u, side) => {
+      ent.position.set(0, 2.2, 0); ent.state = 'wall';
+      const Z = HERO_MOVES.wallZip, w = ent.wall, c = Math.cos(crawl.angle), sn = Math.sin(crawl.angle);
+      w.nx = 0; w.nz = -1; w.angle = crawl.angle; w.move = HERO_MOVES.crawl.upSpeed; w.perched = false; w.perchTurn = 0;
+      w.dash = Math.max(0, Z.speed - Z.fade * u); w.dashS = sn; w.dashV = c;
+      ent.climbPhase = crawl.phase;
+      // (the web: seen for the first third of a second, from the hand that fired to where it stuck, as in the game)
+      ent.zip.side = side; ent.zip.time = playing && u < 0.35 ? u : -1;
+      ent.zip.anchor.set(-sn * 9, 2.2 + 1.2 + c * 9, 0.4); ent.zip.normal.set(0, 0, -1);
+    },
+    note: 'Crawling, a web button with the stick the way he is going shoots a web along the wall that pulls him on, much faster than he crawls. This is the pose he is pulled in: he goes into it as the web catches and back to the crawl as the pull fades. The arm that fired is his left here (Other side swaps it). Press Play to see it at the game’s pace, the wall going by at his real speed; Crawling towards turns the pull another way.' },
   { id: 'pump', label: 'Swing: the usual way', poses: ['swingPumpDown', 'swingPumpUp'], at: [-1, 1], sided: true,
     time: { label: 'Along the arc', min: -1, max: 1, fmt: (u) => (u < -0.05 ? 'going down' : u > 0.05 ? 'going up' : 'bottom') }, set: onWeb('pump'), web: 'pump' },
   { id: 'tuck', label: 'Swing: crouched, the web drawn down', poses: ['swingTuckDown', 'swingTuckUp'], at: [-1, 1], sided: true,
@@ -290,7 +315,7 @@ const MOVES = [
   { id: 'glide', label: 'Glide', poses: ['glide'], set: (ent) => { ent.position.set(0, 1.2, 0); ent.state = 'air'; ent.gliding = true; ent.velocity.set(0, -3, 25); } }
 ];
 const POSE_LABEL = {
-  crouch: 'Start (undrawn)', slingBrace: 'Braced (drawn)', perch: 'Perch', brake: 'Brake', heroLanding: 'Knee and fist',
+  crouch: 'Start (undrawn)', slingBrace: 'Braced (drawn)', perch: 'Perch', brake: 'Brake', heroLanding: 'Knee and fist', wallPerch: 'Perched', wallZip: 'Pulled along',
   swingPumpDown: 'Going down', swingPumpUp: 'Going up', swingTuckDown: 'Knees coming up (down)', swingTuckUp: 'Crouch, web hand low (up)', swingStrideDown: 'Mid-step (down)', swingStrideUp: 'High kick (up)', swingLayoutDown: 'Arched, legs trailing (down)', swingLayoutUp: 'One knee up (up)',
   airReach: 'Rising: reach', airFloat: 'Top: float', airArrow: 'Arrow', airSpread: 'Falling: spread', diveSwan: 'Swan (slow)', diveDart: 'Dart (fast)',
   swingClimbReach: 'Reaching (this hand up the web)', swingClimbMid: 'Mid-pull (elbow bent)', swingClimbPull: 'Hauled (hand at his chest)',
@@ -372,6 +397,16 @@ const WALLRUN_LOOK_ROWS = [
   ['lean', 'Leans up off the wall (0°: straight out from it; 90°: flat alongside it)', 0, 80, 1, 'deg', 'along'],
   ['legsIn', 'Legs angled back in to the wall', -15, 45, 1, 'deg', 'along'],
   ['chestUp', 'Chest bent up towards upright', -15, 45, 1, 'deg', 'along'], ['headUp', 'Head tilted up towards upright', -15, 45, 1, 'deg', 'along']
+];
+// The perch on a wall and the zip along one (the 7th: how each row shows itself. 'turn' has him turn round again,
+// 'perched' holds him perched, 'pull' fires the web again)
+const WALLPERCH_ROWS = [
+  ['time', 'Turning round takes', 0.1, 1.2, 0.01, 's', 'turn'], ['tip', 'Tipped forward out over the street', -15, 70, 1, 'deg', 'perched'],
+  ['out', 'Hips out from the wall', 0.05, 0.6, 0.01, 'm', 'perched']
+];
+const WALLZIP_ROWS = [
+  ['speed', 'Speed the pull adds to his crawl', 4, 30, 0.5, 'mps', 'pull'], ['fade', 'How fast it fades, m/s each second (higher: a shorter pull)', 5, 40, 0.5, 'x', 'pull'],
+  ['into', 'Into the pose over', 0.02, 0.6, 0.01, 's', 'pull'], ['backAt', 'Starts back to the crawl this far through the pull', 0, 100, 1, '%', 'pull']
 ];
 const WALLRUN_COST_ROWS = [
   ['hitLoss', 'Hitting it: speed rubbed off, as a share of how hard he hits it', 0, 100, 1, '%', 'hit'],
@@ -460,7 +495,14 @@ function wallRunShow(how) {
 }
 // The crawl as shown: how far round from head up he's turned by now (it follows the slider at the game's rate) and
 // how far the wall has gone by under him
-const crawl = { angle: 0, x: 0, y: 0 };
+const crawl = { angle: 0, x: 0, y: 0, phase: 0 };
+// (the perch's timeline, in seconds: he turns round at the game's pace, stays, and turns back)
+function perchTurnAt(u) {
+  const T = Math.max(0.05, HERO_MOVES.wallPerch.time), c = (v) => Math.max(0, Math.min(1, v));
+  return u < 1.4 ? c((u - 0.15) / T) : 1 - c((u - 1.4) / T);
+}
+// (how long a web's pull along a wall lasts: until the speed it gave him has faded)
+function wallZipWhole() { return HERO_MOVES.wallZip.speed / Math.max(0.1, HERO_MOVES.wallZip.fade); }
 // (his speed across the wall and up it, the stick held right over the way he's turned: as the game moves him)
 function crawlVelocity() {
   const C = HERO_MOVES.crawl, c = Math.cos(crawl.angle);
@@ -553,6 +595,19 @@ function buildControls() {
     box.append(section('Crawl: turning over', rows(CRAWL_TURN_ROWS), true,
       'Let go of a slider here and he turns over, from climbing to head first down or back. He goes from the first pose to the second between the two angles (180° is head straight down); use ⅕ speed to watch it.'));
   }
+  if (move.wallPerch) {
+    const show = (how) => (letGo) => {
+      if (how === 'perched') { setPlaying(false); setU(1.25); }
+      else if (letGo) { setU(0); setPlaying(true); }
+    };
+    box.append(section('Wall perch: turning round, and how he sits', WALLPERCH_ROWS.map((r) => tableRow(HERO_MOVES.wallPerch, r, show(r[6]))), true,
+      'Let go of the first slider and he turns round at that pace. The tip leans the whole figure forward from the wall; hips out is how far his seat is from the wall’s face. His joints follow at the crawl’s own snap and settle (under Wall crawl).'));
+  }
+  if (move.wallZip) {
+    const show = () => () => { setU(0); if (!playing) setPlaying(true); };
+    box.append(section('Wall zip: the pull', WALLZIP_ROWS.map((r) => tableRow(HERO_MOVES.wallZip, r, show(r[6]))), true,
+      'Drag one and the web fires again. The pull adds its speed to his crawl at once and fades from there, so speed over fade is how long it lasts (as it is, just over a second). He takes the pose as the web catches, and starts back to the crawl part of the way through. His joints follow at the crawl’s own snap and settle (under Wall crawl).'));
+  }
   if (move.wallRun) {
     const rows = (list) => list.map((r) => tableRow(HERO_MOVES.wallRun, r, wallRunShow(r[6])));
     box.append(section('Wall run: how he stands on it', rows(WALLRUN_LOOK_ROWS), true,
@@ -568,7 +623,7 @@ function buildControls() {
   }
   if (move.tilt) box.append(section('Whole figure', move.tilt.map((k) => tableRow(HERO_MOVES.tilt, TILT_ROWS[k]))));
   // (the crawl follows its own snap and settle, above, not the feel's)
-  if (!move.crawl) box.append(section('Feel of the motion', FEEL_ROWS.map((r) => tableRow(HERO_MOVES.feel, r)), false,
+  if (!move.crawl && !move.onWall) box.append(section('Feel of the motion', FEEL_ROWS.map((r) => tableRow(HERO_MOVES.feel, r)), false,
     'Applies to every move. Snap: how fast his joints get to a pose. Settle: below 1 they overshoot a little and settle, lower is bouncier. Both only show when the pose changes suddenly: on a swing or between webs press Play a whole swing; on a held pose, Replay into pose. Lean into turns and Head leads turns show with Turning on.'));
 }
 function buildPoseKeys() {
@@ -626,10 +681,10 @@ function pickMove(id) {
   setU(move.at ? move.at[0] : move.time ? move.time.min : 0);
   setPlaying(false);
   if ($('paceRow')) $('paceRow').hidden = move.id !== 'gait';
-  if ($('dirRow')) { $('dirRow').hidden = !move.crawl; if (move.crawl) setCrawlDir(0); }
+  if ($('dirRow')) { $('dirRow').hidden = !(move.crawl || move.wallZip); if (move.crawl || move.wallZip) setCrawlDir(0); }
   for (const id of ['runDirRow', 'hitSpeedRow', 'hitAngleRow', 'runRead']) if ($(id)) $(id).hidden = !move.wallRun;
   if (move.wallRun) setRunDir(0);
-  crawl.angle = crawl.x = crawl.y = 0;
+  crawl.angle = crawl.x = crawl.y = crawl.phase = 0;
   wallRun.t = wallRun.x = wallRun.y = 0; wallRun.speed = wallRunHit();
   wall.visible = wallGrid.visible = Boolean(move.wall);
   if (move.view) setView(move.view);
@@ -648,7 +703,8 @@ const wallGrid = new THREE.GridHelper(80, 80, 0x56607a, 0x56607a); wallGrid.rota
 const ent = createSpiderManEntity(scene);
 const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 2000);
 const VIEWS = { front: [0, -0.05], three: [0.7, -0.12], side: [Math.PI / 2, -0.05], back: [Math.PI, -0.1], top: [Math.PI * 0.75, -0.75],
-  run: [2.05, -0.1] }; // (the wall run's own: from behind him and out from the wall)
+  run: [2.05, -0.1], // (the wall run's own: from behind him and out from the wall)
+  perch: [2.5, -0.2] }; // (and the wall perch's: from the street, off to one side)
 const orbit = { yaw: 0.7, pitch: -0.12, view: 'three', dist: 5.2 };
 const look = new THREE.Vector3(0, 1, 0);
 function setView(v) {
@@ -747,6 +803,17 @@ function frame(now) {
     if (playing) { const [vx, vy] = crawlVelocity(); crawl.x += vx * step; crawl.y += vy * step; }
     wallGrid.position.x = -(((crawl.x % 1) + 1) % 1);
     wallGrid.position.y = -(((crawl.y % 1) + 1) % 1);
+  } else if (move.wallZip) {
+    // (pulled the way the slider says: the wall goes by at his crawl's speed and the pull's on top, as in the game)
+    const step = dt * (playing ? speed : 1), C = HERO_MOVES.crawl, Z = HERO_MOVES.wallZip;
+    crawl.angle += (extras.crawlDir - crawl.angle) * (1 - Math.exp(-step * 10));
+    if (playing) {
+      const [vx, vy] = crawlVelocity(), pull = Math.max(0, Z.speed - Z.fade * u);
+      crawl.x += (vx + Math.sin(crawl.angle) * pull) * step; crawl.y += (vy + Math.cos(crawl.angle) * pull) * step;
+      crawl.phase += step * Math.max(Math.hypot(vx, vy), C.upSpeed) * C.stride;
+    }
+    wallGrid.position.x = -(((crawl.x % 1) + 1) % 1);
+    wallGrid.position.y = -(((crawl.y % 1) + 1) % 1);
   } else if (move.wallRun) {
     // (played, he has just hit the wall: it goes by at the speed that left him, less what it drags off him since)
     const step = dt * (playing ? speed : 1), hit = wallRunHit(), up = Math.sin(extras.runDir);
@@ -825,7 +892,7 @@ const r4 = (v) => Math.round(v * 10000) / 10000;
 function rounded(moves) {
   const out = clone(moves);
   for (const name in out.poses) for (const joint in out.poses[name]) out.poses[name][joint] = out.poses[name][joint].map(r4);
-  for (const g of ['gait', 'tilt', 'wallRun', 'swing', 'crawl', 'climb', 'zip', 'feel']) for (const k in out[g]) out[g][k] = r4(out[g][k]);
+  for (const g of ['gait', 'tilt', 'wallRun', 'wallPerch', 'wallZip', 'swing', 'crawl', 'climb', 'zip', 'feel']) for (const k in out[g]) out[g][k] = r4(out[g][k]);
   return out;
 }
 let db = null;
@@ -870,6 +937,8 @@ function wireKeep() {
     if (move.climb) Object.assign(HERO_MOVES.climb, HERO_MOVES_DEFAULT.climb);
     if (move.crawl) Object.assign(HERO_MOVES.crawl, HERO_MOVES_DEFAULT.crawl);
     if (move.wallRun) Object.assign(HERO_MOVES.wallRun, HERO_MOVES_DEFAULT.wallRun);
+    if (move.wallPerch) Object.assign(HERO_MOVES.wallPerch, HERO_MOVES_DEFAULT.wallPerch);
+    if (move.wallZip) Object.assign(HERO_MOVES.wallZip, HERO_MOVES_DEFAULT.wallZip);
     if (move.web) for (const k in HERO_MOVES_DEFAULT.swing) if (k.startsWith(move.web)) HERO_MOVES.swing[k] = HERO_MOVES_DEFAULT.swing[k];
     buildControls(); changed();
   });

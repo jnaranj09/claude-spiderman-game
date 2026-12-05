@@ -787,6 +787,9 @@ test('crawling, a web button zips him on along the wall, or with the stick the o
   step(controllers, ent, 0.6, { forward: 1, webRight: true });
   assert.equal(ent.state, 'wall', 'still on the wall (holding the button too)');
   assert.ok(ent.position.y - y > 6, `zipped up ${(ent.position.y - y).toFixed(1)} m (crawling: 2.5 m)`);
+  // (the pull is the wall zip's own speed, fading at its own rate: both saved moves)
+  const Z = spider.HERO_MOVES.wallZip;
+  assert.ok(Math.abs(ent.wall.dash - (Z.speed - Z.fade * (0.6 + 1 / 60))) < 0.3, `the pull has faded to ${ent.wall.dash.toFixed(1)} m/s`);
   step(controllers, ent, 0.5, { forward: 1, webRight: false });
   assert.equal(ent.state, 'wall');
   // Stick the other way (down, head up): he jumps off, out from the building
@@ -1473,6 +1476,64 @@ test('each web is ridden its own way: the usual way about half the time, and no 
   assert.ok(new Set(styles).size >= 3, `several ways (${[...new Set(styles)].join(', ')})`);
   for (let k = 1; k < styles.length; k++) {
     if (styles[k] !== 'pump') assert.notEqual(styles[k], styles[k - 1]);
+  }
+});
+
+test('crawling a wall, a double click of the stick turns him round to perch on it; the stick turns him back', () => {
+  const controllers = world(tower());
+  const click = () => { controllers.diveRequests = (controllers.diveRequests || 0) + 1; };
+  const ent = spiderEntity(0, 0, 0, Math.PI / 2);
+  ent.diveClicks = controllers.diveRequests || 0;
+  step(controllers, ent, 2, { forward: 0.6 });
+  step(controllers, ent, 1, { forward: 1 });
+  assert.equal(ent.state, 'wall');
+  // (down the wall a little, head first: he perches head up from any way he was crawling)
+  step(controllers, ent, 0.5, { forward: 0, backward: 1 });
+  assert.ok(Math.cos(ent.wall.angle) < 0, 'head first');
+  step(controllers, ent, 0.1, { backward: 0 });
+  // One click does nothing on a wall
+  click();
+  step(controllers, ent, 1);
+  assert.equal(ent.wall.perched, false);
+  // Two do: he stays where he is, turns round over the perch's own time and comes head up
+  const P = spider.HERO_MOVES.wallPerch, y = ent.position.y;
+  click();
+  step(controllers, ent, 0.1);
+  click();
+  step(controllers, ent, 1 / 60);
+  assert.equal(ent.wall.perched, true);
+  assert.ok(ent.wall.perchTurn > 0 && ent.wall.perchTurn < 0.2, 'only starting to turn');
+  step(controllers, ent, P.time + 0.6);
+  assert.equal(ent.state, 'wall');
+  assert.equal(ent.wall.perchTurn, 1, 'turned right round');
+  assert.ok(Math.abs(ent.position.y - y) < 1e-6 && ent.velocity.length() < 1e-9, 'staying put');
+  assert.ok(Math.abs(ent.wall.angle) < 0.1, `head up (${ent.wall.angle.toFixed(2)})`);
+  assert.ok(ent.cameraPitch < -0.2, 'the camera looks down at the street with him');
+  // A nudge of the stick isn't enough; pushed over, he turns back to the wall and crawls on
+  step(controllers, ent, 0.3, { forward: 0.3 });
+  assert.equal(ent.wall.perched, true);
+  step(controllers, ent, P.time + 0.3, { forward: 1 });
+  assert.equal(ent.wall.perched, false);
+  assert.equal(ent.wall.perchTurn, 0);
+  assert.ok(ent.position.y > y + 0.5, 'crawling on up');
+  // Another double click perches him again, and a web button still kicks him off the wall
+  step(controllers, ent, 0.1, { forward: 0 });
+  controllers.diveRequests += 2;
+  step(controllers, ent, 0.5);
+  assert.equal(ent.wall.perched, true);
+  step(controllers, ent, 1 / 60, { webRight: true });
+  assert.equal(ent.state, 'air');
+  controllers.keys.webRight = false;
+  // (and he lands on the next wall crawling, not perched)
+  spider.setHeroMoves({ wallPerch: { time: 0.5, tip: 0.2, out: 0.2, nonsense: 1 } });
+  assert.equal(spider.HERO_MOVES.wallPerch.time, 0.5);
+  assert.equal('nonsense' in spider.HERO_MOVES.wallPerch, false);
+  spider.setHeroMoves({ wallPerch: { time: P.time, tip: 0.35, out: 0.16 } });
+  for (const name of ['wallPerch', 'wallZip']) {
+    for (const joint of ['spine', 'neck', 'shL', 'shR', 'elL', 'elR', 'hipL', 'hipR', 'knL', 'knR', 'ftL', 'ftR']) {
+      const a = spider.HERO_MOVES.poses[name][joint];
+      assert.ok(Array.isArray(a) && a.length === 3 && a.every(Number.isFinite), `${name}.${joint}`);
+    }
   }
 });
 

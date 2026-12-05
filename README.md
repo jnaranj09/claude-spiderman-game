@@ -65,10 +65,17 @@ his palms and toes on the wall, the hand and foot that are stepping lifting off 
 turn-over in `HERO_MOVES.crawl`, and its own `snap` and `settle` for how his joints follow the stride (the feel's
 springs are too soft for a cycle this quick: they left his hands going half as far as the poses reach). All of it can
 be shaped in the moves editor (Wall crawl), where the wall goes by at his real speed, he turns over at the game's
-rate, and each crawl setting sets off its own demonstration as it's dragged. A web button while crawling, with the
+rate, and each crawl setting sets off its own demonstration as it's dragged. A **double click of the stick** while crawling turns him round to **perch on the wall**: his back to it,
+hips against it, on both feet and one hand, looking down at the street (the camera looks down with him). Push the
+stick and he turns back to crawl on. Its pose (`wallPerch`), how long the turn takes, how far he tips forward and
+how far his hips sit from the wall (`HERO_MOVES.wallPerch`) are shaped in the moves editor (Wall perch).
+A web button while crawling, with the
 stick the way he's crawling (or facing), shoots a web along the wall that pulls him on, much faster than he
 crawls; with the stick the other way he jumps off the building, out into the street; with the stick centred he
-kicks off and carries on.
+kicks off and carries on. Pulled along
+the wall he takes a pose of his own (`wallZip`: the arm that fired stretched out ahead, his body flat to the wall,
+legs trailing), going into it as the web catches and back to the crawl as the pull fades; the pose, the pull's
+speed and how fast it fades (`HERO_MOVES.wallZip`) are in the moves editor too (Wall zip).
 
 **Fast turns:** push the stick well off the way he's going (into a side street, or back the way he came) and press
 a web button.
