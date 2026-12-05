@@ -607,24 +607,78 @@ test('crawling moves only while the stick is held, head first up and down', () =
   assert.equal(ent.state, 'ground', 'stands up at the bottom');
 });
 
-test('hitting a wall at speed runs along it and keeps the momentum', () => {
+test('hitting a wall at speed runs along it, and the wall takes speed off him: the harder the hit, the more', () => {
   const controllers = world(tower());
-  const ent = spiderEntity(8, 20, -30);
-  ent.state = 'air';
-  ent.velocity.set(8, 0, 25); // glancing into the wall while flying along it
-  let ran = false, minSpeed = Infinity;
-  for (let i = 0; i < 40; i++) {
-    spider.updateSpiderMan(controllers, ent, 1 / 60);
-    if (ent.state === 'wallrun') { ran = true; minSpeed = Math.min(minSpeed, ent.wallRun.speed); }
+  const W = spider.HERO_MOVES.wallRun;
+  // (flying along the wall at 25 m/s, and into it at `into`: the speed he's left on it, and the run)
+  const hit = (into) => {
+    const ent = spiderEntity(9.4, 20, -30);
+    ent.state = 'air';
+    ent.velocity.set(into, 0, 25);
+    for (let i = 0; i < 40 && ent.state !== 'wallrun'; i++) spider.updateSpiderMan(controllers, ent, 1 / 60);
+    assert.equal(ent.state, 'wallrun', 'ran along the wall');
+    assert.ok(Math.abs(ent.wallRun.dy) < 0.4, 'along it, not up it');
+    return ent;
+  };
+  const glancing = hit(3), slanting = hit(8), hard = hit(12);
+  for (const [ent, into] of [[glancing, 3], [slanting, 8], [hard, 12]]) {
+    assert.ok(Math.abs(ent.wallRun.speed - (25 - W.hitLoss * into)) < 0.6, `into it at ${into} m/s leaves ${ent.wallRun.speed.toFixed(1)} m/s of the 25 along it`);
   }
-  assert.ok(ran, 'ran along the wall');
-  assert.ok(Math.abs(ent.wallRun.dy) < 0.4, 'along it, not up it');
-  assert.ok(minSpeed > 20, `kept its speed (${minSpeed.toFixed(1)} m/s)`);
-  // Holding the button kicks off and carries on, still fast
-  step(controllers, ent, 0.5, { up: true });
-  assert.notEqual(ent.state, 'wallrun');
-  assert.ok(Math.hypot(ent.velocity.x, ent.velocity.z) > 20);
-  assert.ok(ent.velocity.z > 15, 'still heading the same way');
+  assert.ok(glancing.wallRun.speed > 23 && hard.wallRun.speed < 21.5, 'a glancing touch costs little, a hard hit a lot');
+  assert.ok(Math.abs(spider.wallHitSpeed(25, 8) - (25 - W.hitLoss * 8)) < 1e-9);
+  assert.equal(spider.wallHitSpeed(2, 30), 0, 'never thrown back the other way');
+  // Holding the button kicks off and carries on the same way, with the speed the wall left him
+  const speed = slanting.wallRun.speed;
+  step(controllers, slanting, 0.5, { up: true });
+  assert.notEqual(slanting.state, 'wallrun');
+  assert.ok(Math.hypot(slanting.velocity.x, slanting.velocity.z) > 15 && Math.hypot(slanting.velocity.x, slanting.velocity.z) < speed + 8);
+  assert.ok(slanting.velocity.z > 12, 'still heading the same way');
+  controllers.keys.up = false;
+});
+
+test('on a wall he sheds the speed he cannot run at, down to the pace he can hold; the settings are saved moves', () => {
+  const W = spider.HERO_MOVES.wallRun, before = JSON.parse(JSON.stringify(spider.HERO_MOVES));
+  const after = (speed, dy, seconds) => { let v = speed; for (let i = 0; i < seconds * 60; i++) v = spider.wallRunSpeedAfter(v, dy, spider.WALL_RUN_DRAG, 1 / 60); return v; };
+  // (along the wall, the stick held: fast, he's soon most of the way down to the pace he can hold; at that pace, he
+  // loses only the little a run loses anyway)
+  assert.ok(after(30, 0, 1) < 22 && after(30, 0, 1) > W.keep, `30 m/s is ${after(30, 0, 1).toFixed(1)} a second later`);
+  assert.ok(after(30, 0, 3) < W.keep + 2.5, `and ${after(30, 0, 3).toFixed(1)} after three`);
+  assert.ok(Math.abs(after(W.keep, 0, 1) - (W.keep - spider.WALL_RUN_DRAG)) < 0.05, 'no drag at the pace he can hold');
+  // (straight up the wall he has the speed he was thrown up there with, against gravity alone: as it was)
+  assert.ok(Math.abs(after(25, 1, 0.5) - (25 - (spider.WALL_RUN_DRAG + 15) * 0.5)) < 0.05);
+  try {
+    spider.setHeroMoves({ wallRun: { hitLoss: 0, shed: 0, keep: 20, lean: 0.3, nonsense: 1 } });
+    assert.equal(spider.wallHitSpeed(25, 12), 25, 'no loss set, none taken');
+    assert.ok(Math.abs(after(30, 0, 1) - (30 - spider.WALL_RUN_DRAG)) < 0.05);
+    assert.equal(spider.HERO_MOVES.wallRun.lean, 0.3);
+    assert.equal('nonsense' in spider.HERO_MOVES.wallRun, false);
+  } finally {
+    spider.setHeroMoves(before);
+  }
+  assert.equal(spider.HERO_MOVES.wallRun.hitLoss, before.wallRun.hitLoss);
+  // (the lean of a run along a wall and its bends are settings too; the slide it replaced is gone)
+  for (const key of ['lean', 'legsIn', 'chestUp', 'headUp', 'hitLoss', 'shed', 'keep']) assert.ok(Number.isFinite(W[key]), key);
+  assert.ok(W.lean > 0.2 && W.lean < 1.3, 'leaning up off the wall, not standing straight out from it');
+  assert.equal('slide' in spider.HERO_MOVES.poses, false);
+});
+
+test('brushing a wall in the air rubs speed off him', () => {
+  const controllers = world(tower());
+  const ent = spiderEntity(9.3, 20, -30);
+  ent.state = 'air';
+  ent.velocity.set(3, 0, 8); // (too slow to run on it, a web button held: he slides on along it)
+  let touched = null;
+  for (let i = 0; i < 30 && !touched; i++) {
+    const before = { x: ent.velocity.x, y: ent.velocity.y, z: ent.velocity.z };
+    step(controllers, ent, 1 / 60, { up: true });
+    if (ent.state !== 'air') break;
+    if (before.x > 0.5 && Math.abs(ent.velocity.x) < 1e-6) touched = before;
+  }
+  controllers.keys.up = false;
+  assert.ok(touched, `met the wall still in the air (${ent.state})`);
+  const along = Math.hypot(touched.y, touched.z), now = Math.hypot(ent.velocity.y, ent.velocity.z);
+  const lost = spider.HERO_MOVES.wallRun.hitLoss * touched.x;
+  assert.ok(now < along - lost * 0.5 && now > along - lost * 1.5 - 1, `${along.toFixed(1)} m/s along it became ${now.toFixed(1)}`);
 });
 
 test('a head-on hit at speed runs up the wall instead of stopping dead', () => {
@@ -686,13 +740,15 @@ test('the stick steers a wall run like a crawl, and letting go of it slows him t
     assert.equal(ent.state, 'wallrun');
     return ent;
   };
-  // The camera looking along the wall (+Z), stick up: on along it, level and keeping its speed
+  // The camera looking along the wall (+Z), stick up: on along it, level, the wall dragging him down towards the
+  // pace he can hold on it
   controllers.cameraYaw = 0;
   let ent = run();
   step(controllers, ent, 1, { forward: 1 });
   assert.equal(ent.state, 'wallrun');
   assert.ok(Math.abs(ent.wallRun.dy) < 0.3 && ent.wallRun.dz > 0.9, 'along the wall');
-  assert.ok(ent.wallRun.speed > 22, `kept going (${ent.wallRun.speed.toFixed(1)} m/s)`);
+  const keep = spider.HERO_MOVES.wallRun.keep;
+  assert.ok(ent.wallRun.speed > keep && ent.wallRun.speed < 20, `kept going, slower (${ent.wallRun.speed.toFixed(1)} m/s)`);
   // Stick into the wall: the run turns up it (the stick pushed afresh: one held through a turn of the camera keeps
   // the direction it was pushed in)
   controllers.cameraYaw = Math.PI / 2;

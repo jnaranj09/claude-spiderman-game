@@ -16,7 +16,7 @@ import { PersonRig, buildPersonGeometry, createSpiderSuitMaterial, createInkOutl
 //     pendulum, and lets go when it is released (best on the way up the far side). The next swing takes a new
 //     press. The stick (or W/A/S/D) only steers and pumps.
 // A quick tap of the button zips a web straight ahead and yanks him forward (it works over open ground too); flying
-// into a wall at speed slides along it (or runs up it) instead of stopping dead, and a slow touch sticks to it to crawl.
+// into a wall at speed runs along it (or up it) instead of stopping dead, and a slow touch sticks to it to crawl.
 
 // m/s². Three times real gravity: he has weight. Falls gather speed fast, a swing drops hard into its arc, and he hangs
 // only a moment at the top of a jump. (Much above 30, the web's soft catch and the glide want retuning: their tests fail)
@@ -73,6 +73,8 @@ const WALL_RUN_MIN_SPEED = 9;    // hitting a wall faster than this runs along /
 const WALL_RUN_STEER = 3.5;      // how fast the stick turns a run across the wall's face (1/s)
 const WALL_RUN_BRAKE = 7;        // m/s² a run loses with the stick let go (until he stops and clings on)
 const WALL_RUN_MAX = 30;         // m/s, running down a wall
+const WALL_RUN_DRAG = 0.6;       // m/s² a run loses anyway, the stick held the way he runs
+const WALL_RUN_STOP = 4.5;       // m/s: slower than this he's out of steam, and clings on
 const WALL_ZIP_SPEED = 15;       // m/s a web pulled along the wall adds to a crawl...
 const WALL_ZIP_DECAY = 14;       // ...fading at this rate (m/s²)
 const WALL_ZIP_CONE = 1.75;      // rad: a stick within this of the way he's crawling zips along the wall; past it he jumps off
@@ -785,7 +787,7 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
       used: false },
     // Running along / up a wall: direction (in the wall's plane) and speed
     // (side: which way his chest turns sliding along it, +1 or -1 round the wall's normal from the way he's going)
-    wallRun: { dx: 0, dy: 1, dz: 0, speed: 0, side: 1 },
+    wallRun: { dx: 0, dy: 1, dz: 0, speed: 0 },
     // Landing at speed: a web from each hand to the floor behind him holds him back (time: seconds since they stuck,
     // -1 without them)
     brake: { time: -1, anchors: [new THREE.Vector3(), new THREE.Vector3()], tips: [new THREE.Vector3(), new THREE.Vector3()],
@@ -1474,16 +1476,28 @@ function webZip(controllers, ent, aimYaw = null) {
   return true;
 }
 
+// What a wall costs him. Hitting it, he keeps the speed he had along it, less what it rubs off: the harder he's
+// thrown against it, the more (`hitLoss` of the speed he met it with, as friction takes a share of how hard two
+// things are pressed together). So a glancing touch costs little and a hit at a slant a lot
+function wallHitSpeed(along, into) {
+  return Math.max(0, along - HERO_MOVES.wallRun.hitLoss * Math.max(0, into));
+}
+// Then, running on it: faster than he can run (`keep`), the wall drags the extra off him (`shed` of it a second); and
+// below that, only the little a run loses anyway (`drag`: more, the stick let go of or pulled back). Up the wall
+// gravity is against him and down it, with him. A run straight up it is left the speed it was thrown up there with:
+// that's what carries him up a building, and gravity takes it soon enough
+function wallRunSpeedAfter(speed, dy, drag, dt) {
+  const W = HERO_MOVES.wallRun;
+  const rub = W.shed * Math.max(0, speed - W.keep) * (1 - Math.max(0, dy));
+  return Math.min(Math.max(speed, WALL_RUN_MAX), speed - (drag + rub + GRAVITY * 0.5 * dy) * dt);
+}
+
 // Starts running along (or up) a wall at `speed`, in direction (dx, dy, dz) within its plane
 function startWallRun(ent, dx, dy, dz, speed) {
   const r = ent.wallRun;
   const len = Math.hypot(dx, dy, dz) || 1;
   r.dx = dx / len; r.dy = dy / len; r.dz = dz / len;
   r.speed = speed;
-  // (his chest turns down the building; straight up or down it, to the side he came in from)
-  const w = ent.wall;
-  const cy = w.nz * r.dx - w.nx * r.dz; // the height of (normal x direction)
-  if (Math.abs(cy) > 0.25) r.side = cy > 0 ? -1 : 1;
   ent.state = 'wallrun';
   ent.velocity.set(r.dx * speed, r.dy * speed, r.dz * speed);
 }
@@ -2279,7 +2293,7 @@ function updateSpiderMan(controllers, ent, dt) {
       if (r.dx * tx + r.dy * ty + r.dz * tz < -0.3) {
         drag = WALL_RUN_BRAKE * 1.5;
       } else {
-        drag = 0.6;
+        drag = WALL_RUN_DRAG;
         const k = 1 - Math.exp(-dt * WALL_RUN_STEER);
         r.dx += (tx - r.dx) * k; r.dy += (ty - r.dy) * k; r.dz += (tz - r.dz) * k;
         const len = Math.hypot(r.dx, r.dy, r.dz) || 1;
@@ -2292,8 +2306,8 @@ function updateSpiderMan(controllers, ent, dt) {
       const k = Math.sqrt(Math.max(0, 1 - r.dy * r.dy)) / h;
       r.dx *= k; r.dz *= k;
     }
-    // (running up costs speed, running down gains it)
-    r.speed = Math.min(Math.max(r.speed, WALL_RUN_MAX), r.speed - (drag + GRAVITY * 0.5 * r.dy) * dt);
+    // (the wall rubs off the speed he can't run at; running up costs speed too, running down gains it)
+    r.speed = wallRunSpeedAfter(r.speed, r.dy, drag, dt);
     const vertical = r.dy > 0.7;
     v.set(r.dx * r.speed, r.dy * r.speed, r.dz * r.speed);
     p.addScaledVector(v, dt);
@@ -2314,7 +2328,7 @@ function updateSpiderMan(controllers, ent, dt) {
       v.set(-w.nx * 5, Math.min(r.speed, 16) * 0.7 + 4, -w.nz * 5);
       ent.state = 'air';
       ent.flip = 0;
-    } else if (r.speed < 4.5) {
+    } else if (r.speed < WALL_RUN_STOP) {
       // Out of steam: cling on, head the way he was running
       startCrawl(ent, Math.atan2(r.dx * lx + r.dz * lz, r.dy));
     } else if (!vertical && p.y <= ground + 0.02) {
@@ -2381,9 +2395,14 @@ function updateSpiderMan(controllers, ent, dt) {
   if (push > 0.01) {
     const nx = pushX / push, nz = pushZ / push;
     const hs = Math.hypot(v.x, v.z);
-    const into = v.x * nx + v.z * nz;
+    const into = v.x * nx + v.z * nz, vy = v.y;
     const tx = v.x - nx * Math.min(0, into), tz = v.z - nz * Math.min(0, into);
     if (into < 0) { v.x -= nx * into; v.z -= nz * into; }
+    // (in the air or on a web, a wall he's pressed against rubs speed off him as he goes along it: see wallHitSpeed)
+    if (into < 0 && (ent.state === 'air' || ent.state === 'swing')) {
+      const along = Math.hypot(v.x, v.y, v.z);
+      if (along > 1e-3) v.multiplyScalar(wallHitSpeed(along, -into) / along);
+    }
     if (onWall) {
       // (round a corner onto the next face of the building, an inside corner or an outside one: the camera swings
       // round to it with him)
@@ -2395,7 +2414,7 @@ function updateSpiderMan(controllers, ent, dt) {
       w.nx = nx; w.nz = nz;
     } else {
       // What a wall does to him: fast enough, he runs along it (or up it, head on); slower, he sticks to it.
-      // Brushing one mid-swing just slides along it
+      // Brushing one mid-swing just rubs along it
       let mode = null;
       if (ent.state === 'air') mode = hs >= WALL_RUN_MIN_SPEED ? 'run' : !held || -into > 6 ? 'crawl' : null;
       else if (ent.state === 'swing' || ent.state === 'whip') mode = -into > 4 ? (hs >= WALL_RUN_MIN_SPEED ? 'run' : 'crawl') : hs < 5 ? 'crawl' : null;
@@ -2416,9 +2435,10 @@ function updateSpiderMan(controllers, ent, dt) {
         w.tx = travel > 1 ? tx / travel : Math.sin(ent.heading);
         w.tz = travel > 1 ? tz / travel : Math.cos(ent.heading);
         if (mode === 'run' && travel > 0.45 * hs) {
-          startWallRun(ent, tx, Math.max(-0.2, Math.min(0.35, v.y / Math.max(hs, 1))) * travel, tz, Math.max(travel, hs * 0.85));
+          // (along it, at the speed he had along it less what the hit rubbed off: too little left, and he clings on)
+          startWallRun(ent, tx, Math.max(-0.2, Math.min(0.35, vy / Math.max(hs, 1))) * travel, tz, wallHitSpeed(travel, -into));
         } else if (mode === 'run') {
-          startWallRun(ent, 0, 1, 0, hs * 0.8 + Math.max(0, v.y) * 0.5);
+          startWallRun(ent, 0, 1, 0, hs * 0.8 + Math.max(0, vy) * 0.5);
         } else {
           startCrawl(ent);
         }
@@ -2680,11 +2700,6 @@ const HERO_MOVES = {
     // thrown back and up, head lifting to look ahead
     heroLanding: { spine: [0.65, 0, 0], neck: [-0.95, 0, 0], shR: [-1.2, 0, 0.1], elR: [-0.05, 0, 0], shL: [1.1, 0, 0.6], elL: [-0.25, 0, 0],
       hipL: [-2.0, 0, 0.4], knL: [2.05, 0, 0], ftL: [-0.4363, 0, 0], hipR: [-0.55, 0, -0.15], knR: [1.6755, 0, 0], ftR: [0.9, 0, 0] },
-    // Sliding along a wall (or down it) feet first, on his feet and one hand: the leading leg stretched out ahead
-    // along the wall, the other folded under him with its knee out, the trailing hand on the wall behind him, the
-    // other arm out ahead for balance, looking where he's headed
-    slide: { spine: [0.1, 0.15, 0], neck: [0.5, 0.55, 0], shL: [-0.9, 0, 0.9], elL: [-0.6, 0, 0], shR: [0.6, 0, -0.35], elR: [-0.05, 0, 0],
-      hipL: [-0.5, 0, 0.25], knL: [0.15, 0, 0], ftL: [0.8, 0, 0], hipR: [-1.3, 0, -0.55], knR: [2.2, 0, 0], ftR: [0.1, 0, 0] },
     // On a web, the usual way: legs together, trailing a little behind him down the arc (and that shoulder hitched
     // up, his chest turned a little towards it, as in all of these)...
     swingPumpDown: { spine: [0.3316, -0.4712, 0.0698], neck: [-0.3665, 0.3316, 0.4189], shL: [0, 0, 3.1416], elL: [-0.06, 0, 0], shR: [0.5585, 0, -0.7156], elR: [-0.4887, 0, 0],
@@ -2783,9 +2798,15 @@ const HERO_MOVES = {
     runStride: 1.2217, runReach: 0.192, runKnee: 2.1817, runArms: 0.9774, runArmsOut: 0.192, runElbow: 1.501, runLean: 0.4538, runTwist: 0.3142, runBounce: 0.1
   },
   // How far the whole figure tips (rad): forward as he sets up a slingshot, perched, and in the hard landing, back against a drawn
-  // slingshot, back from square to the wall sliding along it (far enough for the trailing hand to reach it), and how
-  // far his chest turns away from the way he slides
-  tilt: { crouch: 0.1396, perch: 0.8552, heroLanding: 0.45, slingBack: 0.7505, slideLean: 0.95, slideTurn: 0.45 },
+  // slingshot
+  tilt: { crouch: 0.1396, perch: 0.8552, heroLanding: 0.45, slingBack: 0.7505 },
+  // A run along a wall. How it looks (rad): `lean` is how far he leans up off the wall, from standing square to it
+  // (0: straight out from it sideways, as he'd stand on a floor; a quarter turn: upright, flat alongside it); from
+  // that lean his legs angle back in to the wall (`legsIn`), and his chest and head bend on up towards upright
+  // (`chestUp`, `headUp`). The run itself is his run on the street (see gait). And what the wall costs him: hitting
+  // it rubs off `hitLoss` of the speed he's thrown against it with, from the speed he keeps along it; then, on it,
+  // he loses `shed` (a second) of whatever speed he has over `keep` (m/s), the fastest he can run on a wall
+  wallRun: { lean: 0.7, legsIn: 0, chestUp: 0.2, headUp: 0.2, hitLoss: 0.35, shed: 0.8, keep: 13 },
   // When, along a swing's arc (-1 well before the bottom, 0 the bottom, 1 well up the far side), he goes from the
   // going-down pose to the going-up one. His legs and the rest of him keep their own time, as a person on a swing
   // does: the legs kick through quickly near the bottom (kickAt: where; kickSpan: over how much of the arc), while
@@ -2844,7 +2865,7 @@ function setHeroMoves(saved) {
       if (JOINTS.includes(joint) && Array.isArray(a) && a.length === 3 && a.every(Number.isFinite)) pose[joint] = [a[0], a[1], a[2]];
     }
   }
-  for (const group of ['gait', 'tilt', 'swing', 'crawl', 'climb', 'zip', 'feel']) {
+  for (const group of ['gait', 'tilt', 'wallRun', 'swing', 'crawl', 'climb', 'zip', 'feel']) {
     for (const key in saved[group] || {}) {
       if (key in HERO_MOVES[group] && Number.isFinite(saved[group][key])) HERO_MOVES[group][key] = saved[group][key];
     }
@@ -2918,9 +2939,14 @@ function crouched(ent) {
   return ent.state === 'sling' || (ent.state === 'ground' && ent.perch.on);
 }
 
-// (a run straight up a wall stays a run, a sprint on all but his hands; along it or down it he slides)
-function wallSliding(ent) {
-  return ent.wallRun.dy < 0.6;
+// A run on a wall: how much of it is along the wall rather than up or down it (1 level, 0 straight up or down), and
+// which side of him the way up the building is on (1 his left, -1 his right)
+function wallRunLevel(ent) {
+  return Math.sqrt(Math.max(0, 1 - ent.wallRun.dy * ent.wallRun.dy));
+}
+function wallRunUpSide(ent) {
+  const w = ent.wall, r = ent.wallRun;
+  return w.nz * r.dx - w.nx * r.dz >= 0 ? 1 : -1;
 }
 
 function mix(a, b, t) {
@@ -2955,11 +2981,16 @@ function targetPose(ent, t) {
     addPose(t, P.heroLanding, 1);
   } else if (ent.state === 'ground') {
     gaitPose(t, ent, Math.hypot(v.x, v.z), 0.06 + Math.sin(performance.now() * 0.002) * 0.02);
-  } else if (ent.state === 'wallrun' && wallSliding(ent)) {
-    // (side on to the way he's going: mirrored for whichever side leads)
-    addPose(t, P.slide, 1, -ent.wallRun.side);
   } else if (ent.state === 'wallrun') {
-    gaitPose(t, ent, RUN_SPEED, 0.5);
+    // Running on a wall: his run, as on the street (up the wall, leaning well into it). Along the wall he isn't
+    // square to it, standing straight out sideways, but leaning up off it (see bodyOrientation); and from that lean
+    // his legs angle back in under him to the wall, his chest and head bend up towards upright
+    const W = HERO_MOVES.wallRun, r = ent.wallRun;
+    gaitPose(t, ent, RUN_SPEED, mix(0.06, 0.5, smoothstep01((r.dy - 0.3) / 0.4)));
+    const level = wallRunLevel(ent) * wallRunUpSide(ent);
+    t.hipL.z += W.legsIn * level; t.hipR.z += W.legsIn * level;
+    t.spine.z -= W.chestUp * level;
+    t.neck.z -= W.headUp * level;
   } else if (ent.state === 'wall') {
     crawlPose(t, ent);
   } else if (ent.state === 'sling') {
@@ -3074,18 +3105,16 @@ function bodyOrientation(ent, out) {
     const c = Math.cos(w.angle), s = Math.sin(w.angle);
     _bz.set(-w.nx, 0, -w.nz);
     _by.set(-w.nz * s, c, w.nx * s);
-  } else if (ent.state === 'wallrun' && wallSliding(ent)) {
-    // Sliding along the wall, feet first: leaning well back from the way he's going, his chest turned a little away
-    // from it (down the building, on a slide along it)
-    const r = ent.wallRun;
-    _axis.set(r.dx, r.dy, r.dz);
-    _by.set(w.nx, 0, w.nz).multiplyScalar(Math.cos(HERO_MOVES.tilt.slideLean)).addScaledVector(_axis, -Math.sin(HERO_MOVES.tilt.slideLean));
-    _bx.set(w.nx, 0, w.nz);
-    _bz.crossVectors(_bx, _axis).multiplyScalar(r.side * Math.sin(HERO_MOVES.tilt.slideTurn)).addScaledVector(_axis, Math.cos(HERO_MOVES.tilt.slideTurn));
   } else if (ent.state === 'wallrun') {
+    // Running on a wall, the way he's going. Straight up or down it he stands square to it, as on a floor. Along it
+    // he leans up off it, his head higher than his feet: by `lean` from square to the wall, on a level run
     const r = ent.wallRun;
     _bz.set(r.dx, r.dy, r.dz);
-    _by.set(w.nx, 0, w.nz).addScaledVector(_bz, Math.tan(ent.gaitPitch)).normalize();
+    _axis.set(0, 1, 0).addScaledVector(_bz, -r.dy); // (up the wall, square to the way he runs: its length is how level the run is)
+    const lean = HERO_MOVES.wallRun.lean * _axis.length();
+    _by.set(w.nx, 0, w.nz).multiplyScalar(Math.cos(lean));
+    if (_axis.lengthSq() > 1e-6) _by.addScaledVector(_axis.normalize(), Math.sin(lean));
+    _by.addScaledVector(_bz, Math.tan(ent.gaitPitch)).normalize();
   } else if (ent.diving && v.lengthSq() > 4) {
     _by.copy(v).normalize();
     _bz.set(0, -1, 0).addScaledVector(_by, _by.y);
@@ -3568,7 +3597,7 @@ function updateSpiderManVisuals(ent, dt, active) {
 }
 
 export {
-  HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS,
+  HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG,
   createSpiderManEntity, createSpiderManState, updateSpiderMan, updateSpiderManVisuals, resetSpiderMan,
   perchOnRooftop, clipCameraToBuildings, findAnchor, rayBox, footprintContains
 };

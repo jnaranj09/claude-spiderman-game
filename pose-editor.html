@@ -173,7 +173,7 @@
 <script type="module">
 import * as THREE from 'three/webgpu';
 import { pass, vec4 } from 'three/tsl';
-import { HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, createSpiderManEntity, updateSpiderManVisuals } from './js/spiderman.js';
+import { HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, createSpiderManEntity, updateSpiderManVisuals, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG } from './js/spiderman.js';
 import { LightingSystem } from './js/lighting.js';
 import { createPostProcessing } from './js/post-processing.js';
 
@@ -187,10 +187,11 @@ const TAU = Math.PI * 2;
 // blends (the ones you can bend), and which whole-figure tilts it uses. set(ent, u, side): u is where the timeline is
 // (in the units shown), side 1 or -1 the side that leads.
 const WALL_Z = 0.42; // the wall's face, for moves on it (he is held this far out from it)
-const onWall = (ent, dx, dy, side) => {
+const onWall = (ent, dx, dy, speed) => {
   ent.position.set(0, 1.4, 0); ent.state = 'wallrun';
   ent.wall.nx = 0; ent.wall.nz = -1;
-  Object.assign(ent.wallRun, { dx, dy, dz: 0, speed: 20, side });
+  Object.assign(ent.wallRun, { dx, dy, dz: 0, speed });
+  ent.velocity.set(dx * speed, dy * speed, 0);
 };
 const onWeb = (style) => (ent, u, side) => {
   ent.position.set(0, 1.2, 0); ent.state = 'swing';
@@ -222,9 +223,12 @@ const MOVES = [
   { id: 'brake', label: 'Landing: web brake', poses: ['brake'], from: 'fall',
     set: (ent) => { ent.brake.time = Math.max(ent.brake.time, 0.2); ent.brake.anchors[0].set(0.4, 0.02, -3); ent.brake.anchors[1].set(-0.4, 0.02, -3); } },
   { id: 'hero', label: 'Landing: knee and fist', poses: ['heroLanding'], tilt: ['heroLanding'], from: 'fall', set: (ent) => { ent.landing = 0.1; } },
-  { id: 'slide', label: 'Wall slide', poses: ['slide'], tilt: ['slideLean', 'slideTurn'], wall: true, view: 'top',
-    set: (ent, u, side) => onWall(ent, -side, 0, -side),
-    note: 'The wall is behind him. Slide lean is what brings the trailing hand onto the wall.' },
+  // (the timeline is one stride of his run. Played, he has just hit the wall as the sliders under the timeline say,
+  // and the wall goes by at the speed it leaves him: what it rubs off at once, then what it drags off as he runs on)
+  { id: 'wallrun', label: 'Wall run', wallRun: true, wall: true, view: 'run',
+    time: { label: 'Stride', min: 0, max: 1, loop: true, fmt: (u) => `${Math.round(u * 100)}%`, period: () => TAU / (5 + wallRun.speed * 0.55) },
+    set: (ent, u, side) => { onWall(ent, -side * Math.cos(extras.runDir), Math.sin(extras.runDir), wallRun.speed); ent.runPhase = u * TAU; },
+    note: 'Hitting a wall fast, he runs on along it. The run is his run on the street (shape that under Walk & run); what is his own here is how he stands on the wall, and what the wall costs him in speed. Press Play: he has just hit the wall as the three sliders here say, and the wall goes by at the speed he is left with.' },
   // (the timeline is one stride; the slider under it turns him from head up, through sideways, to head first down.
   // He turns at the game's own rate, and played, the wall goes by under him at his real speed)
   { id: 'crawl', label: 'Wall crawl', poses: ['crawlUp', 'crawlDown'], at: [0.25, 0.25], crawl: true, wall: true, view: 'back',
@@ -286,7 +290,7 @@ const MOVES = [
   { id: 'glide', label: 'Glide', poses: ['glide'], set: (ent) => { ent.position.set(0, 1.2, 0); ent.state = 'air'; ent.gliding = true; ent.velocity.set(0, -3, 25); } }
 ];
 const POSE_LABEL = {
-  crouch: 'Start (undrawn)', slingBrace: 'Braced (drawn)', perch: 'Perch', brake: 'Brake', heroLanding: 'Knee and fist', slide: 'Slide',
+  crouch: 'Start (undrawn)', slingBrace: 'Braced (drawn)', perch: 'Perch', brake: 'Brake', heroLanding: 'Knee and fist',
   swingPumpDown: 'Going down', swingPumpUp: 'Going up', swingTuckDown: 'Knees coming up (down)', swingTuckUp: 'Crouch, web hand low (up)', swingStrideDown: 'Mid-step (down)', swingStrideUp: 'High kick (up)', swingLayoutDown: 'Arched, legs trailing (down)', swingLayoutUp: 'One knee up (up)',
   airReach: 'Rising: reach', airFloat: 'Top: float', airArrow: 'Arrow', airSpread: 'Falling: spread', diveSwan: 'Swan (slow)', diveDart: 'Dart (fast)',
   swingClimbReach: 'Reaching (this hand up the web)', swingClimbMid: 'Mid-pull (elbow bent)', swingClimbPull: 'Hauled (hand at his chest)',
@@ -360,9 +364,20 @@ const GAIT_ROWS = [
   ['runTwist', 'Run: chest twist', 0, 25, 1, 'deg'], ['runBounce', 'Run: bounce', 0, 100, 1, '%']
 ];
 const TILT_ROWS = {
-  crouch: ['crouch', 'Tipped forward at the start', -20, 80, 1, 'deg'], perch: ['perch', 'Tipped forward', -20, 80, 1, 'deg'], slingBack: ['slingBack', 'Lean back when drawn', 0, 60, 1, 'deg'], heroLanding: ['heroLanding', 'Tipped forward', 0, 70, 1, 'deg'],
-  slideLean: ['slideLean', 'Slide lean back', 20, 75, 1, 'deg'], slideTurn: ['slideTurn', 'Chest turned away', 0, 70, 1, 'deg']
+  crouch: ['crouch', 'Tipped forward at the start', -20, 80, 1, 'deg'], perch: ['perch', 'Tipped forward', -20, 80, 1, 'deg'], slingBack: ['slingBack', 'Lean back when drawn', 0, 60, 1, 'deg'], heroLanding: ['heroLanding', 'Tipped forward', 0, 70, 1, 'deg']
 };
+// The run along a wall: how he stands on it, and what it costs him in speed (the 7th: how its row shows itself.
+// 'along' turns him to run level, where the lean is; 'hit' has him hit the wall again)
+const WALLRUN_LOOK_ROWS = [
+  ['lean', 'Leans up off the wall (0°: straight out from it; 90°: flat alongside it)', 0, 80, 1, 'deg', 'along'],
+  ['legsIn', 'Legs angled back in to the wall', -15, 45, 1, 'deg', 'along'],
+  ['chestUp', 'Chest bent up towards upright', -15, 45, 1, 'deg', 'along'], ['headUp', 'Head tilted up towards upright', -15, 45, 1, 'deg', 'along']
+];
+const WALLRUN_COST_ROWS = [
+  ['hitLoss', 'Hitting it: speed rubbed off, as a share of how hard he hits it', 0, 100, 1, '%', 'hit'],
+  ['shed', 'Running on it: share of his extra speed dragged off each second', 0, 3, 0.05, 'x2', 'hit'],
+  ['keep', 'The speed he can hold on a wall (no drag below it)', 6, 30, 0.5, 'mps', 'hit']
+];
 // The zip: how long it lasts, when along it (0 its start, 1 its end) his legs and the rest of him change pose, how
 // far the whole figure is tipped forward at each end, and how quickly his joints follow
 const ZIP_ROWS = [
@@ -423,7 +438,26 @@ const UNIT = {
 const DRAFT_KEY = 'spidey-moves-draft-v4';
 let sideWeb = true, floorWebs = false, seq = false, seqT = 0, turning = false, turnYaw = 0;
 let move = MOVES[0], poseName = null, u = 0, playing = false, speed = 1, side = 1, replay = 0;
-const extras = { pace: 13, crawlDir: 0 };
+const extras = { pace: 13, crawlDir: 0, runDir: 0, hitSpeed: 25, hitAngle: 30 / DEG };
+// The wall run as shown: his speed on the wall by now, how long since he hit it, and how far the wall has gone by
+const wallRun = { speed: 0, t: 0, x: 0, y: 0 };
+const WALLRUN_AGAIN = 5; // (s: played, he hits the wall afresh this often)
+// (the speed the wall leaves him, hitting it as the sliders say: see wallHitSpeed in the game)
+function wallRunHit() {
+  return wallHitSpeed(extras.hitSpeed * Math.cos(extras.hitAngle), extras.hitSpeed * Math.sin(extras.hitAngle));
+}
+function setRunDir(deg) {
+  const input = $('runDirRow') && $('runDirRow').querySelector('input');
+  if (input && +input.value !== deg) { input.value = deg; input.dispatchEvent(new Event('input')); }
+}
+// Shows what a wall-run setting does as it's dragged: the lean, on a run along the wall (it's gone running straight
+// up); the wall's cost, by having him hit it again
+function wallRunShow(how) {
+  return () => {
+    if (how === 'along') setRunDir(0);
+    if (how === 'hit') { wallRun.t = 0; wallRun.speed = wallRunHit(); if (!playing) setPlaying(true); }
+  };
+}
 // The crawl as shown: how far round from head up he's turned by now (it follows the slider at the game's rate) and
 // how far the wall has gone by under him
 const crawl = { angle: 0, x: 0, y: 0 };
@@ -519,6 +553,13 @@ function buildControls() {
     box.append(section('Crawl: turning over', rows(CRAWL_TURN_ROWS), true,
       'Let go of a slider here and he turns over, from climbing to head first down or back. He goes from the first pose to the second between the two angles (180° is head straight down); use ⅕ speed to watch it.'));
   }
+  if (move.wallRun) {
+    const rows = (list) => list.map((r) => tableRow(HERO_MOVES.wallRun, r, wallRunShow(r[6])));
+    box.append(section('Wall run: how he stands on it', rows(WALLRUN_LOOK_ROWS), true,
+      'Running along a wall he leans up off it, his head higher than his feet, rather than standing straight out from it sideways. The lean is the whole figure; the other three bend him from there: his legs back in under him to the wall, his chest and head on up towards upright. Running straight up or down the wall he stands square to it and none of these show. Look from Side (from behind him) or Back (square on to the wall).'));
+    box.append(section('Wall run: what the wall costs him', rows(WALLRUN_COST_ROWS), true,
+      'Drag one and he hits the wall again: read his speed under the timeline, and watch the wall go by. Hitting it, he keeps the speed he had along the wall, less a share of the speed he was thrown against it with: so a glancing touch costs little and a hit at a slant a lot. Then, for as long as he is faster than he can run, the wall drags the extra off him. The same rubbing slows him brushing a wall in the air or on a web.'));
+  }
   if (move.zip) {
     box.append(section('Timing through the zip', ZIP_ROWS.map((r) => tableRow(HERO_MOVES.zip, r)), true,
       'He goes from the first pose to the second during the zip: his legs and the rest of him each at their own time, as on a swing. 0% is the moment he fires, 100% the end of the zip. The web is seen until he lets it go, so it follows the zip’s length.'));
@@ -570,7 +611,7 @@ function pickMove(id) {
   poseName = move.poses ? move.poses[0] : null;
   $('moveSel').value = move.id;
   $('scrub').disabled = $('playBtn').disabled = !move.time;
-  $('sideBtn').disabled = !(move.sided || move.id === 'slide');
+  $('sideBtn').disabled = !(move.sided || move.wallRun);
   $('websBtn').hidden = move.id !== 'sling';
   $('sideWebBtn').hidden = !(move.web || move.climb);
   $('seqBtn').hidden = !(move.web || move.air || move.climb);
@@ -586,7 +627,10 @@ function pickMove(id) {
   setPlaying(false);
   if ($('paceRow')) $('paceRow').hidden = move.id !== 'gait';
   if ($('dirRow')) { $('dirRow').hidden = !move.crawl; if (move.crawl) setCrawlDir(0); }
+  for (const id of ['runDirRow', 'hitSpeedRow', 'hitAngleRow', 'runRead']) if ($(id)) $(id).hidden = !move.wallRun;
+  if (move.wallRun) setRunDir(0);
   crawl.angle = crawl.x = crawl.y = 0;
+  wallRun.t = wallRun.x = wallRun.y = 0; wallRun.speed = wallRunHit();
   wall.visible = wallGrid.visible = Boolean(move.wall);
   if (move.view) setView(move.view);
   else if (orbit.view === 'top') setView('three');
@@ -603,7 +647,8 @@ wall.position.set(0, 20, WALL_Z + 0.5); wall.receiveShadow = true; scene.add(wal
 const wallGrid = new THREE.GridHelper(80, 80, 0x56607a, 0x56607a); wallGrid.rotation.x = Math.PI / 2; wallGrid.position.set(0, 0, WALL_Z - 0.003); scene.add(wallGrid);
 const ent = createSpiderManEntity(scene);
 const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 2000);
-const VIEWS = { front: [0, -0.05], three: [0.7, -0.12], side: [Math.PI / 2, -0.05], back: [Math.PI, -0.1], top: [Math.PI * 0.75, -0.75] };
+const VIEWS = { front: [0, -0.05], three: [0.7, -0.12], side: [Math.PI / 2, -0.05], back: [Math.PI, -0.1], top: [Math.PI * 0.75, -0.75],
+  run: [2.05, -0.1] }; // (the wall run's own: from behind him and out from the wall)
 const orbit = { yaw: 0.7, pitch: -0.12, view: 'three', dist: 5.2 };
 const look = new THREE.Vector3(0, 1, 0);
 function setView(v) {
@@ -702,6 +747,19 @@ function frame(now) {
     if (playing) { const [vx, vy] = crawlVelocity(); crawl.x += vx * step; crawl.y += vy * step; }
     wallGrid.position.x = -(((crawl.x % 1) + 1) % 1);
     wallGrid.position.y = -(((crawl.y % 1) + 1) % 1);
+  } else if (move.wallRun) {
+    // (played, he has just hit the wall: it goes by at the speed that left him, less what it drags off him since)
+    const step = dt * (playing ? speed : 1), hit = wallRunHit(), up = Math.sin(extras.runDir);
+    if (playing && wallRun.t < WALLRUN_AGAIN && wallRun.speed >= 4.5) {
+      wallRun.t += step;
+      wallRun.speed = wallRunSpeedAfter(wallRun.speed, up, WALL_RUN_DRAG, step);
+      wallRun.x -= side * Math.cos(extras.runDir) * wallRun.speed * step; wallRun.y += up * wallRun.speed * step;
+    } else { wallRun.t = 0; wallRun.speed = hit; }
+    wallGrid.position.x = -(((wallRun.x % 1) + 1) % 1);
+    wallGrid.position.y = -(((wallRun.y % 1) + 1) % 1);
+    const along = extras.hitSpeed * Math.cos(extras.hitAngle);
+    $('runRead').textContent = `Going ${along.toFixed(1)} m/s along the wall as he hits it · left with ${hit.toFixed(1)} m/s`
+      + (playing ? ` · ${wallRun.speed.toFixed(1)} m/s after ${wallRun.t.toFixed(1)} s` : hit < 4.5 ? ' (too slow to run: he clings on)' : '');
   } else wallGrid.position.x = wallGrid.position.y = 0;
   pose(dt * (playing || seq || replay > 0 ? speed : 1));
   placeCamera(dt);
@@ -752,6 +810,14 @@ function wireMoves() {
   const dirRow = sliderRow('Crawling towards', 0, 180, 1, 0, (v) => (v < 20 ? 'up' : v > 160 ? 'down' : v > 70 && v < 110 ? 'sideways' : `${Math.round(v)}° from up`), (v) => { extras.crawlDir = v / DEG; });
   dirRow.id = 'dirRow'; dirRow.style.padding = '0 12px 10px'; dirRow.hidden = true;
   paceRow.after(dirRow);
+  // (and the wall run: which way he runs on it, how he hit it, and the speed that leaves him)
+  const below = (id, row) => { row.id = id; row.style.padding = '0 12px 10px'; row.hidden = true; return row; };
+  const runDirRow = below('runDirRow', sliderRow('Running', 0, 90, 1, 0, (v) => (v < 10 ? 'along the wall' : v > 80 ? 'straight up it' : `${Math.round(v)}° up from level`), (v) => { extras.runDir = v / DEG; }));
+  const hitSpeedRow = below('hitSpeedRow', sliderRow('Hits the wall going', 9, 40, 0.5, extras.hitSpeed, (v) => `${v.toFixed(1)} m/s`, (v) => { extras.hitSpeed = v; wallRunShow('hit')(); }));
+  const hitAngleRow = below('hitAngleRow', sliderRow('At an angle to it of', 2, 60, 1, extras.hitAngle * DEG, (v) => `${Math.round(v)}°`, (v) => { extras.hitAngle = v / DEG; wallRunShow('hit')(); }));
+  const runRead = below('runRead', document.createElement('div'));
+  runRead.style.cssText += ';font-size:12px;opacity:.85;font-variant-numeric:tabular-nums';
+  dirRow.after(runDirRow, hitSpeedRow, hitAngleRow, runRead);
 }
 
 // ---- Keeping it -------------------------------------------------------------------------------------------------------
@@ -759,7 +825,7 @@ const r4 = (v) => Math.round(v * 10000) / 10000;
 function rounded(moves) {
   const out = clone(moves);
   for (const name in out.poses) for (const joint in out.poses[name]) out.poses[name][joint] = out.poses[name][joint].map(r4);
-  for (const g of ['gait', 'tilt', 'swing', 'crawl', 'climb', 'zip', 'feel']) for (const k in out[g]) out[g][k] = r4(out[g][k]);
+  for (const g of ['gait', 'tilt', 'wallRun', 'swing', 'crawl', 'climb', 'zip', 'feel']) for (const k in out[g]) out[g][k] = r4(out[g][k]);
   return out;
 }
 let db = null;
@@ -802,6 +868,8 @@ function wireKeep() {
     for (const k of move.tilt || []) HERO_MOVES.tilt[k] = HERO_MOVES_DEFAULT.tilt[k];
     if (move.zip) Object.assign(HERO_MOVES.zip, HERO_MOVES_DEFAULT.zip);
     if (move.climb) Object.assign(HERO_MOVES.climb, HERO_MOVES_DEFAULT.climb);
+    if (move.crawl) Object.assign(HERO_MOVES.crawl, HERO_MOVES_DEFAULT.crawl);
+    if (move.wallRun) Object.assign(HERO_MOVES.wallRun, HERO_MOVES_DEFAULT.wallRun);
     if (move.web) for (const k in HERO_MOVES_DEFAULT.swing) if (k.startsWith(move.web)) HERO_MOVES.swing[k] = HERO_MOVES_DEFAULT.swing[k];
     buildControls(); changed();
   });
@@ -838,7 +906,7 @@ async function start() {
   status(draft ? 'Picked up your unsaved changes' : 'Ready');
   connectStore();
   window.__movesEditorReady = true;
-  window.__movesEditor = { ent, HERO_MOVES, extras, crawl, ballSliders, ballAngles };
+  window.__movesEditor = { ent, HERO_MOVES, extras, crawl, wallRun, ballSliders, ballAngles };
 }
 start();
 </script>

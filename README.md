@@ -46,8 +46,13 @@ From the ground a press always jumps first (a tap there is just a jump). **Tap**
 building ahead (preferring walls and rooftops; a roof only a few metres below is fine, and a street light is the fallback) (aimed well up when he's low, to help him climb; level higher up) for a smooth push forward and a hop up that keeps your direction (three in a row, then you need to land, swing or touch a wall). Webs only ever leave his wrist when they will hit something: with
 nothing in reach (over a park or a river) no web is thrown.
 
-Hitting a wall fast makes him **slide along it** feet first, on his feet and one hand (or run straight up it,
-head-on), keeping his speed. The stick steers the
+Hitting a wall fast makes him **run along it** (or straight up it, head-on). Along it he leans up off the wall, his
+head higher than his feet, rather than standing straight out from it sideways. The wall costs him speed: hitting
+it, he keeps the speed he had along it less a share of the speed he was thrown against it with (a glancing touch
+costs little, a hit at a slant a lot); then, running on it, it drags off whatever speed he has over the pace he
+can hold there. The same rubbing slows him when he brushes a wall in the air or on a web. The lean and the three
+numbers of the wall's cost are `HERO_MOVES.wallRun`, shaped in the moves editor (Wall run), which shows him hitting
+the wall at the speed and angle you set and the speed he is left with. The stick steers the
 run across the wall's face and keeps it going (relative to the camera, as everywhere: along the wall runs that way,
 into it runs up it, away from it runs down it, and back against the run brakes); let go of it and he slows to a
 stop and clings on. Holding a web button kicks off and swings on; running up to the top launches him over the
@@ -188,7 +193,7 @@ reference picture traced underneath), see it in 3D, then Copy code or Save for C
 arms and legs, in metres), shaped the same way in `body-editor.html`: a handle on every ring, head-on for width and
 height, from the side for front, back and forward/back placement. The suit's every setting (colours, where red meets blue, webbing, spiders) is `SUIT_STYLE`, shaped live in
 `suit-editor.html` on his posed body under the game's own lighting and grade. His 15 bones are posed by forward kinematics from joint
-angles that each move (swing, walk, run, wall slide, crawl up, crawl down, zip, flip) eases between; his feet are then
+angles that each move (swing, walk, run, crawl up, crawl down, zip, flip) eases between; his feet are then
 placed on the floor (or the wall) by moving the whole posed body. On foot he sets off at a walk and breaks into a run.
 **Landing fast** (over 18 m/s across the ground), he sticks a web from each hand to the floor behind him and they stop
 him within a few metres (with the stick held, down to a pace he runs on from). Each swing is ridden one of four ways,
