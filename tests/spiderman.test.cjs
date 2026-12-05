@@ -656,6 +656,10 @@ test('the wall crawl is two key poses and its own settings, all of them set from
     return { up: ent.position.y - y, strides: (ent.climbPhase - phase) / (Math.PI * 2) };
   };
   const C = spider.HERO_MOVES.crawl;
+  // (his limbs follow the stride at the crawl's own quickness: the feel's is too soft for a cycle this fast, and
+  // left his hands going barely half as far as the poses reach)
+  assert.ok(C.snap >= 3 * C.upSpeed * C.stride / 2 && C.snap > spider.HERO_MOVES.feel.stiffness, `snap ${C.snap} against a stride of ${(C.upSpeed * C.stride).toFixed(1)} rad/s`);
+  assert.ok(C.settle > 0.3 && C.settle <= 1);
   const usual = climbed();
   assert.ok(Math.abs(usual.up - C.upSpeed) < 0.2, `climbs at his crawl's own speed (${usual.up.toFixed(1)} m in a second)`);
   assert.ok(Math.abs(usual.strides - C.upSpeed * C.stride / (Math.PI * 2)) < 0.1, `striding as it says (${usual.strides.toFixed(2)} strides)`);

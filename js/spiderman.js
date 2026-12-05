@@ -2802,8 +2802,12 @@ const HERO_MOVES = {
   // each hand comes off the wall on its way to its next hold (`lift`, rad at the shoulder; `liftDown` head first down)
   // and each foot on its way to its own (`footLift`, rad at the hip),
   // how quickly his body turns to the way he's crawling (`turn`, 1/s), and how far round from head up he has to have
-  // turned before he starts going over to the head-first pose (downFrom) and is all the way in it (downBy; rad)
-  crawl: { upSpeed: 4.2, downSpeed: 3.2, sideSpeed: 3.6, stride: 2.4, lift: 0.3, liftDown: 0.35, footLift: 0.15, turn: 7, downFrom: 1.75, downBy: 2.45 },
+  // turned before he starts going over to the head-first pose (downFrom) and is all the way in it (downBy; rad).
+  // `snap` is how fast his joints follow the stride (1/s, as the walk, the zip and the climb have their own: the
+  // feel's is too soft for a cycle this quick, and left his hands going barely half as far as the poses reach) and
+  // `settle` the damping they follow it with (1: no overshoot)
+  crawl: { upSpeed: 4.2, downSpeed: 3.2, sideSpeed: 3.6, stride: 2.4, lift: 0.3, liftDown: 0.35, footLift: 0.15, turn: 7, downFrom: 1.75, downBy: 2.45,
+    snap: 25, settle: 0.7 },
   // Climbing the web as it's taken in (see climbWeb): he climbs once at least minHaul metres of it have to come in,
   // at `pace` hands a second. Of each hand's turn, pullShare is the pull (from poses.swingClimbReach through
   // swingClimbMid, which he's in midAt of the way through the pull, to swingClimbPull) and the rest the other hand's
@@ -3423,13 +3427,16 @@ function updateSpiderManVisuals(ent, dt, active) {
   const zipSnap = zipping(ent) ? HERO_MOVES.zip.snap : 0;
   // (and so is a climb up the web: hands going one over the other three times a second)
   const climbSnap = swinging && web.phase === 'attached' ? HERO_MOVES.climb.snap * web.climbShare : 0;
+  // (and a crawl: a stride or two a second, followed at the crawl's own quickness and damping)
+  const crawling = ent.state === 'wall';
   for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 60) {
     const h = Math.min(left, 1 / 60);
     for (const name of JOINTS) {
       const cur = ent.pose[name], want = _target[name], speed = ent.poseSpeed[name];
       const stiff = swinging ? Math.max(isLegJoint(name) ? F.swingLegStiffness : F.swingStiffness, climbSnap)
+        : crawling ? Math.max(F.stiffness, HERO_MOVES.crawl.snap)
         : zipSnap ? Math.max(F.stiffness, zipSnap) : mix(F.stiffness, Math.max(F.stiffness, GAIT_SNAP), gait);
-      const damp = 2 * (swinging ? F.damping : mix(F.damping, GAIT_SETTLE, gait)) * stiff;
+      const damp = 2 * (swinging ? F.damping : crawling ? HERO_MOVES.crawl.settle : mix(F.damping, GAIT_SETTLE, gait)) * stiff;
       speed.x += ((want.x - cur.x) * stiff * stiff - speed.x * damp) * h;
       speed.y += ((want.y - cur.y) * stiff * stiff - speed.y * damp) * h;
       speed.z += ((want.z - cur.z) * stiff * stiff - speed.z * damp) * h;
