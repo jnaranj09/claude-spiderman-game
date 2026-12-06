@@ -189,6 +189,11 @@ function createNYLicensePlateTexture() {
   return tex;
 }
 
+// Spider-Man's simulation is stepped at most this far at a time (s), and a frame's worth of it covers at most
+// MAX_FRAME_TIME: see stepSpiderMan
+const MAX_SIM_STEP = 0.05;
+const MAX_FRAME_TIME = 0.25;
+
 class ThirdPersonControllerManager {
   constructor(scene, colliders = []) {
     this.scene = scene;
@@ -1034,7 +1039,9 @@ class ThirdPersonControllerManager {
     b.helmet.position.set(0, 0.175, -0.012).applyQuaternion(b.helmet.quaternion).add(b.riderRig.headPosition);
   }
 
-  update(dt, elapsed) {
+  // `dt` is the frame's time cut to 50 ms (what everything else in the city is stepped by: its physics isn't safe over
+  // more); `frameTime` is the time the frame really took, which Spider-Man is stepped by (see stepSpiderMan)
+  update(dt, elapsed, frameTime = dt) {
     const heli = this.entities.helicopter;
     heli.mainRotorPivot.rotation.y += dt * 24.0;
     heli.tailRotorPivot.rotation.x += dt * 32.0;
@@ -1059,7 +1066,7 @@ class ThirdPersonControllerManager {
     } else if (this.activeMode === 'helicopter') {
       this.updateHelicopter(dt, elapsed);
     } else if (this.activeMode === 'spider') {
-      updateSpiderMan(this, this.entities.spider, dt);
+      this.stepSpiderMan(frameTime);
     }
 
     for (const key of Object.keys(this.entities)) {
@@ -1085,7 +1092,20 @@ class ThirdPersonControllerManager {
     }
 
     this.poseCharacters(dt);
-    updateSpiderManVisuals(this.entities.spider, dt, this.activeMode === 'spider');
+    updateSpiderManVisuals(this.entities.spider, this.activeMode === 'spider' ? Math.min(frameTime, MAX_FRAME_TIME) : dt, this.activeMode === 'spider');
+  }
+
+  // Spider-Man's simulation over a frame that took `frameTime` s. He keeps to the clock however slow the frames are:
+  // a frame longer than MAX_SIM_STEP is simulated in several equal steps no longer than that, covering all of it.
+  // (Cut to one 50 ms step instead, as the rest of the city is, every frame slower than 20 a second lost him the
+  // difference: the heavier the view, the slower he fell and swung, in slow motion. A fall with the stick pushed
+  // took longer than the same fall hands off, only because moving across the city makes for slower frames.) Past
+  // MAX_FRAME_TIME it isn't a slow frame but a pause (the tab hidden, a long stall): that time is dropped
+  stepSpiderMan(frameTime) {
+    const time = Math.min(Math.max(frameTime, 0), MAX_FRAME_TIME);
+    const steps = Math.max(1, Math.ceil(time / MAX_SIM_STEP - 1e-6));
+    for (let i = 0; i < steps; i++) updateSpiderMan(this, this.entities.spider, time / steps);
+    return steps;
   }
 
   updatePerson(dt) {

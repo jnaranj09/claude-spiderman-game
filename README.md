@@ -270,6 +270,14 @@ through buildings, a speed-based field-of-view kick, and a synthesized *thwip*.
 
 Add `?debug` to the URL to expose the simulation as `window.spiderDebug` (the play tests use it).
 
+**The same speed at any frame rate.** The city is stepped by the frame's time cut to 50 ms, so below 20 frames a
+second it runs in slow motion. Spider-Man isn't: his simulation, and the camera on him, are stepped by the time the
+frame really took, a slow frame in several equal steps of at most 50 ms (`stepSpiderMan` in `controllers.js`), up to
+a quarter of a second (longer is a stall, and is dropped). He falls at 42 m/s on the clock at 60 frames a second or
+at 7. Before, every frame slower than 50 ms lost him the difference, so the heavier the view, the slower he fell and
+swung; a fall with the stick pushed took longer than the same fall hands off, only because moving across the city
+makes for slower frames than dropping straight down.
+
 ## Street lights at night
 
 Only the few dozen street lamps nearest the camera are real lights (they light everything round them, cars and

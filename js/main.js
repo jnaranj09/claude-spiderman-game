@@ -703,11 +703,16 @@ async function initApp() {
     lastTime = now;
     const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
     elapsed += dt;
+    // (the city is stepped by `dt`, cut to 50 ms: slower frames than that run it in slow motion. Spider-Man and the
+    // camera on him are stepped by the time the frame really took, so he falls and swings at the same speed on the
+    // clock whatever the frame rate: see stepSpiderMan)
+    const frameTime = Math.max(rawDt, 0.001);
+    const spiderTime = controllerManager.activeMode === 'spider' ? Math.min(frameTime, 0.25) : dt;
 
     // Update 3rd-person controllers, camera, signals, traffic & vehicle collisions, building LODs, and dynamic shadow focus
     gamepadControls.update(dt);
-    controllerManager.update(dt, elapsed);
-    cameraSystem.update(dt, elapsed);
+    controllerManager.update(dt, elapsed, frameTime);
+    cameraSystem.update(spiderTime, elapsed);
     // The direction Spider-Man's stick is relative to (read on the next update)
     controllerManager.cameraYaw = cameraSystem.yaw;
     // Spider-Man: the follow cameras widen with speed, for a sense of rush on a small screen

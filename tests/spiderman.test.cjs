@@ -802,6 +802,41 @@ test('crawling, a web button zips him on along the wall, or with the stick the o
   assert.ok(ent.position.x < 5, `well clear of it (x ${ent.position.x.toFixed(1)})`);
 });
 
+test('he falls and swings as fast on the clock at any frame rate: slow frames are simulated in full, in short steps', () => {
+  // The same three seconds on the clock at 60, 12 and 5 frames a second, through the game's own stepping (the frame's
+  // real time in, steps of at most 50 ms out). Cut to one 50 ms step a frame, as it was, the slow ones fell in slow
+  // motion: 3 s at 5 frames a second covered 0.75 s of fall
+  const fall = (fps, keys = {}) => {
+    const controllers = world([]);
+    const ent = spiderEntity(0, 600, 0);
+    ent.state = 'air';
+    controllers.entities = { spider: ent };
+    Object.assign(controllers.keys, keys);
+    let steps = 0;
+    for (let i = 0; i < 3 * fps; i++) steps += controllers.stepSpiderMan(1 / fps);
+    return { fell: 600 - ent.position.y, steps, along: Math.hypot(ent.position.x, ent.position.z) };
+  };
+  const smooth = fall(60);
+  assert.equal(smooth.steps, 180, 'a frame of 50 ms or less is one step, as before');
+  for (const fps of [12, 5]) {
+    const slow = fall(fps);
+    assert.ok(Math.abs(slow.fell - smooth.fell) < 2, `at ${fps} frames a second he fell ${slow.fell.toFixed(1)} m in 3 s (at 60: ${smooth.fell.toFixed(1)} m)`);
+    assert.equal(slow.steps, 3 * fps * Math.ceil(1 / fps / 0.05 - 1e-6), 'in steps of at most 50 ms');
+  }
+  // (the stick pushed has nothing to do with how fast he falls: it only carries him forward)
+  const pushed = fall(60, { forward: 1 });
+  assert.ok(Math.abs(pushed.fell - smooth.fell) < 1e-6 && pushed.along > 20, `stick up: fell ${pushed.fell.toFixed(1)} m, ${pushed.along.toFixed(0)} m forward`);
+  const pushedSlow = fall(8, { forward: 1 });
+  assert.ok(Math.abs(pushedSlow.fell - smooth.fell) < 2, `...and at 8 frames a second, ${pushedSlow.fell.toFixed(1)} m`);
+  // A stall is not a slow frame: past a quarter of a second, the time is dropped rather than leapt over
+  const controllers = world([]);
+  const ent = spiderEntity(0, 600, 0);
+  ent.state = 'air';
+  controllers.entities = { spider: ent };
+  assert.equal(controllers.stepSpiderMan(5), 5, 'a 5 s stall is stepped as 0.25 s');
+  assert.ok(600 - ent.position.y < 2, `and he fell ${(600 - ent.position.y).toFixed(2)} m over it`);
+});
+
 test('a tap zips forward on a web stuck to a building ahead', () => {
   const colliders = avenue();
   const controllers = world(colliders);
