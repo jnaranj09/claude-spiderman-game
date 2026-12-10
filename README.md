@@ -47,7 +47,10 @@ building ahead (preferring walls and rooftops; a roof only a few metres below is
 nothing in reach (over a park or a river) no web is thrown.
 
 Hitting a wall fast makes him **run along it** (or straight up it, head-on). Along it he leans up off the wall, his
-head higher than his feet, rather than standing straight out from it sideways. The wall costs him speed: hitting
+head higher than his feet, rather than standing straight out from it sideways. Leaning up off it, his feet don't
+reach it equally on their own (the one nearer the wall stayed on it most of the stride and the other only brushed
+it, so he limped along on one leg): each foot steps in to the wall as it takes his weight and away as it swings
+through (`stepIn`), and they step along one line on it (`feetTogether`). The wall costs him speed: hitting
 it, he keeps the speed he had along it less a share of the speed he was thrown against it with (a glancing touch
 costs little, a hit at a slant a lot); then, running on it, it drags off whatever speed he has over the pace he
 can hold there. The same rubbing slows him when he brushes a wall in the air or on a web. The lean and the three

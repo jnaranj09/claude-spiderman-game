@@ -2862,7 +2862,7 @@ const HERO_MOVES = {
   // (`chestUp`, `headUp`). The run itself is his run on the street (see gait). And what the wall costs him: hitting
   // it rubs off `hitLoss` of the speed he's thrown against it with, from the speed he keeps along it; then, on it,
   // he loses `shed` (a second) of whatever speed he has over `keep` (m/s), the fastest he can run on a wall
-  wallRun: { lean: 0.7, legsIn: 0, chestUp: 0.2, headUp: 0.2, hitLoss: 0.35, shed: 0.8, keep: 13 },
+  wallRun: { lean: 0.9774, legsIn: -0.0175, stepIn: 0.2, feetTogether: 0.15, chestUp: 0.3491, headUp: 0.2, hitLoss: 0.35, shed: 0.8, keep: 13 },
   // When, along a swing's arc (-1 well before the bottom, 0 the bottom, 1 well up the far side), he goes from the
   // going-down pose to the going-up one. His legs and the rest of him keep their own time, as a person on a swing
   // does: the legs kick through quickly near the bottom (kickAt: where; kickSpan: over how much of the arc), while
@@ -3079,6 +3079,15 @@ function targetPose(ent, t) {
     gaitPose(t, ent, RUN_SPEED, mix(0.06, 0.5, smoothstep01((r.dy - 0.3) / 0.4)));
     const level = wallRunLevel(ent) * wallRunUpSide(ent);
     t.hipL.z += W.legsIn * level; t.hipR.z += W.legsIn * level;
+    // Each foot steps in to the wall as it takes his weight and comes away from it as it swings through: without it the
+    // foot nearer the wall stayed on it nearly all the stride while the other only brushed it, and he hopped along on
+    // one leg, limping. (The time of each foot's step on it as in his run, see gaitPose)
+    for (let i = 0; i < 2; i++) {
+      const step = Math.cos(wrapAngle(ent.runPhase + i * Math.PI - 0.55 - Math.PI));
+      t[i === 0 ? 'hipL' : 'hipR'].z += W.stepIn * step * level;
+    }
+    // ...and they step along one line on it, close together, rather than a hip's width apart
+    t.hipL.z -= W.feetTogether * Math.abs(level); t.hipR.z += W.feetTogether * Math.abs(level);
     t.spine.z -= W.chestUp * level;
     t.neck.z -= W.headUp * level;
   } else if (ent.state === 'wall') {

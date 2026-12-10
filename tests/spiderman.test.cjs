@@ -657,7 +657,9 @@ test('on a wall he sheds the speed he cannot run at, down to the pace he can hol
   }
   assert.equal(spider.HERO_MOVES.wallRun.hitLoss, before.wallRun.hitLoss);
   // (the lean of a run along a wall and its bends are settings too; the slide it replaced is gone)
-  for (const key of ['lean', 'legsIn', 'chestUp', 'headUp', 'hitLoss', 'shed', 'keep']) assert.ok(Number.isFinite(W[key]), key);
+  for (const key of ['lean', 'legsIn', 'stepIn', 'feetTogether', 'chestUp', 'headUp', 'hitLoss', 'shed', 'keep']) assert.ok(Number.isFinite(W[key]), key);
+  // (each foot steps in to the wall in turn, along one line: so he doesn't run on one leg)
+  assert.ok(W.stepIn > 0 && W.feetTogether > 0, 'steps in to the wall with each foot in turn');
   assert.ok(W.lean > 0.2 && W.lean < 1.3, 'leaning up off the wall, not standing straight out from it');
   assert.equal('slide' in spider.HERO_MOVES.poses, false);
 });
