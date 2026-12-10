@@ -29,8 +29,12 @@ const SWING_CAM_KICK_BACK = 1.5;   // 1/s: how slowly it eases back
 // Spider-Man crawling a wall. The camera stands this much further back from him than it otherwise would (a share of
 // its distance), and frames him this far from the middle of the view (rad): climbing, a little below it, so that
 // most of the view is the wall ahead of him; crawling down, a little above it, likewise
-const WALL_CAM_FARTHER = 0.2;
+const WALL_CAM_FARTHER = 0.1;
 const WALL_CAM_FRAMING = 4 * Math.PI / 180;
+// ...and climbing, how far below him it goes: 1, as far below as it goes above him crawling down; 0, as far below as
+// the plain tilt up the wall takes it (it frames him the same either way, from further or nearer). With these two,
+// about 16 m from him climbing, 19 m crawling down and 13 m crawling sideways
+const WALL_CAM_BELOW = 0.5;
 
 const CAMERA_PRESETS = [
   { id: 'chase',       name: '3rd-Person Chase',         short: 'Chase',       category: 'follow', fov: 56 },
@@ -337,7 +341,7 @@ class CameraSystem {
         const side = entity.cameraSide || 0;
         const lean = Math.min(1, Math.hypot(tilt, side));
         const climbing = entity.type === 'spider' && entity.state === 'wall' ? Math.max(0, Math.min(1, tilt / 0.8)) : 0;
-        if (climbing > 0) height += climbing * (2 - 2 * height);
+        if (climbing > 0) height += WALL_CAM_BELOW * climbing * (2 - 2 * height);
         const sideX = Math.cos(totalYaw) * side, sideZ = -Math.sin(totalYaw) * side; // towards his left, scaled
         const horizDist = (Math.cos(orbitPitch) * dist + speedLag) * (1 - 0.35 * lean);
         desiredPos.set(

@@ -478,7 +478,7 @@ test('crawling a wall, the swing cam frames Spider-Man near the middle looking u
     assert.ok(down.off > 0 && down.off < 0.3 * half, `crawling down (${speed} m/s): a little above it (${down.off.toFixed(1)}°)`);
     assert.ok(Math.abs(up.off + down.off) < 1, 'the one as far below as the other is above');
     assert.ok(up.below > 5, `climbing, the camera is well below him (${up.below.toFixed(1)} m)`);
-    assert.ok(Math.abs(up.dist - down.dist) < 1, `and as far from him as crawling down (${up.dist.toFixed(1)} m, ${down.dist.toFixed(1)} m)`);
+    assert.ok(up.dist > 12 && up.dist < 22 && down.dist > 12 && down.dist < 22, `well back from him either way (${up.dist.toFixed(1)} m, ${down.dist.toFixed(1)} m)`);
   }
   // Near the foot of the wall the camera can't go below the street: it looks up at him less steeply instead
   for (const height of [2, 6]) {
@@ -488,6 +488,6 @@ test('crawling a wall, the swing cam frames Spider-Man near the middle looking u
   // On the wall it stands further back than it would off it
   for (const pitch of [0.8, -0.8, 0]) {
     const near = frame(pitch, 60, 0), farther = frame(pitch, 60, 1);
-    assert.ok(farther.dist > near.dist * 1.1, `pitch ${pitch}: ${farther.dist.toFixed(1)} m against ${near.dist.toFixed(1)} m`);
+    assert.ok(farther.dist > near.dist * 1.05, `pitch ${pitch}: ${farther.dist.toFixed(1)} m against ${near.dist.toFixed(1)} m`);
   }
 });
