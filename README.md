@@ -123,6 +123,11 @@ before any swing) it stays a little below him, looking up past him to aim the we
 drag down the screen tips it (0.25 rad up its orbit round him: higher, a little closer, looking down on him more),
 holds there for a second and a half and eases back through the next swing (`SWING_CAM_KICK` and the three constants
 after it, in `js/cameras.js`). A locked view doesn't tip.
+On a wall the camera stands 20% further back from him (`WALL_CAM_FARTHER`) and frames him near the middle of the
+view, looking up the wall as he climbs as it looks down it as he crawls down: climbing, it drops well below him and
+looks up with him a little below the middle (most of the view the wall ahead of him); crawling down, it rises above
+him and looks down with him a little above the middle (4° each way, `WALL_CAM_FRAMING`). Near the foot of a wall,
+where it can't go below the street, it looks up at him less steeply rather than past him at the sky.
 
 The game's version is shown very small at the top of the screen (`js/version.js`, one number that goes up by one with
 every change pushed: `node tools/stamp-version.mjs` sets it, and a test fails if a change goes without).

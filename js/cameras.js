@@ -26,6 +26,11 @@ const SWING_CAM_KICK = 0.25;       // rad: how far it tips (the drag's own limit
 const SWING_CAM_KICK_HOLD = 1.5;   // s: how long it stays tipped after he lets go
 const SWING_CAM_KICK_IN = 6;       // 1/s: how quickly it tips
 const SWING_CAM_KICK_BACK = 1.5;   // 1/s: how slowly it eases back
+// Spider-Man crawling a wall. The camera stands this much further back from him than it otherwise would (a share of
+// its distance), and frames him this far from the middle of the view (rad): climbing, a little below it, so that
+// most of the view is the wall ahead of him; crawling down, a little above it, likewise
+const WALL_CAM_FARTHER = 0.2;
+const WALL_CAM_FRAMING = 4 * Math.PI / 180;
 
 const CAMERA_PRESETS = [
   { id: 'chase',       name: '3rd-Person Chase',         short: 'Chase',       category: 'follow', fov: 56 },
@@ -298,7 +303,7 @@ class CameraSystem {
       case 'chase': {
         // (chaseZoom: how far out this entity's view starts, which pinch / wheel zoom then scales)
         const zoom = this.zoomMultiplier * (entity.chaseZoom ?? 1);
-        const dist = entity.chaseDistance * zoom * (1 + Math.min(0.25, this.smoothedSpeed * 0.01));
+        const dist = entity.chaseDistance * zoom * (1 + Math.min(0.25, this.smoothedSpeed * 0.01)) * (1 + WALL_CAM_FARTHER * (entity.cameraFar || 0));
         // (the swing cam tips up over him by itself as he lets go of a swing, within the limits of a dragged view)
         const orbitPitch = this.activePresetId === 'swing' && spider
           ? Math.min(0.68, this.orbitPitchOffset + this.swingKickTilt(entity, dt))
@@ -326,9 +331,13 @@ class CameraSystem {
         // Spider-Man on a wall: the camera drops below him (and comes in a little) to look steeply up the wall at the
         // sky as he climbs, and rises above him to look down it at the street as he crawls down
         // ...and likewise slides the other way along the wall to look ahead as he crawls sideways
+        // (climbing a wall it goes as far below him as it goes above him crawling down: the usual height above his
+        // middle, a metre up, turned round to below it)
         const tilt = entity.cameraPitch || 0;
         const side = entity.cameraSide || 0;
         const lean = Math.min(1, Math.hypot(tilt, side));
+        const climbing = entity.type === 'spider' && entity.state === 'wall' ? Math.max(0, Math.min(1, tilt / 0.8)) : 0;
+        if (climbing > 0) height += climbing * (2 - 2 * height);
         const sideX = Math.cos(totalYaw) * side, sideZ = -Math.sin(totalYaw) * side; // towards his left, scaled
         const horizDist = (Math.cos(orbitPitch) * dist + speedLag) * (1 - 0.35 * lean);
         desiredPos.set(
@@ -357,6 +366,7 @@ class CameraSystem {
           }
           this.swingFraming(entity, dt, dist, desiredPos, desiredLook);
         }
+        if (entity.type === 'spider' && entity.state === 'wall') this.wallFraming(entity, tilt, desiredPos, desiredLook);
         break;
       }
 
@@ -527,6 +537,22 @@ class CameraSystem {
       this._rolled = false;
     }
     this.camera.lookAt(this.currentLookAt);
+  }
+
+  /**
+   * Spider-Man on a wall, looking up it or down it: aims the view so that he's WALL_CAM_FRAMING from its middle
+   * (below it climbing, above it crawling down), wherever the camera has ended up: held up off the street near the
+   * foot of the wall, it looks up at him less steeply instead of past him at the sky. Crawling sideways (no tilt) the
+   * view is as it was set
+   */
+  wallFraming(entity, tilt, desiredPos, desiredLook) {
+    const share = Math.min(1, Math.abs(tilt) / 0.8);
+    if (share <= 0) return;
+    const p = entity.position;
+    const toHim = Math.atan2(p.y + 1 - desiredPos.y, Math.hypot(p.x - desiredPos.x, p.z - desiredPos.z));
+    const look = Math.max(-1.4, Math.min(1.4, toHim + Math.sign(tilt) * WALL_CAM_FRAMING));
+    const across = Math.hypot(desiredLook.x - desiredPos.x, desiredLook.z - desiredPos.z);
+    desiredLook.y += (desiredPos.y + Math.tan(look) * across - desiredLook.y) * share;
   }
 
   /**

@@ -827,6 +827,8 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     // Seconds left of the follow camera locked on behind him (whipping round a corner, and a moment after)
     cameraLock: 0,
     cameraSide: 0,
+    // How far the follow camera has pulled back for the wall (0 .. 1: on it), see cameras.js
+    cameraFar: 0,
     // For the swing cam's height: above the street, how far up the swing he is, and whether he's swinging
     // ('swing'), still climbing off the ground ('launch') or neither ('off')
     altitude: 0,
@@ -2536,6 +2538,8 @@ function updateSpiderMan(controllers, ent, dt) {
   const ease = 1 - Math.exp(-dt * (ent.cameraLock > 0 ? 10 : 3));
   ent.cameraPitch += (pitch - ent.cameraPitch) * ease;
   ent.cameraSide += (side - ent.cameraSide) * ease;
+  // (on a wall, the camera stands further back from him: see WALL_CAM_FARTHER in cameras.js)
+  ent.cameraFar += ((ent.state === 'wall' ? 1 : 0) - ent.cameraFar) * ease;
   // For the swing cam. How high he is above the street (the camera never goes below it). On the web it stays low
   // behind him, and up the far side looks up with him towards the sky ahead (swingLookUp 0 .. 1: how far up the far
   // side he is), the way your head follows your body up at the end of a swing. Let go, it rises above him and looks

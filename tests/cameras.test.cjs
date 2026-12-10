@@ -453,3 +453,41 @@ test('letting go of a swing, the swing cam tips up over Spider-Man by itself, th
   landed.run(0.1);
   assert.equal(landed.camera.swingKickHold, 0, 'landing straight off the web: no tip');
 });
+
+test('crawling a wall, the swing cam frames Spider-Man near the middle looking up it as looking down, and stands further back', () => {
+  // On the face of a building ahead of him (heading +z), `pitch` up the wall (+) or down it (-), `height` above the
+  // street, the camera pulled back for the wall by `far` (0 .. 1). Returns his angle from the middle of the view
+  // (degrees, + above it) and how far the camera is from him
+  const frame = (pitch, height, far = 1, speed = 0) => {
+    const h = cameraHarness({
+      position: new Vector3(0, height, 100), velocity: new Vector3(0, Math.sign(pitch) * speed, 0), heading: 0, speed, type: 'spider',
+      chaseDistance: 4.6, chaseHeight: 1.7, chaseZoom: 2.4, cameraTargetOffset: new Vector3(0, 1.3, 0),
+      state: 'wall', cameraLock: 0.5, altitude: height, swingCam: 'off', swingUp: new Vector3(0, 1, 0),
+      cameraPitch: pitch, cameraSide: 0, cameraFar: far
+    });
+    h.camera.setCameraPreset('swing', true);
+    for (let i = 0; i < 240; i++) h.camera.update(1 / 60, i / 60);
+    const c = h.camera.camera.position, t = h.camera.camera.target, me = { x: 0, y: height + 1, z: 100 };
+    const pitchOf = (a, b) => Math.atan2(b.y - a.y, Math.hypot(b.x - a.x, b.z - a.z)) * 180 / Math.PI;
+    return { off: pitchOf(c, me) - pitchOf(c, t), dist: Math.hypot(me.x - c.x, me.y - c.y, me.z - c.z), below: me.y - c.y };
+  };
+  const half = 58 / 2;
+  for (const speed of [0, 4.2]) {
+    const up = frame(0.8, 60, 1, speed), down = frame(-0.8, 60, 1, speed);
+    assert.ok(up.off < 0 && up.off > -0.3 * half, `climbing (${speed} m/s): a little below the middle (${up.off.toFixed(1)}°), not down at the bottom`);
+    assert.ok(down.off > 0 && down.off < 0.3 * half, `crawling down (${speed} m/s): a little above it (${down.off.toFixed(1)}°)`);
+    assert.ok(Math.abs(up.off + down.off) < 1, 'the one as far below as the other is above');
+    assert.ok(up.below > 5, `climbing, the camera is well below him (${up.below.toFixed(1)} m)`);
+    assert.ok(Math.abs(up.dist - down.dist) < 1, `and as far from him as crawling down (${up.dist.toFixed(1)} m, ${down.dist.toFixed(1)} m)`);
+  }
+  // Near the foot of the wall the camera can't go below the street: it looks up at him less steeply instead
+  for (const height of [2, 6]) {
+    const low = frame(0.8, height);
+    assert.ok(low.off < 0 && low.off > -0.3 * half, `${height} m up, still in view near the middle (${low.off.toFixed(1)}°)`);
+  }
+  // On the wall it stands further back than it would off it
+  for (const pitch of [0.8, -0.8, 0]) {
+    const near = frame(pitch, 60, 0), farther = frame(pitch, 60, 1);
+    assert.ok(farther.dist > near.dist * 1.1, `pitch ${pitch}: ${farther.dist.toFixed(1)} m against ${near.dist.toFixed(1)} m`);
+  }
+});

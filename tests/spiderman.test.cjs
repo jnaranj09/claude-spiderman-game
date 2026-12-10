@@ -1014,6 +1014,11 @@ test('on a wall the camera tilts up the wall climbing, and down it crawling down
   assert.ok(ent.cameraPitch > 0.5, `looks up (${ent.cameraPitch.toFixed(2)})`);
   step(controllers, ent, 1.5, { forward: 0, backward: 1 });
   assert.ok(ent.cameraPitch < -0.5, `looks down (${ent.cameraPitch.toFixed(2)})`);
+  // (and stands further back from him on the wall, coming in again off it)
+  assert.ok(ent.cameraFar > 0.95, `pulled back on the wall (${ent.cameraFar.toFixed(2)})`);
+  step(controllers, ent, 3, { backward: 1 });
+  assert.equal(ent.state, 'ground');
+  assert.ok(ent.cameraFar < 0.05, `and in again on his feet (${ent.cameraFar.toFixed(2)})`);
 });
 
 test('clicking the stick dives head first, until a web, a second click or the ground', () => {
