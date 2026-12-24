@@ -209,7 +209,10 @@ const MOVES = [
   { id: 'gait', label: 'Walk & run', group: 'gait', time: { label: 'Stride', min: 0, max: 1, loop: true, fmt: (u) => `${Math.round(u * 100)}%`, period: (m) => TAU / (4 + m.pace * 0.75) },
     extra: { key: 'pace', label: 'Pace', min: 0, max: 13, step: 0.1, value: 13, fmt: (v) => `${v.toFixed(1)} m/s` },
     set: (ent, u, side, m) => { ent.velocity.set(0, 0, m.pace); ent.speed = m.pace; ent.runPhase = u * TAU; },
-    note: 'Not key poses but a cycle: shape it with the walk and run settings below. Pace 0 is his standing stance; he walks up to about 3 m/s and runs from about 7.' },
+    note: 'Not key poses but a cycle: shape it with the walk and run settings below. Pace 0 is his standing stance (shape that under Standing); he walks up to about 3 m/s and runs from about 7.' },
+  // (Replay into pose walks him in and stops him, as the game does: the stance fades in as the walk fades out)
+  { id: 'stand', label: 'Standing', poses: ['stand'], from: 'walk', set: () => {},
+    note: 'How he stands still on his feet. In the game he sways a little forward and back and breathes on top of this, and fades out of it over his first steps as the walk takes over. Replay into pose walks him in and stops him here.' },
   { id: 'perch', label: 'Perch on a roof edge', poses: ['perch'], tilt: ['perch'], set: (ent) => { ent.perch.on = true; } },
   { id: 'sling', label: 'Slingshot', poses: ['crouch', 'slingBrace'], at: [0, 7], tilt: ['crouch', 'slingBack'],
     time: { label: 'Drawn back', min: 0, max: 7, fmt: (u) => `${u.toFixed(1)} m` },
@@ -324,7 +327,7 @@ const MOVES = [
   { id: 'glide', label: 'Glide', poses: ['glide'], set: (ent) => { ent.position.set(0, 1.2, 0); ent.state = 'air'; ent.gliding = true; ent.velocity.set(0, -3, 25); } }
 ];
 const POSE_LABEL = {
-  crouch: 'Start (undrawn)', slingBrace: 'Braced (drawn)', perch: 'Perch', brake: 'Brake', heroLanding: 'Knee and fist', wallPerch: 'Perched', wallZip: 'Reaching', wallZipPull: 'Hauled through',
+  stand: 'Standing', crouch: 'Start (undrawn)', slingBrace: 'Braced (drawn)', perch: 'Perch', brake: 'Brake', heroLanding: 'Knee and fist', wallPerch: 'Perched', wallZip: 'Reaching', wallZipPull: 'Hauled through',
   swingPumpDown: 'Going down', swingPumpUp: 'Going up', swingTuckDown: 'Knees coming up (down)', swingTuckUp: 'Crouch, web hand low (up)', swingStrideDown: 'Mid-step (down)', swingStrideUp: 'High kick (up)', swingLayoutDown: 'Arched, legs trailing (down)', swingLayoutUp: 'One knee up (up)',
   airReach: 'Rising: reach', airFloat: 'Top: float', airArrow: 'Arrow', airSpread: 'Falling: spread', diveSwan: 'Swan (slow)', diveDart: 'Dart (fast)',
   swingClimbReach: 'Reaching (this hand up the web)', swingClimbMid: 'Mid-pull (elbow bent)', swingClimbPull: 'Hauled (hand at his chest)',
@@ -496,6 +499,7 @@ let move = MOVES[0], poseName = null, u = 0, playing = false, speed = 1, side = 
 const extras = { pace: 13, crawlDir: 0, runDir: 0, hitSpeed: 25, hitAngle: 30 / DEG };
 // The wall run as shown: his speed on the wall by now, how long since he hit it, and how far the wall has gone by
 const wallRun = { speed: 0, t: 0, x: 0, y: 0 };
+const WALK_IN = 2.5; // (m/s: how fast he walks in, replaying into the standing pose)
 const WALLRUN_AGAIN = 5; // (s: played, he hits the wall afresh this often)
 // (the speed the wall leaves him, hitting it as the sliders say: see wallHitSpeed in the game)
 function wallRunHit() {
@@ -791,6 +795,8 @@ function pose(dt) {
     // (the run-up to a replay: standing, or falling in)
     replay -= dt;
     if (move.from === 'fall') { ent.position.set(0, 1.2, 0); ent.state = 'air'; ent.airStyle = 'reach'; ent.velocity.set(0, -14, 6); }
+    // (walking in at the game's walking pace, his stride going on as it does on the street)
+    if (move.from === 'walk') { ent.velocity.set(0, 0, WALK_IN); ent.speed = WALK_IN; ent.runPhase = (ent.runPhase || 0) + dt * (4 + WALK_IN * 0.75); }
   } else {
     if (move.id === 'brake') ent.brake.time = braking >= 0 ? braking + dt : 0;
     if (seq) wholeSwing(dt);
@@ -887,7 +893,7 @@ function wireMoves() {
   sel.addEventListener('change', () => pickMove(sel.value));
   $('scrub').addEventListener('input', () => { const T = move.time; if (!T) return; setPlaying(false); setSeq(false); setU(T.min + (+$('scrub').value / 1000) * (T.max - T.min)); });
   $('playBtn').addEventListener('click', () => { frame.t = 0; setPlaying(!playing); });
-  $('replayBtn').addEventListener('click', () => { setPlaying(false); replay = 0.6; });
+  $('replayBtn').addEventListener('click', () => { setPlaying(false); replay = move.from === 'walk' ? 1.2 : 0.6; });
   $('sideBtn').addEventListener('click', () => { side = -side; $('sideBtn').setAttribute('aria-pressed', String(side < 0)); });
   $('seqBtn').addEventListener('click', () => { setPlaying(false); setSeq(!seq); });
   $('turnBtn').addEventListener('click', () => setTurning(!turning));

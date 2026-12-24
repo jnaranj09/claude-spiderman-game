@@ -2637,7 +2637,7 @@ function bump(x, half) {
 //   kicks up behind as it leaves the ground, the knee comes through high, and the shin reaches out for the next
 //   step; elbows bent square and pumping, the chest turning against the hips, and both feet off the ground between
 //   steps (ent.footLift, for the feet's placing: see plantFeet)
-function gaitPose(t, ent, speed, lean) {
+function gaitPose(t, ent, speed, lean, standing = true) {
   const G = HERO_MOVES.gait;
   const move = Math.min(1, speed / 1.2);
   const run = smoothstep01((speed - WALK_SPEED - 0.4) / (JOG_SPEED + 2 - WALK_SPEED - 0.4));
@@ -2679,25 +2679,39 @@ function gaitPose(t, ent, speed, lean) {
   const nod = -0.22 * run - c * 0.3 - pitch * 0.5;
   const sb = Math.sin(-twist), cb = Math.cos(-twist), sa = Math.sin(nod), ca = Math.cos(nod);
   setPose(t, 'neck', Math.atan2(sa, cb * ca), Math.asin(sb * ca), Math.atan2(-sb * sa, cb));
-  // Standing: not to attention but ready, feet apart with his weight a little more on one, knees soft, arms hanging
-  // clear of his sides with the elbows bent, breathing
-  const idle = (1 - move) * (1 - c);
+  // Standing (poses.stand, shaped in the moves editor). It's laid over the cycle as the difference between the pose
+  // and what the cycle on its own leaves him at a standstill (gaitRest), weighted by how still he is: so at a
+  // standstill he's exactly in the pose, it fades out over his first steps as the walk fades in, and a crouch takes
+  // over from it. His sway (the lean he's given, about STAND_LEAN) and his breathing go on on top
+  const idle = standing ? (1 - move) * (1 - c) : 0;
   if (idle > 0) {
+    const stand = HERO_MOVES.poses.stand, rest = gaitRest();
+    for (const name of JOINTS) {
+      const j = t[name], a = stand[name], r = rest[name];
+      j.x += (a[0] - r.x) * idle; j.y += (a[1] - r.y) * idle; j.z += (a[2] - r.z) * idle;
+    }
     const breath = Math.sin(performance.now() * 0.0022);
-    t.hipL.z += 0.13 * idle; t.hipR.z -= 0.1 * idle;
-    t.hipL.x -= 0.1 * idle; t.knL.x += 0.2 * idle; t.ftL.x -= 0.1 * idle;
-    t.hipR.x -= 0.02 * idle; t.knR.x += 0.06 * idle;
-    t.shL.z += 0.14 * idle; t.shR.z -= 0.17 * idle;
-    t.shL.x -= 0.05 * idle; t.shR.x += 0.05 * idle;
-    t.elL.x -= (0.28 + 0.03 * breath) * idle; t.elR.x -= (0.22 + 0.03 * breath) * idle;
-    t.spine.x -= (0.05 + 0.015 * breath) * idle; t.spine.z += 0.03 * idle;
-    t.neck.x += 0.04 * idle;
+    t.elL.x -= 0.03 * breath * idle; t.elR.x -= 0.03 * breath * idle;
+    t.spine.x -= 0.015 * breath * idle;
   }
   // How much he bobs up and down walking and running (see plantFeet): none of it glides him level, all of it follows his feet
   // exactly, with a little flight between steps on top
   ent.footBob = 1 - move + G.walkBounce * walk + G.runBounce * run;
   ent.gaitShare = move;
   ent.footLift = 0.08 * G.runBounce * run * Math.max(0, Math.cos(2 * (ent.runPhase - 2.12)));
+}
+// What the walk and run cycle on its own (without poses.stand) leaves him at a standstill, uncrouched, at his usual
+// lean: the pose the stand is laid over (see gaitPose). Worked out once: at no pace none of the gait's numbers
+// count, so nothing the editor changes moves it
+const STAND_LEAN = 0.06;
+let _gaitRest = null;
+function gaitRest() {
+  if (!_gaitRest) {
+    _gaitRest = {};
+    for (const name of JOINTS) _gaitRest[name] = { x: 0, y: 0, z: 0 };
+    gaitPose(_gaitRest, { crouch: 0, runPhase: 0 }, 0, STAND_LEAN, false);
+  }
+  return _gaitRest;
 }
 
 // Everything about how he moves that can be shaped by eye (in pose-editor.html, which runs this file's own animation
@@ -2708,6 +2722,11 @@ function gaitPose(t, ent, speed, lean) {
 // other. Joints a pose leaves out are left as they are (at rest, or as the pose under it has them).
 const HERO_MOVES = {
   poses: {
+    // Standing still: not to attention but ready, feet apart with his weight a little more on his right leg, knees
+    // soft, arms hanging clear of his sides with the elbows bent. (He fades out of it over his first steps, and
+    // sways and breathes on top of it: see gaitPose)
+    stand: { spine: [-0.035, 0, 0.03], neck: [0.0175, 0, 0], shL: [-0.05, 0, 0.26], elL: [-0.48, 0, 0], shR: [0.05, 0, -0.29], elR: [-0.42, 0, 0],
+      hipL: [-0.145, 0, 0.17], knL: [0.25, 0, 0], ftL: [-0.1, 0, 0], hipR: [-0.065, 0, -0.14], knR: [0.11, 0, 0], ftR: [0, 0, 0] },
     // As he sets up a slingshot, the webs just stuck and not yet drawn: both arms held out ahead to them. (The arms
     // and head are as he holds them for webs stuck level with his shoulders, here and in slingBrace: the game raises
     // or lowers them to where the webs really are)
@@ -3070,7 +3089,7 @@ function targetPose(ent, t) {
   } else if (ent.state === 'ground' && ent.landing >= 0) {
     addPose(t, P.heroLanding, 1);
   } else if (ent.state === 'ground') {
-    gaitPose(t, ent, Math.hypot(v.x, v.z), 0.06 + Math.sin(performance.now() * 0.002) * 0.02);
+    gaitPose(t, ent, Math.hypot(v.x, v.z), STAND_LEAN + Math.sin(performance.now() * 0.002) * 0.02);
   } else if (ent.state === 'wallrun') {
     // Running on a wall: his run, as on the street (up the wall, leaning well into it). Along the wall he isn't
     // square to it, standing straight out sideways, but leaning up off it (see bodyOrientation); and from that lean

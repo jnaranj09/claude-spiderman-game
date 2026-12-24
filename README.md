@@ -251,7 +251,9 @@ one knee up (these three posed from pictures of him swinging); between webs he c
 tucked float over the top of the arc, or swept back like an arrow), opening into a spread as he falls; a dive starts
 as a swan dive and draws in to a dart at speed; hanging from one hand hitches that shoulder up; he leans into turns
 and his head turns first towards where the stick points; a drop of 5 m or more with little pace lands on a knee and a
-fist; and standing, he's at ease rather than to attention. He points before he shoots: his web arm is turned onto
+fist; and standing, he's at ease rather than to attention (the `stand` pose, its own move in the moves editor: it's laid
+over what the walk leaves him at a standstill, so he fades out of it over his first steps, and sways and breathes on
+top of it). He points before he shoots: his web arm is turned onto
 the stick point in a beat (`feel.webAim`) before the strand is seen to leave his wrist, and held on it while his body
 turns to the web's line. The beat is only in what's drawn: the swing itself starts when it always did, so a longer
 beat costs no responsiveness (the web starts springy, so he isn't hauled round by a strand that isn't there yet). The arm
