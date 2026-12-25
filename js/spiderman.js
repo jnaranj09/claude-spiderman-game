@@ -97,8 +97,9 @@ const SLING_PAIR = 0.09;          // s: from the ground, the other web button jo
 const SLING_REACH = 60;          // m: how far ahead the slingshot's webs look for something to stick to...
 const SLING_RISE = 18;           // ...preferring a point about this far above him
 const SLING_BACK_SPEED = 1.6;    // m/s backing away from the anchors (stick fully down), slowing as the webs stretch
-const SLING_DRAW = 7;            // m: the furthest he can pull the webs back
-const SLING_MIN_DRAW = 0.6;      // m: let go short of this and the webs just drop
+const SLING_EASE = 9;            // 1/s: how quickly he gets going (and stops), rather than all at once
+const SLING_DRAW = 2;            // m: the furthest he can pull the webs back: a few steps, about two seconds
+const SLING_MIN_DRAW = 0.3;      // m: let go short of this and the webs just drop
 const SLING_LAUNCH_MIN = 16;     // m/s at a short pull...
 const SLING_LAUNCH_MAX = 46;     // ...and drawn all the way back
 const SLING_SIDE_SPEED = 1.4;    // m/s stepping sideways with the stick, swinging the aim round the other way...
@@ -136,7 +137,11 @@ const PERCH_DROP = 2;             // m: the least drop that counts as an edge
 const PERCH_DOUBLE = 0.4;         // s: two clicks within this are a double click
 const PERCH_SPEED = 9;            // m/s over to the edge
 const PERCH_INSET = 0.35;         // m: how far in from the edge his feet are (his knees and head hang out over it)
-const SLING_LEAN_DRAW = 2.5;      // ...by the time he has drawn them back this far (m); undrawn, he's tipped forward in his crouch
+const SLING_STEP_TIME = 0.26;     // s: one foot's step as he backs off drawing a slingshot...
+const SLING_STEP_GAP = 0.03;      // ...with both feet down at least this long in between
+const SLING_STEP_LIFT = 0.075;    // m: how high the foot comes
+const SLING_STEP_AT = 0.13;       // m: how far a foot gets from where his pose wants it before it steps
+const SLING_STEP_APART = 0.17;    // m: how near the other foot it can come down, side to side
 const HERO_LANDING_FALL = 15 * KICK; // m/s: landing from a fall faster than this (a drop of 5 m or so), he lands on a knee and a fist
 const HERO_LANDING_HOLD = 0.5;    // s: and holds it this long (or until he's moving off)
 const AIR_STYLES = ['reach', 'float', 'arrow']; // how he carries himself between webs (see airPose)
@@ -851,10 +856,25 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
       distance: 0,
       travelled: 0,
       draw: 0,
+      backSpeed: 0, // how fast he's backing off and stepping to his right (m/s)
+      sideSpeed: 0,
       rest: 0,
       homeX: 0,
       homeZ: 1,
       wait: 0
+    },
+    // His feet as he backs off drawing a slingshot (see stepFeet): each planted where it came down until it steps.
+    // `off` is how far each is from where his pose has it
+    feet: {
+      stepping: false,
+      placed: false,
+      since: 0,
+      sink: 0,
+      midX: 0,
+      midZ: 0,
+      vx: 0,
+      vz: 0,
+      each: [0, 1].map(() => ({ x: 0, z: 0, fromX: 0, fromZ: 0, t: -1, off: new THREE.Vector3() }))
     },
     // Gliding on the web wings under his arms: on, how far the wings are out (for the look), the bank of a turn and
     // the nose down of a stick pushed on (-1 flaring .. 1 diving)
@@ -942,6 +962,7 @@ function dropSling(ent) {
   sling.phase = 'none';
   sling.draw = 0;
   sling.wait = 0;
+  ent.feet.stepping = false;
 }
 
 // Landing at speed: a web from each hand sticks to the floor just behind where he touched down (either side of his
@@ -1630,7 +1651,9 @@ function startSling(controllers, ent) {
   sling.phase = 'shooting';
   sling.travelled = 0;
   sling.draw = 0;
+  sling.backSpeed = sling.sideSpeed = 0;
   sling.wait = 0;
+  ent.feet.stepping = true;
   // (how far he stands from between the anchors, undrawn, and the way he first aimed)
   sling.rest = Math.hypot((sling.anchors[0].x + sling.anchors[1].x) * 0.5 - p.x, (sling.anchors[0].z + sling.anchors[1].z) * 0.5 - p.z);
   sling.homeX = fx;
@@ -2394,8 +2417,12 @@ function updateSpiderMan(controllers, ent, dt) {
       const rx = uz, rz = -ux;                          // his right, facing them
       const stretch = sling.draw / SLING_DRAW;
       const pull = backIn - fwdIn;
-      const back = pull * SLING_BACK_SPEED * (pull > 0 ? 1 - 0.75 * stretch * stretch : 1);
-      const side = -turn * SLING_SIDE_SPEED;
+      const ease = 1 - Math.exp(-dt * SLING_EASE);
+      sling.backSpeed += (pull * SLING_BACK_SPEED * (pull > 0 ? 1 - 0.75 * stretch * stretch : 1) - sling.backSpeed) * ease;
+      // (settling into the end of the draw over its last few centimetres, not stopped dead by it)
+      sling.backSpeed = Math.min(sling.backSpeed, 0.05 + (SLING_DRAW - sling.draw) * 6);
+      sling.sideSpeed += (-turn * SLING_SIDE_SPEED - sling.sideSpeed) * ease;
+      const back = sling.backSpeed, side = sling.sideSpeed;
       const nx = p.x + (ux * back + rx * side) * dt, nz = p.z + (uz * back + rz * side) * dt;
       const nd = Math.hypot(nx - mx, nz - mz) || 1;
       const draw = nd - sling.rest;
@@ -2403,10 +2430,9 @@ function updateSpiderMan(controllers, ent, dt) {
       // (within the draw and the aim's reach, and never off a roof's edge or up a step: he digs his heels in instead)
       const ground = groundAt(controllers, nx, nz, p.y);
       if ((back || side) && draw >= -0.01 && draw <= SLING_DRAW && aim > Math.cos(SLING_AIM_MAX) && Math.abs(ground - p.y) < 0.4) {
-        ent.runPhase += Math.hypot(nx - p.x, nz - p.z) * 3.2;
         p.set(nx, ground, nz);
         sling.draw = Math.max(0, draw);
-      }
+      } else sling.backSpeed = sling.sideSpeed = 0;
       ent.heading += angleDiff(Math.atan2(mx - p.x, mz - p.z), ent.heading) * (1 - Math.exp(-dt * 10));
     }
   }
@@ -2723,8 +2749,8 @@ function gaitRest() {
 const HERO_MOVES = {
   poses: {
     // Standing still: not to attention but ready, feet a little apart with his weight a little more on his right
-    // leg, knees soft, back a little arched, arms hanging close to his sides with the elbows a little bent, his left
-    // hand just ahead. (He fades out of it over his first steps, and sways and breathes on top of it: see gaitPose)
+    // leg, knees soft, back a little arched, arms hanging close to his sides, a touch behind him, with the elbows a
+    // little bent. (He fades out of it over his first steps, and sways and breathes on top of it: see gaitPose)
     stand: { spine: [-0.0873, 0, 0.03], neck: [0.0698, 0, 0], shL: [0.1771, -0.1028, 0.193], elL: [-0.3665, 0, 0], shR: [0.0698, 0, -0.2269], elR: [-0.2269, 0, 0],
       hipL: [-0.145, 0, 0.0524], knL: [0.25, 0, 0], ftL: [-0.1, 0, 0], hipR: [-0.065, 0, -0.0698], knR: [0.11, 0, 0], ftR: [0, 0, 0] },
     // As he sets up a slingshot, the webs just stuck and not yet drawn: both arms held out ahead to them. (The arms
@@ -3037,7 +3063,7 @@ function airPose(t, ent) {
 // The whole figure's forward tip in a crouch: his usual one, except drawing a slingshot, where he starts tipped
 // forward like that and leans further and further back against the webs as he draws them
 function slingLean(ent) {
-  return smoothstep01(ent.sling.draw / SLING_LEAN_DRAW);
+  return smoothstep01(ent.sling.draw / SLING_DRAW);
 }
 function crouchPitch(ent) {
   const T = HERO_MOVES.tilt;
@@ -3127,18 +3153,15 @@ function targetPose(ent, t) {
     // Drawing the slingshot. He starts in the crouch pose and, as he draws the webs back, leans back against them
     // into the brace pose (the whole figure tipping with it: crouchPitch). Both poses hold his arms and head as for
     // webs stuck level with his shoulders; they're raised (or lowered) from there to where the webs really are:
-    // high on a building, or on the floor ahead. Short shuffling steps as he backs off
+    // high on a building, or on the floor ahead. (The steps he backs off in are his feet's own: see stepFeet)
     addPose(t, P.crouch, 1);
     leanPose(t, P.slingBrace, slingLean(ent));
-    const s = Math.sin(ent.runPhase);
     const [a0, a1] = ent.sling.anchors;
     const ahead = Math.hypot((a0.x + a1.x) * 0.5 - ent.position.x, (a0.z + a1.z) * 0.5 - ent.position.z);
     const rise = Math.atan2((a0.y + a1.y) * 0.5 - ent.position.y - 0.85, Math.max(ahead, 0.5));
     t.shL.x = Math.max(-3.1, t.shL.x - rise);
     t.shR.x = Math.max(-3.1, t.shR.x - rise);
     t.neck.x -= rise * 0.8;
-    t.hipL.x -= s * 0.12;
-    t.hipR.x += s * 0.12;
   } else if (ent.gliding) {
     addPose(t, P.glide, 1);
   } else if (ent.diving) {
@@ -3345,17 +3368,19 @@ function pelvisOffset(ent, out) {
 const _sole = new THREE.Vector3();
 const _soleQ = new THREE.Quaternion();
 function lowestSole(rig, nx, ny, nz) {
+  return Math.min(footLow(rig, 0, nx, ny, nz), footLow(rig, 1, nx, ny, nz));
+}
+// (one foot's: 0 the left, 1 the right)
+function footLow(rig, i, nx, ny, nz) {
   const a = rig.pose;
+  const bone = i === 0 ? PERSON_BONES.FOOT_L : PERSON_BONES.FOOT_R;
+  const o = bone * 8;
+  const ankle = rig.bind[bone];
   let low = Infinity;
-  for (let i = 0; i < 2; i++) {
-    const bone = i === 0 ? PERSON_BONES.FOOT_L : PERSON_BONES.FOOT_R;
-    const o = bone * 8;
-    const ankle = rig.bind[bone];
-    _soleQ.set(a[o], a[o + 1], a[o + 2], a[o + 3]);
-    for (let k = 0; k < 2; k++) {
-      _sole.set(ankle.x, 0, ankle.z + (k === 0 ? -0.07 : 0.2)).multiplyScalar(a[o + 7]).applyQuaternion(_soleQ);
-      low = Math.min(low, (_sole.x + a[o + 4]) * nx + (_sole.y + a[o + 5]) * ny + (_sole.z + a[o + 6]) * nz);
-    }
+  _soleQ.set(a[o], a[o + 1], a[o + 2], a[o + 3]);
+  for (let k = 0; k < 2; k++) {
+    _sole.set(ankle.x, 0, ankle.z + (k === 0 ? -0.07 : 0.2)).multiplyScalar(a[o + 7]).applyQuaternion(_soleQ);
+    low = Math.min(low, (_sole.x + a[o + 4]) * nx + (_sole.y + a[o + 5]) * ny + (_sole.z + a[o + 6]) * nz);
   }
   return low;
 }
@@ -3379,13 +3404,152 @@ function plantFeet(ent, model, amount, dt) {
   if (ent.footBob >= 1) ent.plantLevel = exact;
   else ent.plantLevel += (exact - ent.plantLevel) * (1 - Math.exp(-dt * (exact > ent.plantLevel ? 40 : 1.5)));
   const shift = (mix(ent.plantLevel, exact, ent.footBob) + ent.footLift) * amount;
+  liftBody(model, nx * shift, ny * shift, nz * shift);
+}
+// Moves the whole posed body
+function liftBody(model, x, y, z) {
   const a = model.rig.pose;
   for (let b = 0; b < 15; b++) {
-    a[b * 8 + 4] += nx * shift;
-    a[b * 8 + 5] += ny * shift;
-    a[b * 8 + 6] += nz * shift;
+    a[b * 8 + 4] += x;
+    a[b * 8 + 5] += y;
+    a[b * 8 + 6] += z;
   }
-  for (const hand of model.hands) hand.set(hand.x + nx * shift, hand.y + ny * shift, hand.z + nz * shift);
+  for (const hand of model.hands) hand.set(hand.x + x, hand.y + y, hand.z + z);
+}
+
+// Backing off as he draws a slingshot, he steps: a foot stays where it came down while his body moves on over it, then
+// lifts and comes down again past where his pose would have it, the other one holding meanwhile. (The pose alone has
+// both feet travel along with him, skating over the floor.) How fast he steps follows from how fast he's moving, so the
+// steps come slower as the webs tighten. The legs are bent from the pose to reach the feet, after the body is placed;
+// once he lets go, they ease back into the pose
+const LEG_BONES = [['THIGH_L', 'SHIN_L', 'FOOT_L', 'TOE_L'], ['THIGH_R', 'SHIN_R', 'FOOT_R', 'TOE_R']];
+const _legQ = [0, 1, 2, 3].map(() => new THREE.Quaternion());
+const _legP = [0, 1, 2, 3].map(() => new THREE.Vector3());
+const _legWant = new THREE.Vector3();
+const _legA = new THREE.Vector3();
+const _legB = new THREE.Vector3();
+const _legAxis = new THREE.Vector3();
+const _legTurn = new THREE.Quaternion();
+const _ankles = [new THREE.Vector3(), new THREE.Vector3()];
+function readBone(rig, bone, q, at) {
+  const a = rig.pose, o = bone * 8;
+  q.set(a[o], a[o + 1], a[o + 2], a[o + 3]);
+  at.copy(rig.bind[bone]).applyQuaternion(q).multiplyScalar(a[o + 7]);
+  at.x += a[o + 4]; at.y += a[o + 5]; at.z += a[o + 6];
+}
+// Moves one ankle by `off` from where the pose has it: the knee bends as far as that takes, the way it bends in the
+// pose, and the leg turns at the hip; the foot stays at the angle it was
+function moveFoot(rig, i, off) {
+  const bones = LEG_BONES[i];
+  for (let k = 0; k < 4; k++) readBone(rig, PERSON_BONES[bones[k]], _legQ[k], _legP[k]);
+  const [hip, knee, ankle, toe] = _legP;
+  _legWant.copy(ankle).add(off);
+  const thigh = hip.distanceTo(knee), shin = knee.distanceTo(ankle);
+  const reach = Math.max(Math.abs(thigh - shin) + 0.01, Math.min((thigh + shin) * 0.998, hip.distanceTo(_legWant)));
+  // (the knee)
+  _legA.subVectors(hip, knee); _legB.subVectors(ankle, knee);
+  const bent = Math.acos(Math.max(-1, Math.min(1, _legA.dot(_legB) / (thigh * shin))));
+  const bend = Math.acos(Math.max(-1, Math.min(1, (thigh * thigh + shin * shin - reach * reach) / (2 * thigh * shin))));
+  _legAxis.crossVectors(_legA, _legB);
+  if (_legAxis.lengthSq() < 1e-8) _legAxis.set(1, 0, 0).applyQuaternion(_legQ[0]);
+  _legTurn.setFromAxisAngle(_legAxis.normalize(), bend - bent);
+  _legB.applyQuaternion(_legTurn);
+  _legQ[1].premultiply(_legTurn);
+  // (the hip)
+  _legA.subVectors(knee, hip);
+  _legWant.sub(hip).normalize();
+  _legTurn.setFromUnitVectors(_legAxis.copy(_legA).add(_legB).normalize(), _legWant);
+  _legQ[0].premultiply(_legTurn);
+  _legQ[1].premultiply(_legTurn);
+  _legA.applyQuaternion(_legTurn).add(hip);
+  _legB.applyQuaternion(_legTurn).add(_legA);
+  toe.sub(ankle).add(_legB);
+  rig.writeBone(PERSON_BONES[bones[0]], _legQ[0], hip);
+  rig.writeBone(PERSON_BONES[bones[1]], _legQ[1], _legA);
+  rig.writeBone(PERSON_BONES[bones[2]], _legQ[2], _legB);
+  rig.writeBone(PERSON_BONES[bones[3]], _legQ[3], toe);
+}
+function stepFeet(ent, model, dt) {
+  const F = ent.feet, rig = model.rig;
+  if (!F.stepping) {
+    F.placed = false;
+    for (let i = 0; i < 2; i++) {
+      const off = F.each[i].off;
+      if (off.lengthSq() < 1e-6) continue;
+      off.multiplyScalar(Math.exp(-dt * 12));
+      moveFoot(rig, i, off);
+    }
+    return;
+  }
+  // Where the pose has his feet
+  for (let i = 0; i < 2; i++) readBone(rig, PERSON_BONES[LEG_BONES[i][2]], _legQ[0], _ankles[i]);
+  const p = ent.position;
+  const midX = (_ankles[0].x + _ankles[1].x) * 0.5, midZ = (_ankles[0].z + _ankles[1].z) * 0.5;
+  if (!F.placed) {
+    F.placed = true;
+    F.since = 1;
+    F.sink = F.vx = F.vz = 0;
+    for (let i = 0; i < 2; i++) { const f = F.each[i]; f.x = _ankles[i].x; f.z = _ankles[i].z; f.t = -1; }
+    F.midX = midX; F.midZ = midZ;
+  }
+  // ...and how fast that's moving over the floor: with him, less what leaning back puts his feet further ahead of him
+  // (evened out a little, so a foot on its way doesn't change its mind)
+  const even = 1 - Math.exp(-dt * 14);
+  if (dt > 0) {
+    F.vx += ((midX - F.midX) / dt - F.vx) * even;
+    F.vz += ((midZ - F.midZ) / dt - F.vz) * even;
+  }
+  const vx = F.vx, vz = F.vz;
+  F.midX = midX; F.midZ = midZ;
+  // The foot furthest from where it should be goes next, once the other has been down a moment
+  if (F.each[0].t < 0 && F.each[1].t < 0) {
+    F.since += dt;
+    const far = F.each.map((f, i) => Math.hypot(f.x - _ankles[i].x, f.z - _ankles[i].z));
+    const next = far[0] > far[1] ? 0 : 1;
+    if (F.since > SLING_STEP_GAP && far[next] > SLING_STEP_AT) {
+      const f = F.each[next];
+      f.t = 0; f.fromX = f.x; f.fromZ = f.z;
+    }
+  }
+  const rx = -Math.cos(ent.heading), rz = Math.sin(ent.heading); // (his right)
+  for (let i = 0; i < 2; i++) {
+    const f = F.each[i], home = _ankles[i], other = F.each[1 - i];
+    let lift = 0;
+    if (f.t >= 0) {
+      f.t = Math.min(1, f.t + dt / SLING_STEP_TIME);
+      // It comes down as far past where the pose will have it by then as that moves on in half the time the foot's to
+      // stay down, so on average it's where the pose wants it while it holds him
+      const lead = SLING_STEP_TIME * (1 - f.t) + SLING_STEP_TIME * 0.5 + SLING_STEP_GAP;
+      let toX = home.x + vx * lead, toZ = home.z + vz * lead;
+      // (never across the other one)
+      const s = i === 0 ? -1 : 1;
+      const apart = ((toX - other.x) * rx + (toZ - other.z) * rz) * s;
+      if (apart < SLING_STEP_APART) { toX += rx * s * (SLING_STEP_APART - apart); toZ += rz * s * (SLING_STEP_APART - apart); }
+      const u = smoothstep01(f.t);
+      f.x = mix(f.fromX, toX, u); f.z = mix(f.fromZ, toZ, u);
+      lift = SLING_STEP_LIFT * Math.sin(Math.PI * f.t);
+      if (f.t >= 1) { f.t = -1; F.since = 0; }
+    }
+    // (and each flat on the floor, where the pose might have one a little off it)
+    f.off.set(f.x - home.x, p.y + lift - footLow(rig, i, 0, 1, 0), f.z - home.z);
+  }
+  // A long step takes his hips down with it, as far as the leg needs to reach the foot with its knee still a little bent
+  let sink = 0;
+  for (let i = 0; i < 2; i++) {
+    const bones = LEG_BONES[i];
+    for (let k = 0; k < 3; k++) readBone(rig, PERSON_BONES[bones[k]], _legQ[k], _legP[k]);
+    const [hip, knee, ankle] = _legP;
+    const leg = (hip.distanceTo(knee) + knee.distanceTo(ankle)) * 0.965;
+    _legWant.copy(ankle).add(F.each[i].off).sub(hip);
+    const across = Math.hypot(_legWant.x, _legWant.z);
+    sink = Math.max(sink, -_legWant.y - Math.sqrt(Math.max(0, leg * leg - across * across)));
+  }
+  F.sink += (Math.min(0.25, sink) - F.sink) * (1 - Math.exp(-dt * (sink > F.sink ? 40 : 6)));
+  liftBody(model, 0, -F.sink, 0);
+  for (let i = 0; i < 2; i++) {
+    F.each[i].off.y += F.sink;
+    moveFoot(rig, i, F.each[i].off);
+  }
 }
 
 // Joint angles (nod, turn, tilt; applied in that order) as a rotation, and back
@@ -3654,6 +3818,7 @@ function updateSpiderManVisuals(ent, dt, active) {
   const planted = ent.state === 'ground' || ent.state === 'wallrun' || ent.state === 'sling';
   ent.footing = planted ? ent.footing + (1 - ent.footing) * (1 - Math.exp(-dt * 14)) : 0;
   if (planted) plantFeet(ent, model, ent.footing, dt);
+  stepFeet(ent, model, dt);
   applyRigToBones(model);
   if (leaned) standFromHips(ent);
 
@@ -3753,7 +3918,7 @@ function updateSpiderManVisuals(ent, dt, active) {
 }
 
 export {
-  HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, wallZipLift,
+  HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, wallZipLift, SLING_DRAW,
   createSpiderManEntity, createSpiderManState, updateSpiderMan, updateSpiderManVisuals, resetSpiderMan,
   perchOnRooftop, clipCameraToBuildings, findAnchor, rayBox, footprintContains
 };

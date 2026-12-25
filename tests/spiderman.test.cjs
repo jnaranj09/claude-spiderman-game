@@ -1075,9 +1075,17 @@ test('slingshot: both hands from the ground web ahead, the stick pulled down bac
   const [a, b] = ent.sling.anchors;
   assert.ok(a.x > 0 && b.x < 0 && a.z > 0 && b.z > 0, 'one ahead on each side');
   for (const anchor of [a, b]) assert.ok(anchor.y > 12, `high up a building (${anchor.y.toFixed(1)} m)`);
-  step(controllers, ent, 3, { backward: 1 });
+  // (a couple of seconds draws it all the way, and he's never hurried through it: no faster than a slow walk backwards)
+  let before = ent.position.z, fastest = 0;
+  for (let i = 0; i < 132; i++) {
+    step(controllers, ent, 1 / 60, { backward: 1 });
+    fastest = Math.max(fastest, (before - ent.position.z) * 60);
+    before = ent.position.z;
+  }
   assert.equal(ent.state, 'sling', 'still drawing');
-  assert.ok(ent.position.z < -3 && ent.position.z > -7.01, `backed off ${(-ent.position.z).toFixed(1)} m`);
+  assert.ok(ent.sling.draw > spider.SLING_DRAW * 0.99, `drawn all the way in 2.2 s (${ent.sling.draw.toFixed(2)} m)`);
+  assert.ok(ent.position.z > -spider.SLING_DRAW - 0.01, `and no further (${(-ent.position.z).toFixed(2)} m)`);
+  assert.ok(fastest < 1.61, `at ${fastest.toFixed(2)} m/s at most`);
   assert.equal(ent.heading, 0, 'still facing ahead');
   // (letting go of one hand is enough)
   step(controllers, ent, 1 / 60, { webLeft: false, backward: 0 });

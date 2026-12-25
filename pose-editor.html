@@ -174,7 +174,7 @@
 <script type="module">
 import * as THREE from 'three/webgpu';
 import { pass, vec4 } from 'three/tsl';
-import { HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, createSpiderManEntity, updateSpiderManVisuals, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG } from './js/spiderman.js';
+import { HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, createSpiderManEntity, updateSpiderManVisuals, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, SLING_DRAW } from './js/spiderman.js';
 import { LightingSystem } from './js/lighting.js';
 import { createPostProcessing } from './js/post-processing.js';
 
@@ -215,15 +215,15 @@ const MOVES = [
   { id: 'stand', label: 'Standing', poses: ['stand'], from: 'walk', set: () => {},
     note: 'How he stands still on his feet. In the game he sways a little forward and back and breathes on top of this, and fades out of it over his first steps as the walk takes over. Replay into pose walks him in and stops him here.' },
   { id: 'perch', label: 'Perch on a roof edge', poses: ['perch'], tilt: ['perch'], set: (ent) => { ent.perch.on = true; } },
-  { id: 'sling', label: 'Slingshot', poses: ['crouch', 'slingBrace'], at: [0, 7], tilt: ['crouch', 'slingBack'],
-    time: { label: 'Drawn back', min: 0, max: 7, fmt: (u) => `${u.toFixed(1)} m` },
+  { id: 'sling', label: 'Slingshot', poses: ['crouch', 'slingBrace'], at: [0, SLING_DRAW], tilt: ['crouch', 'slingBack'],
+    time: { label: 'Drawn back', min: 0, max: SLING_DRAW, fmt: (u) => `${u.toFixed(1)} m` },
     set: (ent, u) => {
       ent.state = 'sling'; const s = ent.sling; s.phase = 'set'; s.draw = u;
       if (floorWebs) { s.anchors[0].set(2.5, 0.02, 3.5 + u); s.anchors[1].set(-2.5, 0.02, 3.5 + u); }
       else { s.anchors[0].set(5, 14, 20 + u); s.anchors[1].set(-5, 14, 20 + u); }
       s.normals[0].set(0, 0, -1); s.normals[1].set(0, 0, -1);
     },
-    note: 'He starts in the first pose and leans back into the second as he draws. Set his arms and head as for webs stuck level with his shoulders: the game raises or lowers them to where the webs really are (here, high on a building; press Webs to try them on the floor).' },
+    note: 'He starts in the first pose and leans back into the second as he draws, all the way back when fully drawn. (In the game he also steps back as he goes; here his feet stay as posed.) Set his arms and head as for webs stuck level with his shoulders: the game raises or lowers them to where the webs really are (here, high on a building; press Webs to try them on the floor).' },
   { id: 'brake', label: 'Landing: web brake', poses: ['brake'], from: 'fall',
     set: (ent) => { ent.brake.time = Math.max(ent.brake.time, 0.2); ent.brake.anchors[0].set(0.4, 0.02, -3); ent.brake.anchors[1].set(-0.4, 0.02, -3); } },
   { id: 'hero', label: 'Landing: knee and fist', poses: ['heroLanding'], tilt: ['heroLanding'], from: 'fall', set: (ent) => { ent.landing = 0.1; } },
