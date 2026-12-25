@@ -2722,11 +2722,11 @@ function gaitRest() {
 // other. Joints a pose leaves out are left as they are (at rest, or as the pose under it has them).
 const HERO_MOVES = {
   poses: {
-    // Standing still: not to attention but ready, feet apart with his weight a little more on his right leg, knees
-    // soft, arms hanging clear of his sides with the elbows bent. (He fades out of it over his first steps, and
-    // sways and breathes on top of it: see gaitPose)
-    stand: { spine: [-0.035, 0, 0.03], neck: [0.0175, 0, 0], shL: [-0.05, 0, 0.26], elL: [-0.48, 0, 0], shR: [0.05, 0, -0.29], elR: [-0.42, 0, 0],
-      hipL: [-0.145, 0, 0.17], knL: [0.25, 0, 0], ftL: [-0.1, 0, 0], hipR: [-0.065, 0, -0.14], knR: [0.11, 0, 0], ftR: [0, 0, 0] },
+    // Standing still: not to attention but ready, feet a little apart with his weight a little more on his right
+    // leg, knees soft, back a little arched, arms hanging close to his sides with the elbows a little bent, his left
+    // hand just ahead. (He fades out of it over his first steps, and sways and breathes on top of it: see gaitPose)
+    stand: { spine: [-0.0873, 0, 0.03], neck: [0.0698, 0, 0], shL: [0.1771, -0.1028, 0.193], elL: [-0.3665, 0, 0], shR: [0.0698, 0, -0.2269], elR: [-0.2269, 0, 0],
+      hipL: [-0.145, 0, 0.0524], knL: [0.25, 0, 0], ftL: [-0.1, 0, 0], hipR: [-0.065, 0, -0.0698], knR: [0.11, 0, 0], ftR: [0, 0, 0] },
     // As he sets up a slingshot, the webs just stuck and not yet drawn: both arms held out ahead to them. (The arms
     // and head are as he holds them for webs stuck level with his shoulders, here and in slingBrace: the game raises
     // or lowers them to where the webs really are)
