@@ -61,7 +61,9 @@ into it runs up it, away from it runs down it, and back against the run brakes);
 stop and clings on. Holding a web button kicks off and swings on; running up to the top launches him over the
 roof. Touching a wall slowly makes him **cling**.
 Then the stick crawls him: up climbs head-first with long alternating reaches, down goes head-first down the
-wall, slower and splayed, and the sides crawl sideways. Let go of the stick and he holds still. Climbing to the
+wall, slower and splayed, and the sides crawl sideways. Let go of the stick and he holds still. Nothing here happens in one frame: he gets into a crawl and out of it,
+running out of speed on a wall he slides to a hold on it (`CLING_*`), and at an outside corner he goes round the edge at arm's
+length, turning all the way (`crawlRound`), with the camera setting off for the next face before he gets there (`cameraLead`). Climbing to the
 top vaults onto the roof and crawling down to the street stands him up. The crawl is a stride between a key pose and
 its own mirror image (`crawlUp` climbing and sideways, `crawlDown` head first down, for now a copy of it, in `HERO_MOVES.poses`: both set
 his palms and toes on the wall, the hand and foot that are stepping lifting off it), with its speeds, stride and
@@ -119,7 +121,8 @@ momentum for a moment when he is stopped or turned dead (`CAMERA_KICK_*`), and d
 (`CAMERA_SHOCK`). The Swing Cam lags like a hand-held one while he swings and flies between swings (slow to react to a new
 direction, then catching up). Everywhere else (on foot, drawing a slingshot, whipping round a corner, on a wall, and for
 a moment after, such as climbing over the top onto a roof or crawling round onto the next face of a building) it stays
-locked on close behind him, turning with him just a touch late. The stick is read against the camera as it was when
+locked on close behind him, turning with him just a touch late. On a wall it is gentler (`cameraSoft`): crawling sideways it looks
+along the wall down the street, with him to one side and room ahead of him, and nearing the top it rises before he does. The stick is read against the camera as it was when
 you pushed it that way, so a camera that follows him round never runs him in circles: hold it to the side and he
 turns that way once and runs straight on while the camera swings in behind him; move it to steer again.
 While swinging, the Swing Cam follows the swing, the same at any height: on the web it stays low behind him (1 m
@@ -234,8 +237,11 @@ with him as one block; stretched out, and most of all on a long web, he gives hi
 and fro on its own. **Off the web** the same goes for his own weight (`body.weight`): he looks half a second ahead (`lookAhead`) and gets
 his feet under him to land, or up ahead of him for a wall; his legs give to the landing and push back up; jumping, he leaves the ground
 at once, as the button asks, but is drawn bending and pushing with his feet still down for a tenth of a second (`jumpLag`; the camera waits with him); and he leans into
-setting off and back against stopping. **Landing fast** (over 18 m/s across the ground), he sticks a web from each hand to the floor behind him and they stop
-him within a few metres (with the stick held, down to a pace he runs on from). Each swing is ridden one of four ways,
+setting off and back against stopping. **Landing fast** (over 22 m/s across the ground), he sticks a web from each hand to the floor behind him and they stop
+him within a few metres. With the stick held he isn't stopping: he turns side on and skids, one web out behind him from his
+trailing hand (`poses.brakeRun`), losing only what he has over a run, and the leg that trailed swings through into his first stride.
+**Running**, he does 18 m/s on legs that go round no faster than they did at 13 (`cadence`): past a jog he covers more ground with
+each stride and is off it for longer between them. Each swing is ridden one of four ways,
 picked as the web is thrown: usually legs trailing down the arc and kicked forward from the bottom on. Each way is two
 poses (going down, going up) and its own timing for the change between them (`HERO_MOVES.swing`: where along the arc
 the legs kick and the rest of him follows, and over how much of it), so the crouch can haul its web down at once while

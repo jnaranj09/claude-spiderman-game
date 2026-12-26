@@ -7,6 +7,8 @@ import { bryantParkLawn } from './landmarks.js';
 
 // How quickly the swing cam pans back round behind Spider-Man (rad/s): lower lags more
 const SWING_CAM_PAN = 1.4;
+const LOCKED_PAN = 14;           // 1/s: how closely the view keeps behind him on foot...
+const WALL_PAN = 4;              // ...and on a wall, where a corner turns him a quarter round at once
 const CAMERA_SHOCK = 7;          // m/s: how hard the view is knocked down by his hardest landing
 const CAMERA_KICK_MIN = 6;       // m/s: a change of speed in one frame that is a blow, not steering...
 const CAMERA_KICK_MAX = 90;      // ...and one that is no change of speed at all, but being put somewhere else
@@ -310,8 +312,12 @@ class CameraSystem {
         // behind him as he turns), so the stick, read against the camera, steers him round steadily
         this.orbitYawVel = 0;
       } else if (locked) {
-        this.orbitYawVel = 0;
-        this.orbitYawOffset *= Math.exp(-dt * 7);
+        // (a spring, so that it starts round as gently as it stops: close behind him on foot, and on a wall taking its
+        // time, turning ahead of him towards the face he's about to come round a corner onto)
+        const w = LOCKED_PAN + (WALL_PAN - LOCKED_PAN) * (entity.cameraSoft || 0), to = entity.cameraLead || 0;
+        const off = this.orbitYawOffset - to, fade = Math.exp(-w * dt), push = (this.orbitYawVel + w * off) * dt;
+        this.orbitYawVel = (this.orbitYawVel - w * push) * fade;
+        this.orbitYawOffset = to + (off + push) * fade;
       } else if (spider && this.activePresetId === 'swing') {
         // The swing cam pans like someone filming him by hand: slow to react as he changes direction (a zigzag's
         // new swing sets off with the view still looking the old way), then swinging round to catch up and settling
@@ -375,7 +381,7 @@ class CameraSystem {
         const tilt = entity.cameraPitch || 0;
         const side = entity.cameraSide || 0;
         const lean = Math.min(1, Math.hypot(tilt, side));
-        const climbing = entity.type === 'spider' && entity.state === 'wall' ? Math.max(0, Math.min(1, tilt / 0.8)) : 0;
+        const climbing = entity.type === 'spider' ? Math.max(0, Math.min(1, tilt / 0.8)) * (entity.cameraFar || 0) : 0;
         if (climbing > 0) height += WALL_CAM_BELOW * climbing * (2 - 2 * height);
         const sideX = Math.cos(totalYaw) * side, sideZ = -Math.sin(totalYaw) * side; // towards his left, scaled
         const horizDist = (Math.cos(orbitPitch) * dist + speedLag) * (1 - 0.35 * lean);
@@ -405,7 +411,7 @@ class CameraSystem {
           }
           this.swingFraming(entity, dt, dist, desiredPos, desiredLook);
         }
-        if (entity.type === 'spider' && entity.state === 'wall') this.wallFraming(entity, tilt, desiredPos, desiredLook);
+        if (entity.type === 'spider' && entity.cameraFar > 0.01) this.wallFraming(entity, tilt, desiredPos, desiredLook);
         break;
       }
 
@@ -575,14 +581,16 @@ class CameraSystem {
       }
       // The swing cam eases more softly: it floats with the swing rather than locking on
       // (but locks on, see above)
-      const rate = this.activePresetId === 'swing' && !(entity.cameraLock > 0) ? 4.5 : 7;
+      const soft = spider ? entity.cameraSoft || 0 : 0; // (and on a wall and just off it, gentler too)
+      const rate = this.activePresetId === 'swing' && !(entity.cameraLock > 0) ? 4.5 : 7 - 2 * soft;
       const k = 1 - Math.exp(-dt * rate);
       // Spider-Man drops and climbs far faster than any vehicle (a dive tops 60 m/s): his height is followed
       // tightly, or he'd fall out of the bottom of the frame
-      const ky = entity.type === 'spider' ? 1 - Math.exp(-dt * 16) : k;
+      const riseRate = 16 - 9 * soft;
+      const ky = entity.type === 'spider' ? 1 - Math.exp(-dt * riseRate) : k;
       // (on the swing cam, led by most of his climb or drop: a plain ease trails him by a metre or more, which
       // left it under him all the way up every swing)
-      const lead = this.activePresetId === 'swing' && entity.type === 'spider' ? (entity.velocity?.y ?? 0) * 0.8 / 16 : 0;
+      const lead = this.activePresetId === 'swing' && entity.type === 'spider' ? (entity.velocity?.y ?? 0) * 0.8 / riseRate : 0;
       this.followLead += (lead - this.followLead) * (1 - Math.exp(-dt * 14)); // (landing, he stops dead: the view doesn't)
       // (jumping, not before he's seen to leave the ground: see jumpLag in spiderman.js)
       this.followBaseY += (entity.position.y - (spider ? entity.pushBelow ?? 0 : 0) + this.followLead - this.followBaseY) * ky;
@@ -636,7 +644,7 @@ class CameraSystem {
    * view is as it was set
    */
   wallFraming(entity, tilt, desiredPos, desiredLook) {
-    const share = Math.min(1, Math.abs(tilt) / 0.8);
+    const share = Math.min(1, Math.abs(tilt) / 0.8) * Math.min(1, entity.cameraFar);
     if (share <= 0) return;
     const p = entity.position;
     const toHim = Math.atan2(p.y + 1 - desiredPos.y, Math.hypot(p.x - desiredPos.x, p.z - desiredPos.z));

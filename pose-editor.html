@@ -174,7 +174,7 @@
 <script type="module">
 import * as THREE from 'three/webgpu';
 import { pass, vec4 } from 'three/tsl';
-import { HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, createSpiderManEntity, updateSpiderManVisuals, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, SLING_DRAW, TRICKS, FLAIL_SHOWN, feelLoad } from './js/spiderman.js';
+import { HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, createSpiderManEntity, updateSpiderManVisuals, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, SLING_DRAW, TRICKS, FLAIL_SHOWN, feelLoad, cadence } from './js/spiderman.js';
 import { LightingSystem } from './js/lighting.js';
 import { createPostProcessing } from './js/post-processing.js';
 
@@ -207,10 +207,10 @@ const inAir = (style) => (ent, u, side) => {
   ent.velocity.set(0, -u, 16);
 };
 const MOVES = [
-  { id: 'gait', label: 'Walk & run', group: 'gait', time: { label: 'Stride', min: 0, max: 1, loop: true, fmt: (u) => `${Math.round(u * 100)}%`, period: (m) => TAU / (4 + m.pace * 0.75) },
-    extra: { key: 'pace', label: 'Pace', min: 0, max: 13, step: 0.1, value: 13, fmt: (v) => `${v.toFixed(1)} m/s` },
+  { id: 'gait', label: 'Walk & run', group: 'gait', time: { label: 'Stride', min: 0, max: 1, loop: true, fmt: (u) => `${Math.round(u * 100)}%`, period: (m) => TAU / cadence(m.pace) },
+    extra: { key: 'pace', label: 'Pace', min: 0, max: 18, step: 0.1, value: 18, fmt: (v) => `${v.toFixed(1)} m/s` },
     set: (ent, u, side, m) => { ent.velocity.set(0, 0, m.pace); ent.speed = m.pace; ent.runPhase = u * TAU; },
-    note: 'Not key poses but a cycle: shape it with the walk and run settings below. Pace 0 is his standing stance (shape that under Standing); he walks up to about 3 m/s and runs from about 7.' },
+    note: 'Not key poses but a cycle: shape it with the walk and run settings below. Pace 0 is his standing stance (shape that under Standing); he walks up to about 3 m/s and runs from about 7. At full speed (18) his strides are longer, hardly quicker.' },
   // (Replay into pose walks him in and stops him, as the game does: the stance fades in as the walk fades out)
   { id: 'stand', label: 'Standing', poses: ['stand'], from: 'walk', set: () => {},
     note: 'How he stands still on his feet. In the game he sways a little forward and back and breathes on top of this, and fades out of it over his first steps as the walk takes over. Replay into pose walks him in and stops him here.' },
@@ -225,12 +225,15 @@ const MOVES = [
     },
     note: 'He starts in the first pose and leans back into the second as he draws, all the way back when fully drawn. (In the game he also steps back as he goes; here his feet stay as posed.) His forearms always lie along the webs, and undrawn his whole arms do, so of his arms only the drawn pose’s shoulders (where his elbows end up) are yours to set. Set those and his head as for webs stuck level with his shoulders: the game raises or lowers them to where the webs really are (here, high on a building; press Webs to try them on the floor).' },
   { id: 'brake', label: 'Landing: web brake', poses: ['brake'], from: 'fall',
-    set: (ent) => { ent.brake.time = Math.max(ent.brake.time, 0.2); ent.brake.anchors[0].set(0.4, 0.02, -3); ent.brake.anchors[1].set(-0.4, 0.02, -3); } },
+    set: (ent) => { ent.brake.hand = 0; ent.brake.time = Math.max(ent.brake.time, 0.2); ent.brake.anchors[0].set(0.4, 0.02, -3); ent.brake.anchors[1].set(-0.4, 0.02, -3); } },
+  { id: 'skid', label: 'Landing: skid into a run', poses: ['brakeRun'], from: 'fall',
+    set: (ent) => { ent.velocity.set(0, 0, 24); ent.brake.hand = 1; ent.brake.time = 0.2; ent.brake.anchors[0].set(0.4, 0.02, -6); },
+    note: 'Landing fast with the stick still held: side on, one web behind him, on down to a run. Shown with the left hand on the web; the other way round it is its mirror image. The turn to the side and the lean back against the web come on top of the pose.' },
   { id: 'hero', label: 'Landing: knee and fist', poses: ['heroLanding'], tilt: ['heroLanding'], from: 'fall', set: (ent) => { ent.landing = 0.1; } },
   // (the timeline is one stride of his run. Played, he has just hit the wall as the sliders under the timeline say,
   // and the wall goes by at the speed it leaves him: what it rubs off at once, then what it drags off as he runs on)
   { id: 'wallrun', label: 'Wall run', wallRun: true, wall: true, view: 'run',
-    time: { label: 'Stride', min: 0, max: 1, loop: true, fmt: (u) => `${Math.round(u * 100)}%`, period: () => TAU / (5 + wallRun.speed * 0.55) },
+    time: { label: 'Stride', min: 0, max: 1, loop: true, fmt: (u) => `${Math.round(u * 100)}%`, period: () => TAU / cadence(wallRun.speed) },
     set: (ent, u, side) => { onWall(ent, -side * Math.cos(extras.runDir), Math.sin(extras.runDir), wallRun.speed); ent.runPhase = u * TAU; },
     note: 'Hitting a wall fast, he runs on along it. The run is his run on the street (shape that under Walk & run); what is his own here is how he stands on the wall, and what the wall costs him in speed. Press Play: he has just hit the wall as the three sliders here say, and the wall goes by at the speed he is left with.' },
   // (the timeline is one stride; the slider under it turns him from head up, through sideways, to head first down.
@@ -358,7 +361,7 @@ const MOVES = [
   { id: 'glide', label: 'Glide', poses: ['glide'], set: (ent) => { ent.position.set(0, 1.2, 0); ent.state = 'air'; ent.gliding = true; ent.velocity.set(0, -3, 25); } }
 ];
 const POSE_LABEL = {
-  stand: 'Standing', crouch: 'Start (undrawn)', slingBrace: 'Braced (drawn)', perch: 'Perch', brake: 'Brake', heroLanding: 'Knee and fist', wallPerch: 'Perched', wallZip: 'Reaching', wallZipPull: 'Hauled through',
+  stand: 'Standing', crouch: 'Start (undrawn)', slingBrace: 'Braced (drawn)', perch: 'Perch', brake: 'Brake', brakeRun: 'Skid', heroLanding: 'Knee and fist', wallPerch: 'Perched', wallZip: 'Reaching', wallZipPull: 'Hauled through',
   swingPumpDown: 'Going down', swingPumpUp: 'Going up', swingTuckDown: 'Knees coming up (down)', swingTuckUp: 'Crouch, web hand low (up)', swingStrideDown: 'Mid-step (down)', swingStrideUp: 'High kick (up)', swingLayoutDown: 'Arched, legs trailing (down)', swingLayoutUp: 'One knee up (up)',
   airPush: 'Pushing off', airLand: 'Feet reaching for the ground', airWall: 'Feet up to the wall', airReach: 'Rising: reach', airFloat: 'Top: float', airArrow: 'Arrow', airSpread: 'Falling: spread', diveSwan: 'Swan (slow)', diveDart: 'Dart (fast)',
   swingClimbReach: 'Reaching (this hand up the web)', swingClimbMid: 'Mid-pull (elbow bent)', swingClimbPull: 'Hauled (hand at his chest)',
@@ -534,7 +537,7 @@ const UNIT = {
 const DRAFT_KEY = 'spidey-moves-draft-v4';
 let sideWeb = true, floorWebs = false, seq = false, seqT = 0, turning = false, turnYaw = 0;
 let move = MOVES[0], poseName = null, u = 0, playing = false, speed = 1, side = 1, replay = 0;
-const extras = { pace: 13, crawlDir: 0, runDir: 0, hitSpeed: 25, hitAngle: 30 / DEG };
+const extras = { pace: 18, crawlDir: 0, runDir: 0, hitSpeed: 25, hitAngle: 30 / DEG };
 // The wall run as shown: his speed on the wall by now, how long since he hit it, and how far the wall has gone by
 const wallRun = { speed: 0, t: 0, x: 0, y: 0 };
 const WALK_IN = 2.5; // (m/s: how fast he walks in, replaying into the standing pose)
@@ -691,7 +694,7 @@ function buildControls() {
   // (the crawl follows its own snap and settle, above, not the feel's)
   if (!move.crawl && !move.onWall) box.append(section('Feel of the motion', FEEL_ROWS.map((r) => tableRow(HERO_MOVES.feel, r)), false,
     'Applies to every move. Snap: how fast his joints get to a pose. Settle: below 1 they overshoot a little and settle, lower is bouncier. Both only show when the pose changes suddenly: on a swing or between webs press Play a whole swing; on a held pose, Replay into pose. Lean into turns and Head leads turns show with Turning on.'));
-  if (move.web || move.air || ['push', 'land', 'meetwall', 'hero', 'brake', 'gait'].includes(move.id)) box.append(section('What the forces do to his body', BODY_ROWS.map((r) => tableRow(HERO_MOVES.body, r)), false,
+  if (move.web || move.air || ['push', 'land', 'meetwall', 'hero', 'brake', 'skid', 'gait'].includes(move.id)) box.append(section('What the forces do to his body', BODY_ROWS.map((r) => tableRow(HERO_MOVES.body, r)), false,
     'What the swing does to him, on top of the poses: loose before the web is tight, jerked long as it catches, loose again as he lets go. It shows in the game and when you press Play a whole swing; a held pose is always exactly as you set it. Legs pulled in are held firm, legs stretched out go with the pull: Muscles sets how much. Weight is for his jumps, landings, setting off and stopping, in the game only. 100% is as it’s meant, 0% none of it.'));
 }
 function buildPoseKeys() {
@@ -842,7 +845,7 @@ function pose(dt) {
     replay -= dt;
     if (move.from === 'fall') { ent.position.set(0, 1.2, 0); ent.state = 'air'; ent.airStyle = 'reach'; ent.velocity.set(0, -14, 6); }
     // (walking in at the game's walking pace, his stride going on as it does on the street)
-    if (move.from === 'walk') { ent.velocity.set(0, 0, WALK_IN); ent.speed = WALK_IN; ent.runPhase = (ent.runPhase || 0) + dt * (4 + WALK_IN * 0.75); }
+    if (move.from === 'walk') { ent.velocity.set(0, 0, WALK_IN); ent.speed = WALK_IN; ent.runPhase = (ent.runPhase || 0) + dt * cadence(WALK_IN); }
   } else {
     if (move.id === 'brake') ent.brake.time = braking >= 0 ? braking + dt : 0;
     if (seq) wholeSwing(dt);
@@ -946,7 +949,7 @@ function wireMoves() {
   $('sideWebBtn').addEventListener('click', () => { sideWeb = !sideWeb; $('sideWebBtn').setAttribute('aria-pressed', String(sideWeb)); });
   $('websBtn').addEventListener('click', () => { floorWebs = !floorWebs; $('websBtn').setAttribute('aria-pressed', String(floorWebs)); });
   // (the walk & run's pace sits with the timeline's controls)
-  const paceRow = sliderRow('Pace', 0, 13, 0.1, extras.pace, (v) => `${v.toFixed(1)} m/s`, (v) => { extras.pace = v; });
+  const paceRow = sliderRow('Pace', 0, 18, 0.1, extras.pace, (v) => `${v.toFixed(1)} m/s`, (v) => { extras.pace = v; });
   paceRow.id = 'paceRow'; paceRow.style.padding = '0 12px 10px';
   $('moveNote').after(paceRow);
   // (and so does which way he's crawling, on a wall)
