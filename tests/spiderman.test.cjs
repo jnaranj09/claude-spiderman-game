@@ -40,6 +40,7 @@ const THREE = { Vector3, Quaternion: Rotation, Matrix4: Rotation };
 
 const ISLAND_BOUNDS = { minX: -5000, maxX: 5000, minZ: -5000, maxZ: 5000, sidewalkHeight: 0 };
 const spider = loadModule(spiderSource, {
+  globals: { Math }, // (the tests' own, so that one can settle what's left to chance)
   imports: { 'three/webgpu': THREE, './city-config.js': { ISLAND_BOUNDS, streetZ: () => 0 }, './pedestrians.js': {} }
 });
 
@@ -1856,8 +1857,8 @@ test('both hands go on the web only when it is thrown close to overhead', () => 
 });
 
 // The tricks he does swinging down the avenue, letting go of each web once he's rising and throwing the next `gap`
-// seconds later (`steer`: the stick held over to that side from partway down): which, its side and how fast the
-// swing was turning
+// seconds later (`steer`: the stick held over to that side from partway down): which, its side, how fast the
+// swing was turning, and off which web
 function tricksDown(gap, { count = 12, steer = null, height = 40, chance = 0.1 } = {}) {
   const controllers = world(avenue(height * 1.5));
   controllers.cameraYaw = 0;
@@ -1865,17 +1866,23 @@ function tricksDown(gap, { count = 12, steer = null, height = 40, chance = 0.1 }
   ent.state = 'air';
   ent.velocity.set(0, 0, 25);
   const tricks = [], random = Math.random;
-  let was = 1, off = 0, seed = 7;
+  let was = 1, off = 0, seed = 7, flights = 0, before = 'none';
   Math.random = () => (chance === null ? (seed = (seed * 16807) % 2147483647) / 2147483647 : chance);
   try {
     for (let i = 0; i < 60 * 60 && tricks.length < count; i++) {
       const web = ent.web;
       if (ent.position.z > 1700) { ent.position.z -= 1600; web.phase = 'none'; ent.state = 'air'; }
       if (controllers.keys.up && web.phase === 'attached' && web.passedBottom && web.rising) { controllers.keys.up = false; off = 0; }
-      else if (!controllers.keys.up && (off += 1 / 60) > gap) controllers.keys.up = true;
+      else if (!controllers.keys.up && (off += 1 / 60) > gap) {
+        controllers.keys.up = true;
+        if (height > 60) ent.position.y = height; // (kept high up, so there's always the time for a big one)
+      }
       if (steer) controllers.keys[steer] = ent.state === 'swing' && web.arc > -0.4;
+      const turning = ent.swingTurn;
       spider.updateSpiderMan(controllers, ent, 1 / 60);
-      if (ent.flip < was && ent.flip < 0.1) tricks.push({ trick: ent.trick, side: ent.trickSide, turning: ent.swingTurn });
+      if (before === 'attached' && web.phase === 'none') flights++;
+      before = web.phase;
+      if (ent.flip < was && ent.flip < 0.1) tricks.push({ trick: ent.trick, side: ent.trickSide, turning, flight: flights });
       was = ent.flip;
     }
   } finally { Math.random = random; }
@@ -1886,17 +1893,46 @@ test('one web straight after another, he fits in a quick trick; left to himself 
   const quick = tricksDown(0.25);
   assert.ok(quick.length >= 6, `${quick.length} tricks`);
   assert.ok(quick.every(({ trick }) => !spider.TRICKS[trick].big), quick.map((t) => t.trick).join());
-  const big = tricksDown(1, { chance: null, height: 110 }).map((t) => t.trick).filter((trick) => spider.TRICKS[trick].big);
+  const big = tricksDown(1, { chance: null, height: 110, count: 14 }).map((t) => t.trick).filter((trick) => spider.TRICKS[trick].big);
   assert.ok(big.length >= 4, `${big.length} big ones`);
   assert.ok(new Set(big).size >= 2, big.join());
   for (let k = 1; k < big.length; k++) assert.notEqual(big[k], big[k - 1]);
+});
+
+test('after a trick he goes without for a flight or two, longer before the same one again', () => {
+  for (const [gap, height] of [[0.25, 40], [1, 110]]) {
+    const done = tricksDown(gap, { chance: null, height, count: 8 });
+    assert.ok(done.length >= 4, `${done.length} tricks`);
+    for (let k = 1; k < done.length; k++) {
+      const plain = done[k].flight - done[k - 1].flight - 1;
+      assert.ok(plain >= (done[k - 1].trick === done[k].trick && done[k - 2]?.trick === done[k].trick ? 2 : 1), `${plain} plain ones before trick ${k}`);
+    }
+  }
+});
+
+test('flailing, his arms and legs are never in step, and no two falls are alike', () => {
+  const fall = (trickSeed) => {
+    const poses = [];
+    for (let flip = 0.2; flip < 0.8; flip += 0.02) {
+      const out = Object.fromEntries(spider.HERO_JOINTS.map((name) => [name, { x: 0, y: 0, z: 0 }]));
+      spider.flailPose(out, { trickSeed, trickSide: 1, flip, trickTime: spider.TRICKS.flail.time });
+      poses.push(Object.fromEntries(['shL', 'shR', 'hipL', 'hipR', 'knL', 'knR'].map((name) => [name, out[name].x])));
+    }
+    return poses;
+  };
+  const one = fall(0.12), other = fall(0.83);
+  const apart = (a, b) => a.reduce((sum, v, i) => sum + Math.abs(v - b[i]), 0) / a.length;
+  for (const name of ['shL', 'shR', 'hipL', 'hipR']) assert.ok(apart(one.map((p) => p[name]), other.map((p) => p[name])) > 0.15, name);
+  for (const [l, r] of [['shL', 'shR'], ['hipL', 'hipR']]) assert.ok(apart(one.map((p) => p[l]), one.map((p) => p[r])) > 0.15, `${l} and ${r}`);
+  for (const p of [...one, ...other]) assert.ok(p.knL >= 0 && p.knR >= 0, 'knees only bend back');
 });
 
 test('the spin kick only comes off a swing that was turning, and goes on round the same way', () => {
   assert.ok(tricksDown(0.25).every(({ trick }) => trick !== 'kick'), 'none going straight');
   const ways = { left: 0, right: 0 };
   for (const steer of ['left', 'right']) {
-    for (const { trick, side, turning } of tricksDown(0.25, { steer, count: 4 })) {
+    // (steered into the houses sooner or later, he gets a few goes at it)
+    for (const { trick, side, turning } of [40, 44, 48, 52, 56].flatMap((height) => tricksDown(0.25, { steer, height, count: 2 }))) {
       if (trick !== 'kick') continue;
       const [, end] = spider.TRICKS.kick.turn.find(([axis]) => axis === 'y').at(-1);
       assert.equal(Math.sign(end * side), Math.sign(turning), `steered ${steer}`);
@@ -1909,7 +1945,7 @@ test('the spin kick only comes off a swing that was turning, and goes on round t
 test('every trick off a web starts in the same shape and turning the way the swing left him; those off his feet go forwards', () => {
   for (const [name, { pose, turn, upright, carries }] of Object.entries(spider.TRICKS)) {
     assert.equal(pose[0][1], 'from', `${name} begins from however he was`);
-    for (const [, shape] of pose) assert.ok(shape === 'from' || shape === 'jog' || spider.HERO_MOVES.poses[shape], `${name}: ${shape}`);
+    for (const [, shape] of pose) assert.ok(shape === 'from' || shape === 'flail' || spider.HERO_MOVES.poses[shape], `${name}: ${shape}`);
     for (const [, ...points] of turn) assert.equal(Math.abs(points.at(-1)[1] % 360), 0, `${name} ends the right way up`);
     const over = turn.find(([axis]) => axis === 'x').at(-1)[1];
     if (over < 0) assert.ok(pose[1][1] === 'trickOff' && carries, name);
@@ -1947,8 +1983,12 @@ test('running off a roof with a long way down he goes into the twist; off a low 
     }
     return null;
   };
-  assert.equal(off(60), 'twist');
-  assert.equal(off(6), null);
+  const random = Math.random;
+  Math.random = () => 0.1;
+  try {
+    assert.equal(off(60), 'twist');
+    assert.equal(off(6), null);
+  } finally { Math.random = random; }
 });
 
 test('a hard landing jars the camera, a step off a kerb does not; put up on a ledge, the camera is told how far', () => {

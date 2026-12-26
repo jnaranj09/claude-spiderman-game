@@ -235,10 +235,10 @@ catches, arms pulled all but straight by his weight, his shoulders square and hi
 (`handsOnWeb`), climbing it too. Flung off one fast enough, he does a trick (`TRICKS`: the poses each goes through, and the turns laid on top). Which
 one follows from how he got into the air. Letting go of a web leaves his feet swinging up ahead of him, so off a web he
 always goes over backwards from the same shape: a quick tuck when the next web comes straight after, or, left to himself
-for longer, one stretched-out backflip, an easy jog on thin air, or a leap of faith (he falls head down, then zips
-himself out of it). A swing that was turning spins him off it into a kick, on round the same way. Off his feet at a
+for longer, one stretched-out backflip, a leap of faith (he falls head down, then zips himself out of it), or he
+just flails, as anybody would: each limb going round three poses at its own pace, never twice the same (`flailPose`). A swing that was turning spins him off it into a kick, on round the same way. Off his feet at a
 run, or off the slingshot, with a long way to go, he goes over forwards with two twists; pushing off a wall, in a
-forward tuck. Nothing to press: he goes by how long he's lately been left between webs and by the time there is before
+forward tuck. After a trick come a flight or two with none (`TRICK_REST`), more before the same one again. Nothing to press: he goes by how long he's lately been left between webs and by the time there is before
 the street. A move can be cut short at any moment
 without a jump: his joints, his body and his hips each carry on from where they were, and a trick unwinds. Any pose can also lean him forward from the hips (`lean`): his pelvis and everything
 above it tip about the hip joints with his back straight and his legs staying put, where bending the spine folds
