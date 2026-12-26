@@ -106,8 +106,11 @@ a web button.
 hand at something ahead, one either side (a wall or a taller building; on an open roof, the roof itself). Pull the
 stick down and he backs away from them, still facing them, sinking back against the webs as they stretch: a few steps,
 ~2 m, ever more slowly as they tighten, fully drawn in about two seconds. Each foot stays planted where it came down
-until its next step (`stepFeet`). He's the pouch: sideways, the stick steps him to that side and he keeps facing between the
-anchors, so a step right aims left (up to ~45 degrees round), just as pulling a slingshot's pouch does. Let go of either button and he's flung forward, from
+until its next step (`stepFeet`). He faces, and is flung, the way the
+camera looks: turn the view and he turns with it, and once it has left his webs ~20 degrees behind he throws them again
+that way, one hand and then the other, keeping his draw. Each forearm lies along its own web, wherever that is stuck
+(`armsToWebs`). Sideways, the stick steps him to that side, swinging him and the view slowly round the other way (a step
+right aims left), just as pulling a slingshot's pouch does. Let go of either button and he's flung forward, from
 ~16 m/s barely drawn up to ~46 m/s fully drawn, and up at the angle of the webs. Let go before drawing back and the
 webs just drop. (One web button alone on the ground waits ~0.1 s for the other before it jumps.)
 

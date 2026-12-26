@@ -491,3 +491,26 @@ test('crawling a wall, the swing cam frames Spider-Man near the middle looking u
     assert.ok(farther.dist > near.dist * 1.05, `pitch ${pitch}: ${farther.dist.toFixed(1)} m against ${near.dist.toFixed(1)} m`);
   }
 });
+
+test('drawing a slingshot, the camera leads: it keeps its view as he turns to it, and turns only as he steps round', () => {
+  const entity = {
+    position: new Vector3(0, 0, 0), heading: 0, speed: 0, type: 'spider', state: 'sling', cameraLock: 1, cameraTurn: 0,
+    chaseDistance: 6, chaseHeight: 2, cameraTargetOffset: new Vector3(0, 1, 0)
+  };
+  const { camera } = cameraHarness(entity);
+  camera.update(1 / 60, 0);
+  camera.orbitYawOffset = 1;
+  for (let i = 0; i < 600; i++) {
+    camera.update(1 / 60, 0);
+    entity.heading += (camera.aimYaw - entity.heading) * 0.2;
+  }
+  assert.ok(Math.abs(camera.aimYaw - 1) < 1e-9, `stays put (${camera.aimYaw})`);
+  assert.ok(Math.abs(entity.heading - 1) < 1e-6, 'and he faces it');
+  entity.cameraTurn = 0.2;
+  camera.update(1 / 60, 0);
+  assert.ok(Math.abs(camera.aimYaw - 1.2) < 1e-6);
+  assert.equal(entity.cameraTurn, 0, 'taken up once');
+  camera.setCameraPreset('action');
+  camera.update(1 / 60, 0);
+  assert.equal(camera.aimYaw, null, 'a view fixed to him leads him nowhere');
+});

@@ -1329,6 +1329,35 @@ test('slingshot: the stick moves him like the pouch, so a step right swings the 
   assert.ok(ent.velocity.x > 1, `launched to the left (vx ${ent.velocity.x.toFixed(1)})`);
 });
 
+test('slingshot: he aims where the camera looks, throwing his webs again that way, and is flung there', () => {
+  const controllers = world(avenue());
+  controllers.aimYaw = 0;
+  const ent = spiderEntity(0, 0, 0, 0);
+  step(controllers, ent, 0.35, { webLeft: true, webRight: true });
+  step(controllers, ent, 1, { backward: 1 });
+  const before = ent.sling.anchors.map((a) => a.toArray());
+  // (a little: he turns, his webs stay where they are)
+  controllers.aimYaw = 0.25;
+  step(controllers, ent, 0.5, { backward: 0 });
+  assert.ok(Math.abs(ent.heading - 0.25) < 0.01, `facing it (${ent.heading.toFixed(3)})`);
+  assert.deepEqual(ent.sling.anchors.map((a) => a.toArray()), before, 'the same webs');
+  // (a lot: both hands throw again, one after the other, and he keeps his draw)
+  const drawn = ent.sling.draw;
+  controllers.aimYaw = 2.4;
+  let together = false;
+  for (let i = 0; i < 48; i++) {
+    step(controllers, ent, 1 / 60);
+    if (ent.sling.travelled[0] < 0 && ent.sling.travelled[1] < 0) together = true;
+  }
+  assert.ok(Math.abs(ent.heading - 2.4) < 0.01, `facing it (${ent.heading.toFixed(3)})`);
+  assert.ok(!together, 'not both hands at once');
+  assert.deepEqual([...ent.sling.thrown], [2.4, 2.4], 'both thrown that way');
+  assert.ok(Math.abs(ent.sling.draw - drawn) < 0.01, `still drawn (${ent.sling.draw.toFixed(3)} m, ${drawn.toFixed(3)})`);
+  step(controllers, ent, 1 / 60, { webLeft: false });
+  assert.equal(ent.state, 'air');
+  assert.ok(Math.abs(Math.atan2(ent.velocity.x, ent.velocity.z) - 2.4) < 0.01, 'flung that way');
+});
+
 test('on foot, a stick held to the side turns him once and runs him straight on, however closely the camera follows', () => {
   const controllers = world([]);
   const ent = spiderEntity(0, 0, 0, 0);

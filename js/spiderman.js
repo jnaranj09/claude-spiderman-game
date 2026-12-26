@@ -102,8 +102,13 @@ const SLING_DRAW = 2;            // m: the furthest he can pull the webs back: a
 const SLING_MIN_DRAW = 0.3;      // m: let go short of this and the webs just drop
 const SLING_LAUNCH_MIN = 16;     // m/s at a short pull...
 const SLING_LAUNCH_MAX = 46;     // ...and drawn all the way back
-const SLING_SIDE_SPEED = 1.4;    // m/s stepping sideways with the stick, swinging the aim round the other way...
-const SLING_AIM_MAX = 0.8;       // ...up to this far (rad) round from where he first aimed
+const SLING_SIDE_SPEED = 1.4;    // m/s stepping sideways with the stick, swinging the aim round the other way
+const SLING_TURN_MAX = 9;        // rad/s: the fastest he turns to where the camera looks
+const SLING_POINT = 0.07;        // s: his arm comes round to where a web's going before it leaves his wrist
+const SLING_RETHROW = 0.35;      // rad: the view turned this far from where a web was thrown, that hand throws it again...
+const SLING_RETHROW_STEADY = 1.2; // ...once the view turns slower than this (rad/s)...
+const SLING_RETHROW_FAR = 0.8;   // ...or has turned this far, however fast
+const SLING_RETHROW_GAP = 0.17;  // s: one hand, then the other
 const GLIDE_ANGLE = 0.12;        // rad: the shallow downward path of a glide, hands off (a sink of about 3.4 m/s)
 const GLIDE_SPEED = 28;          // m/s: the speed a hands-off glide settles at
 const GLIDE_DIVE = 0.55;         // rad: how much further the nose goes down with the stick pushed on
@@ -831,6 +836,8 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     cameraPitch: 0,
     // Seconds left of the follow camera locked on behind him (whipping round a corner, and a moment after)
     cameraLock: 0,
+    // How far he has turned the view himself (rad), stepping round a slingshot's webs, that the camera hasn't taken up yet
+    cameraTurn: 0,
     cameraSide: 0,
     // How far the follow camera has pulled back for the wall (0 .. 1: on it), see cameras.js
     cameraFar: 0,
@@ -853,15 +860,25 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
       normals: [new THREE.Vector3(), new THREE.Vector3()],
       tips: [new THREE.Vector3(), new THREE.Vector3()],
       splats: [null, null],
-      distance: 0,
-      travelled: 0,
+      flying: [false, false],
+      distance: [0, 0],
+      travelled: [0, 0],
+      thrown: [0, 0], // the way he was aiming as each was thrown (a heading)...
+      yaw: 0,         // ...and is now: where the camera looks
+      turnRate: 0,
+      again: 0,       // time until a hand can throw its web again
+      x: 0,           // where his last step put him
+      z: 0,
       draw: 0,
       backSpeed: 0, // how fast he's backing off and stepping to his right (m/s)
       sideSpeed: 0,
-      rest: 0,
-      homeX: 0,
-      homeZ: 1,
       wait: 0
+    },
+    // His arms along the slingshot's webs (see armsToWebs): how much of the way, and for each the web it's on, the way
+    // it pointed before it swung to that one (and how long ago), and how it lies (upper arm, forearm: in his chest's frame)
+    webArms: {
+      weight: 0,
+      each: [0, 1].map(() => ({ at: new THREE.Vector3(), from: new THREE.Vector3(), now: new THREE.Vector3(), t: 1, upper: new THREE.Vector3(), fore: new THREE.Vector3() }))
     },
     // His feet as he backs off drawing a slingshot (see stepFeet): each planted where it came down until it steps.
     // `off` is how far each is from where his pose has it
@@ -960,6 +977,7 @@ function dropSling(ent) {
     sling.splats[i] = null;
   }
   sling.phase = 'none';
+  sling.flying[0] = sling.flying[1] = false;
   sling.draw = 0;
   sling.wait = 0;
   ent.feet.stepping = false;
@@ -1638,30 +1656,46 @@ function findSlingAnchor(controllers, x, feet, z, fx, fz, s, anchor, normal) {
   }
 }
 
+// Which way a slingshot points (a heading): where the camera looks, with the turn he's still to give it (cameraTurn).
+// In a view that isn't turned round him by itself (controllers.aimYaw null: the low one, the scenic ones) only that turn
+function slingAim(controllers, ent) {
+  if (Number.isFinite(controllers.aimYaw)) return controllers.aimYaw + ent.cameraTurn;
+  const yaw = ent.sling.yaw + ent.cameraTurn;
+  ent.cameraTurn = 0;
+  return yaw;
+}
+
+// Throws one hand's web (0 his left, 1 his right) at something ahead on that side, letting go of the one it had
+function throwSlingWeb(controllers, ent, i) {
+  const sling = ent.sling, p = ent.position;
+  if (sling.splats[i]) sling.splats[i].held = false;
+  sling.splats[i] = null;
+  findSlingAnchor(controllers, p.x, p.y, p.z, Math.sin(sling.yaw), Math.cos(sling.yaw), i === 0 ? 1 : -1, sling.anchors[i], sling.normals[i]);
+  sling.distance[i] = sling.anchors[i].distanceTo(_center.set(p.x, p.y + 1.1, p.z));
+  sling.travelled[i] = -SLING_POINT * WEB_SPEED;
+  sling.flying[i] = true;
+  sling.thrown[i] = sling.yaw;
+}
+
 // Both web buttons from the ground: a web from each hand to something ahead, one either side, to pull back on
 function startSling(controllers, ent) {
   const p = ent.position;
   const sling = ent.sling;
-  const fx = Math.sin(ent.heading), fz = Math.cos(ent.heading);
-  sling.distance = 0;
-  for (let i = 0; i < 2; i++) {
-    findSlingAnchor(controllers, p.x, p.y, p.z, fx, fz, i === 0 ? 1 : -1, sling.anchors[i], sling.normals[i]);
-    sling.distance = Math.max(sling.distance, sling.anchors[i].distanceTo(_center.set(p.x, p.y + 1.1, p.z)));
-  }
+  sling.yaw = ent.heading;
+  ent.cameraTurn = 0;
+  sling.yaw = slingAim(controllers, ent);
+  for (let i = 0; i < 2; i++) throwSlingWeb(controllers, ent, i);
   sling.phase = 'shooting';
-  sling.travelled = 0;
   sling.draw = 0;
   sling.backSpeed = sling.sideSpeed = 0;
   sling.wait = 0;
+  sling.again = sling.turnRate = 0;
+  sling.x = p.x; sling.z = p.z;
   ent.feet.stepping = true;
-  // (how far he stands from between the anchors, undrawn, and the way he first aimed)
-  sling.rest = Math.hypot((sling.anchors[0].x + sling.anchors[1].x) * 0.5 - p.x, (sling.anchors[0].z + sling.anchors[1].z) * 0.5 - p.z);
-  sling.homeX = fx;
-  sling.homeZ = fz;
   ent.state = 'sling';
   ent.velocity.set(0, 0, 0);
   ent.webSpent = true; // (the press's web: no swing web from it after the launch)
-  if (typeof ent.onWebShot === 'function') ent.onWebShot(sling.distance);
+  if (typeof ent.onWebShot === 'function') ent.onWebShot(Math.max(sling.distance[0], sling.distance[1]));
 }
 
 // Letting go of a drawn slingshot: the stretched webs fling him along his aim, harder the further he pulled them
@@ -1673,7 +1707,7 @@ function launchSling(controllers, ent) {
   const [a, b] = sling.anchors;
   const pull = Math.min(1, sling.draw / SLING_DRAW);
   const speed = SLING_LAUNCH_MIN + (SLING_LAUNCH_MAX - SLING_LAUNCH_MIN) * pull;
-  const fx = Math.sin(ent.heading), fz = Math.cos(ent.heading);
+  const fx = Math.sin(sling.yaw), fz = Math.cos(sling.yaw);
   const ahead = Math.max(1, ((a.x + b.x) * 0.5 - p.x) * fx + ((a.z + b.z) * 0.5 - p.z) * fz);
   const pitch = Math.max(0.3, Math.min(0.95, Math.atan2((a.y + b.y) * 0.5 - p.y - 1.1, ahead) * 0.8 + 0.15));
   ent.velocity.set(fx * Math.cos(pitch) * speed, Math.sin(pitch) * speed, fz * Math.cos(pitch) * speed);
@@ -2393,16 +2427,21 @@ function updateSpiderMan(controllers, ent, dt) {
       p.z -= w.nz * 0.25;
     }
   } else if (ent.state === 'sling') {
-    // The slingshot: both buttons held, the webs fly out and stick; then he's the pouch. The stick moves him, in a
-    // squat: pulled down he backs away, stretching the webs (ever more slowly, the further they stretch); sideways he
-    // steps to that side. He always faces between the two anchors, so a step right swings the aim left, as pulling a
-    // slingshot's pouch does. Letting go of either button launches him (or, barely drawn, drops the webs)
+    // The slingshot: both buttons held, the webs fly out and stick; then he draws them. He faces, and will be flung,
+    // the way the camera looks: turning the view turns him, and once it has left a web behind he throws that hand's
+    // again, the new way (keeping his draw). The stick moves him, in a squat: pulled down he backs away, stretching
+    // the webs (ever more slowly, the further they stretch); sideways he steps to that side, which swings him and the
+    // view round the webs the other way, as pulling a slingshot's pouch does. Letting go of either button launches him
+    // (or, barely drawn, drops the webs)
     const sling = ent.sling;
     v.set(0, 0, 0);
-    if (sling.phase === 'shooting' && (sling.travelled += WEB_SPEED * dt) >= sling.distance) {
-      sling.phase = 'set';
-      if (ent.webs) for (let i = 0; i < 2; i++) sling.splats[i] = stickSplat(ent, sling.anchors[i], sling.normals[i], true);
+    for (let i = 0; i < 2; i++) {
+      if (!sling.flying[i] || (sling.travelled[i] += WEB_SPEED * dt) < sling.distance[i]) continue;
+      sling.flying[i] = false;
+      if (ent.webs) sling.splats[i] = stickSplat(ent, sling.anchors[i], sling.normals[i], true);
     }
+    if (sling.phase === 'shooting' && !sling.flying[0] && !sling.flying[1]) sling.phase = 'set';
+    const yawBefore = sling.yaw;
     if (!(btnL && btnR)) {
       if (sling.phase === 'set' && sling.draw >= SLING_MIN_DRAW) launchSling(controllers, ent);
       else {
@@ -2411,10 +2450,9 @@ function updateSpiderMan(controllers, ent, dt) {
       }
     } else if (sling.phase === 'set') {
       const [a, b] = sling.anchors;
-      const mx = (a.x + b.x) * 0.5, mz = (a.z + b.z) * 0.5;
-      const d = Math.hypot(p.x - mx, p.z - mz) || 1;
-      const ux = (p.x - mx) / d, uz = (p.z - mz) / d; // back, away from the anchors
-      const rx = uz, rz = -ux;                          // his right, facing them
+      const fx = Math.sin(ent.heading), fz = Math.cos(ent.heading);
+      // (what a wall behind him kept him from last time isn't drawn)
+      sling.draw = Math.max(0, sling.draw - Math.max(0, (p.x - sling.x) * fx + (p.z - sling.z) * fz));
       const stretch = sling.draw / SLING_DRAW;
       const pull = backIn - fwdIn;
       const ease = 1 - Math.exp(-dt * SLING_EASE);
@@ -2422,18 +2460,36 @@ function updateSpiderMan(controllers, ent, dt) {
       // (settling into the end of the draw over its last few centimetres, not stopped dead by it)
       sling.backSpeed = Math.min(sling.backSpeed, 0.05 + (SLING_DRAW - sling.draw) * 6);
       sling.sideSpeed += (-turn * SLING_SIDE_SPEED - sling.sideSpeed) * ease;
-      const back = sling.backSpeed, side = sling.sideSpeed;
-      const nx = p.x + (ux * back + rx * side) * dt, nz = p.z + (uz * back + rz * side) * dt;
-      const nd = Math.hypot(nx - mx, nz - mz) || 1;
-      const draw = nd - sling.rest;
-      const aim = -((nx - mx) * sling.homeX + (nz - mz) * sling.homeZ) / nd;
-      // (within the draw and the aim's reach, and never off a roof's edge or up a step: he digs his heels in instead)
+      const back = sling.backSpeed, side = sling.sideSpeed; // (side: to his right)
+      const nx = p.x - (fx * back + fz * side) * dt, nz = p.z + (fx * side - fz * back) * dt;
+      const draw = sling.draw + back * dt;
+      // (within the draw, and never off a roof's edge or up a step: he digs his heels in instead)
       const ground = groundAt(controllers, nx, nz, p.y);
-      if ((back || side) && draw >= -0.01 && draw <= SLING_DRAW && aim > Math.cos(SLING_AIM_MAX) && Math.abs(ground - p.y) < 0.4) {
+      if ((back || side) && draw >= -0.01 && draw <= SLING_DRAW && Math.abs(ground - p.y) < 0.4) {
         p.set(nx, ground, nz);
         sling.draw = Math.max(0, draw);
+        ent.cameraTurn += side * dt / Math.max(4, Math.hypot((a.x + b.x) * 0.5 - nx, (a.z + b.z) * 0.5 - nz));
       } else sling.backSpeed = sling.sideSpeed = 0;
-      ent.heading += angleDiff(Math.atan2(mx - p.x, mz - p.z), ent.heading) * (1 - Math.exp(-dt * 10));
+    }
+    if (ent.state === 'sling') {
+      sling.x = p.x; sling.z = p.z;
+      sling.yaw = slingAim(controllers, ent);
+      const off = angleDiff(sling.yaw, ent.heading);
+      ent.heading += Math.max(-SLING_TURN_MAX * dt, Math.min(SLING_TURN_MAX * dt, off * (1 - Math.exp(-dt * 14))));
+      // A web the view has turned away from is thrown again: one hand at a time, the one on the side he's turning to
+      // first, and not while the view is still sweeping round (unless the web's a long way off by now)
+      sling.turnRate += (Math.abs(angleDiff(sling.yaw, yawBefore)) / dt - sling.turnRate) * (1 - Math.exp(-dt * 12));
+      sling.again = Math.max(0, sling.again - dt);
+      if (sling.phase === 'set' && sling.again <= 0) {
+        const l = angleDiff(sling.yaw, sling.thrown[0]), r = angleDiff(sling.yaw, sling.thrown[1]);
+        const hand = Math.abs(l) > Math.abs(r) + 1e-3 ? 0 : Math.abs(r) > Math.abs(l) + 1e-3 ? 1 : l > 0 ? 0 : 1;
+        const far = Math.abs(hand === 0 ? l : r);
+        if (far > SLING_RETHROW_FAR || (far > SLING_RETHROW && sling.turnRate < SLING_RETHROW_STEADY)) {
+          throwSlingWeb(controllers, ent, hand);
+          sling.again = SLING_RETHROW_GAP;
+          if (typeof ent.onWebShot === 'function') ent.onWebShot(sling.distance[hand]);
+        }
+      }
     }
   }
 
@@ -3153,7 +3209,7 @@ function targetPose(ent, t) {
     // Drawing the slingshot. He starts in the crouch pose and, as he draws the webs back, leans back against them
     // into the brace pose (the whole figure tipping with it: crouchPitch). Both poses hold his arms and head as for
     // webs stuck level with his shoulders; they're raised (or lowered) from there to where the webs really are:
-    // high on a building, or on the floor ahead. (The steps he backs off in are his feet's own: see stepFeet)
+    // high on a building, or on the floor ahead (and his arms then laid exactly along them: see armsToWebs). (The steps he backs off in are his feet's own: see stepFeet)
     addPose(t, P.crouch, 1);
     leanPose(t, P.slingBrace, slingLean(ent));
     const [a0, a1] = ent.sling.anchors;
@@ -3552,6 +3608,100 @@ function stepFeet(ent, model, dt) {
   }
 }
 
+// Drawing a slingshot, each forearm lies along its own web, wherever that is stuck: it's the web's pull that holds it
+// there. Undrawn the whole arm is out straight along it; as he draws, his elbow comes back and out to where his pose has
+// it. Solved last, from where his shoulders have ended up; letting go, his arms ease from there into what comes next
+const WEB_ARM_TURN = 0.11;    // s: an arm comes round to a new web
+const WEB_ARM_OUT = 0.45;     // rad: how far out to its side a web is for the elbow to be just where the pose has it...
+const WEB_ARM_FOLLOW = 0.6;   // ...and how much of the way it follows one that's further round
+const WEB_ARM_BEND = 2.45;    // rad: the most an elbow bends
+const ARM_BONES = [['UPPER_ARM_L', 'FOREARM_L'], ['UPPER_ARM_R', 'FOREARM_R']];
+const _armQ = [0, 1].map(() => new THREE.Quaternion());
+const _armS = new THREE.Vector3();
+const _armE = new THREE.Vector3();
+const _armU = new THREE.Vector3();
+const _armF = new THREE.Vector3();
+const _armUWant = new THREE.Vector3();
+const _armFWant = new THREE.Vector3();
+const _armLine = new THREE.Vector3();
+const _armV = new THREE.Vector3();
+const _armTurn = new THREE.Quaternion();
+const _armPart = new THREE.Quaternion();
+const _armBack = new THREE.Quaternion();
+// `out` = the direction `share` of the way round from `a` to `b` (unit vectors)
+function turnTowards(out, a, b, share) {
+  _armPart.identity().slerp(_armTurn.setFromUnitVectors(a, b), share);
+  return out.copy(a).applyQuaternion(_armPart).normalize();
+}
+function armsToWebs(ent, model, dt) {
+  const A = ent.webArms, sling = ent.sling, rig = model.rig;
+  const on = sling.phase !== 'none';
+  A.weight = on ? Math.min(1, A.weight + dt / WEB_ARM_TURN) : A.weight * Math.exp(-dt * 10);
+  if (A.weight < 0.01) { A.weight = 0; return; }
+  const share = smoothstep01(A.weight), bent = slingLean(ent);
+  readBone(rig, PERSON_BONES.CHEST, _legTurn, _armV);
+  _armBack.copy(_legTurn).invert();
+  for (let i = 0; i < 2; i++) {
+    const arm = A.each[i], hand = model.hands[i], side = i === 0 ? 1 : -1;
+    const upper = PERSON_BONES[ARM_BONES[i][0]], fore = PERSON_BONES[ARM_BONES[i][1]];
+    readBone(rig, upper, _armQ[0], _armS);
+    readBone(rig, fore, _armQ[1], _armE);
+    _armU.subVectors(_armE, _armS); _armF.subVectors(hand, _armE);
+    const upperLength = _armU.length(), foreLength = _armF.length();
+    _armU.divideScalar(upperLength); _armF.divideScalar(foreLength);
+    if (on) {
+      // The way to the web from his shoulder, swinging round to it from where he pointed before if it's a new one
+      _armLine.subVectors(sling.anchors[i], _armS);
+      const distance = _armLine.length();
+      _armLine.divideScalar(distance);
+      if (arm.at.distanceToSquared(sling.anchors[i]) > 1) {
+        arm.t = A.weight < 1 ? 1 : 0; // (the first one he comes to from his pose, by the weight)
+        arm.from.copy(arm.now);
+      }
+      arm.at.copy(sling.anchors[i]);
+      arm.t = Math.min(1, arm.t + dt / WEB_ARM_TURN);
+      if (arm.t < 1) turnTowards(_armLine, arm.from, _armV.copy(_armLine), smoothstep01(arm.t));
+      arm.now.copy(_armLine);
+      // The upper arm: along that line undrawn, and drawn, as the pose has it, taken some of the way round with a web
+      // that's further to one side
+      const round = angleDiff(Math.atan2(_armLine.x, _armLine.z), ent.heading) - side * WEB_ARM_OUT;
+      _armV.copy(_armU).applyQuaternion(_armTurn.setFromAxisAngle(UP, round * WEB_ARM_FOLLOW));
+      turnTowards(_armUWant, _armLine, _armV, bent);
+      // ...and the forearm from the elbow to the web itself
+      _armLine.multiplyScalar(distance).addScaledVector(_armUWant, -upperLength).normalize();
+      const bend = Math.acos(Math.max(-1, Math.min(1, _armUWant.dot(_armLine))));
+      if (bend > WEB_ARM_BEND) turnTowards(_armUWant, _armV.copy(_armUWant), _armLine, 1 - WEB_ARM_BEND / bend);
+      _armFWant.copy(_armLine);
+      arm.upper.copy(_armUWant).applyQuaternion(_armBack);
+      arm.fore.copy(_armFWant).applyQuaternion(_armBack);
+    } else {
+      _armUWant.copy(arm.upper).applyQuaternion(_legTurn);
+      _armFWant.copy(arm.fore).applyQuaternion(_legTurn);
+    }
+    turnTowards(_armUWant, _armU, _armV.copy(_armUWant), share);
+    turnTowards(_armFWant, _armF, _armV.copy(_armFWant), share);
+    // Turn the upper arm there, and about its own length until the elbow bends the way the forearm goes
+    _armTurn.setFromUnitVectors(_armU, _armUWant);
+    _armQ[0].premultiply(_armTurn);
+    _armQ[1].premultiply(_armTurn);
+    _armF.applyQuaternion(_armTurn);
+    _armLine.copy(_armFWant).addScaledVector(_armUWant, -_armFWant.dot(_armUWant));
+    const bendy = _armLine.length();
+    _armV.set(0, 0, 1).applyQuaternion(_armQ[0]);
+    _armV.addScaledVector(_armUWant, -_armV.dot(_armUWant));
+    const cos = _armV.dot(_armLine), sin = _armV.cross(_armLine).dot(_armUWant);
+    _armTurn.setFromAxisAngle(_armUWant, Math.atan2(sin, cos) * smoothstep01(bendy / 0.5));
+    _armQ[0].premultiply(_armTurn);
+    _armQ[1].premultiply(_armTurn);
+    _armF.applyQuaternion(_armTurn).normalize();
+    _armQ[1].premultiply(_armTurn.setFromUnitVectors(_armF, _armFWant));
+    _armE.copy(_armS).addScaledVector(_armUWant, upperLength);
+    rig.writeBone(upper, _armQ[0], _armS);
+    rig.writeBone(fore, _armQ[1], _armE);
+    hand.copy(_armE).addScaledVector(_armFWant, foreLength);
+  }
+}
+
 // Joint angles (nod, turn, tilt; applied in that order) as a rotation, and back
 function quatOfAngles(out, e) {
   const c1 = Math.cos(e.x / 2), c2 = Math.cos(e.y / 2), c3 = Math.cos(e.z / 2);
@@ -3795,7 +3945,7 @@ function updateSpiderManVisuals(ent, dt, active) {
 
   bodyOrientation(ent, _qWant);
   // (gentler in the air and on the web, where the body flows from one attitude to the next)
-  const turnRate = ent.state === 'whip' ? 14 : ent.state === 'air' || ent.state === 'swing' ? 6 : 10;
+  const turnRate = ent.state === 'whip' || ent.state === 'sling' ? 14 : ent.state === 'air' || ent.state === 'swing' ? 6 : 10;
   ent.bodyQuat.slerp(_qWant, ent.flip < 1 ? 1 : 1 - Math.exp(-dt * turnRate));
   // For the swing camera: his up along the web (only while swinging; it settles back to level otherwise)
   if (ent.state === 'swing' && web.phase === 'attached') {
@@ -3819,6 +3969,7 @@ function updateSpiderManVisuals(ent, dt, active) {
   ent.footing = planted ? ent.footing + (1 - ent.footing) * (1 - Math.exp(-dt * 14)) : 0;
   if (planted) plantFeet(ent, model, ent.footing, dt);
   stepFeet(ent, model, dt);
+  armsToWebs(ent, model, dt);
   applyRigToBones(model);
   if (leaned) standFromHips(ent);
 
@@ -3847,11 +3998,10 @@ function updateSpiderManVisuals(ent, dt, active) {
     }
   } else if (active && sling.phase !== 'none') {
     // The slingshot: a web from each hand to its anchor, flying out, then stuck
-    const set = sling.phase === 'set';
     for (let i = 0; i < 2; i++) {
-      const hand = model.hands[i];
+      const hand = model.hands[i], set = !sling.flying[i];
       if (set) sling.tips[i].copy(sling.anchors[i]);
-      else sling.tips[i].lerpVectors(hand, sling.anchors[i], Math.min(1, sling.travelled / Math.max(1, hand.distanceTo(sling.anchors[i]))));
+      else sling.tips[i].lerpVectors(hand, sling.anchors[i], Math.max(0, Math.min(1, sling.travelled[i] / Math.max(1, hand.distanceTo(sling.anchors[i])))));
       layStrand(i === 0 ? strand : webs.strand2, hand, sling.tips[i], set ? 1 : 0, sling.normals[i]);
     }
   } else if (active && web.phase !== 'none') {

@@ -65,6 +65,7 @@ class CameraSystem {
 
     this.activePresetId = 'chase';
     this.orbitYawOffset = 0.0;
+    this.aimYaw = null;
     this.orbitYawVel = 0; // the swing cam's pan speed back round behind him (rad/s)
     this.orbitPitchOffset = 0.09;
     // Unlocked, a view dragged round or up or down drifts back behind him at the usual tilt shortly after letting go;
@@ -271,7 +272,17 @@ class CameraSystem {
       this.orbitYawOffset -= turned;
     }
 
-    if (!this.isDragging && this.userOrbitTimer <= 0 && (spider || Math.abs(entity.speed) > 0.5)) {
+    // ...and drawing a slingshot he turns to where the camera looks, so it stays where it's put (turning only as far as he
+    // steps round the webs himself: see cameraTurn)
+    const leads = spider && entity.state === 'sling';
+    if (spider && entity.cameraTurn) {
+      this.orbitYawOffset += entity.cameraTurn;
+      entity.cameraTurn = 0;
+    }
+
+    if (leads) {
+      this.orbitYawVel = 0;
+    } else if (!this.isDragging && this.userOrbitTimer <= 0 && (spider || Math.abs(entity.speed) > 0.5)) {
       this.orbitYawOffset -= Math.round(this.orbitYawOffset / (Math.PI * 2)) * (Math.PI * 2);
       if (this.viewLocked) {
         // A locked view keeps looking the way it was left (it still follows him about, but doesn't swing round
@@ -301,6 +312,9 @@ class CameraSystem {
     const speedLag = this.smoothedSpeed * 0.1;
 
     const totalYaw = entity.heading + this.orbitYawOffset;
+    // Which way the view is set to look (a heading), for Spider-Man to aim a slingshot along: not the way the camera has
+    // got to (`yaw`, which is still easing there). None in a view that isn't turned round him
+    this.aimYaw = this.activePresetId === 'chase' || this.activePresetId === 'swing' || this.activePresetId === 'pov' ? totalYaw : null;
 
     switch (this.activePresetId) {
       case 'swing':

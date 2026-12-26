@@ -223,7 +223,7 @@ const MOVES = [
       else { s.anchors[0].set(5, 14, 20 + u); s.anchors[1].set(-5, 14, 20 + u); }
       s.normals[0].set(0, 0, -1); s.normals[1].set(0, 0, -1);
     },
-    note: 'He starts in the first pose and leans back into the second as he draws, all the way back when fully drawn. (In the game he also steps back as he goes; here his feet stay as posed.) Set his arms and head as for webs stuck level with his shoulders: the game raises or lowers them to where the webs really are (here, high on a building; press Webs to try them on the floor).' },
+    note: 'He starts in the first pose and leans back into the second as he draws, all the way back when fully drawn. (In the game he also steps back as he goes; here his feet stay as posed.) His forearms always lie along the webs, and undrawn his whole arms do, so of his arms only the drawn pose’s shoulders (where his elbows end up) are yours to set. Set those and his head as for webs stuck level with his shoulders: the game raises or lowers them to where the webs really are (here, high on a building; press Webs to try them on the floor).' },
   { id: 'brake', label: 'Landing: web brake', poses: ['brake'], from: 'fall',
     set: (ent) => { ent.brake.time = Math.max(ent.brake.time, 0.2); ent.brake.anchors[0].set(0.4, 0.02, -3); ent.brake.anchors[1].set(-0.4, 0.02, -3); } },
   { id: 'hero', label: 'Landing: knee and fist', poses: ['heroLanding'], tilt: ['heroLanding'], from: 'fall', set: (ent) => { ent.landing = 0.1; } },

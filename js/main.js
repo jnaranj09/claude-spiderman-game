@@ -715,6 +715,7 @@ async function initApp() {
     cameraSystem.update(spiderTime, elapsed);
     // The direction Spider-Man's stick is relative to (read on the next update)
     controllerManager.cameraYaw = cameraSystem.yaw;
+    controllerManager.aimYaw = cameraSystem.aimYaw;
     // Spider-Man: the follow cameras widen with speed, for a sense of rush on a small screen
     if (cameraSystem.getActivePreset().category === 'follow') {
       const preset = cameraSystem.getActivePreset();
