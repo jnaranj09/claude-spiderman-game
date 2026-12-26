@@ -224,7 +224,12 @@ height, from the side for front, back and forward/back placement. The suit's eve
 `suit-editor.html` on his posed body under the game's own lighting and grade. His 15 bones are posed by forward kinematics from joint
 angles that each move (swing, walk, run, crawl up, crawl down, zip, trick) eases between; his feet are then
 placed on the floor (or the wall) by moving the whole posed body. On foot he sets off at a walk and breaks into a run.
-**Landing fast** (over 18 m/s across the ground), he sticks a web from each hand to the floor behind him and they stop
+Over all of that lies what the forces on him do to him (`moveBody`, set by `HERO_MOVES.body`). It comes from one number, the load he
+feels as the simulation moves him: nothing in free flight, two to four times his weight on a web. He's loose and
+gathered while the strand still hangs in a curve; as it snaps tight the pull runs down him, shoulder, hips, knees, feet,
+each a moment after the last, stretching him out while his weight drops on and is hauled back; his free limbs swing on as
+weights on joints, held to the pose by muscle that braces under load; and let go, everything springs back up. A steady
+pull leaves him exactly in the pose. **Landing fast** (over 18 m/s across the ground), he sticks a web from each hand to the floor behind him and they stop
 him within a few metres (with the stick held, down to a pace he runs on from). Each swing is ridden one of four ways,
 picked as the web is thrown: usually legs trailing down the arc and kicked forward from the bottom on. Each way is two
 poses (going down, going up) and its own timing for the change between them (`HERO_MOVES.swing`: where along the arc

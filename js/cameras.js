@@ -596,7 +596,7 @@ class CameraSystem {
       }
       this.currentPos.set(entity.position.x, this.followBaseY, entity.position.z).add(this.followOffset);
       this.currentLookAt.set(entity.position.x, this.followBaseY, entity.position.z).add(this.followLookOffset);
-      // (Spider-Man coming down hard: the view gives with the blow, and comes back)
+      // (Spider-Man coming down hard, or caught by his web: the view gives with the blow, and comes back)
       if (spider) {
         this.shockSpeed = this.shockSpeed - (entity.impact || 0) * CAMERA_SHOCK;
         entity.impact = 0;

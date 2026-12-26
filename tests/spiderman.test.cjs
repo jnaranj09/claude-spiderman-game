@@ -2074,3 +2074,76 @@ test('put somewhere else with the stick held, he reads it afresh, against the vi
   step(controllers, ent, 1, { forward: 1 });
   assert.ok(ent.velocity.z > 1, `now up it (${ent.velocity.z.toFixed(1)})`);
 });
+
+// The swing's pull on his body (moveBody): the same module over a three.js that really turns things
+const forces = (() => {
+  class V extends Vector3 {
+    negate() { return this.multiplyScalar(-1); }
+    clone() { return new V(this.x, this.y, this.z); }
+    cross(v) { return this.crossVectors(this.clone(), v); }
+    applyQuaternion(q) {
+      const { x, y, z } = this, tx = 2 * (q.y * z - q.z * y), ty = 2 * (q.z * x - q.x * z), tz = 2 * (q.x * y - q.y * x);
+      return this.set(x + q.w * tx + q.y * tz - q.z * ty, y + q.w * ty + q.z * tx - q.x * tz, z + q.w * tz + q.x * ty - q.y * tx);
+    }
+  }
+  class Q extends Rotation {
+    constructor() { super(); this.set(0, 0, 0, 1); }
+    set(x, y, z, w) { this.x = x; this.y = y; this.z = z; this.w = w; return this; }
+    copy(q) { return this.set(q.x, q.y, q.z, q.w); }
+    invert() { return this.set(-this.x, -this.y, -this.z, this.w); }
+  }
+  return loadModule(spiderSource, {
+    globals: { Math },
+    imports: { 'three/webgpu': { Vector3: V, Quaternion: Q, Matrix4: Rotation }, './city-config.js': { ISLAND_BOUNDS, streetZ: () => 0 }, './pedestrians.js': {} }
+  });
+})();
+// Falling free for half a second, then a web overhead that catches him with `pull` g, for `time` s more
+function caught({ pull = 2.2, time = 1, hz = 60, feed = true } = {}) {
+  const ent = forces.createSpiderManState(0, 100, 0, 0), dt = 1 / hz, seen = [];
+  ent.state = 'air';
+  Object.assign(ent.pose.hipL, { x: -0.6 }); Object.assign(ent.pose.knL, { x: 1 }); Object.assign(ent.pose.shR, { z: -0.7 });
+  const web = ent.web;
+  for (let i = 0; i < (0.5 + time) * hz; i++) {
+    const t = i * dt;
+    if (t >= 0.3 && web.phase === 'none') { web.phase = 'shooting'; web.distance = 26; web.aim.set(0, 131, 0); web.shotTime = 0; web.aimTime = 0; }
+    if (t >= 0.45 && web.phase === 'shooting') { web.phase = 'attached'; ent.state = 'swing'; }
+    if (web.phase !== 'none') web.shotTime += dt;
+    if (feed) forces.feelLoad(ent, 0, (web.phase === 'attached' ? pull - 1 : -1) * 30 * dt, 0, dt);
+    forces.feelWeb(ent, dt);
+    forces.moveBody(ent, dt);
+    const B = ent.body;
+    seen.push({ t, tight: B.tight, wave: [...B.wave], sink: B.sink, hip: B.limbs.hipL.off.x, arm: B.limbs.shR.off.length(), knee: B.hinges.knL.off, impact: ent.impact });
+  }
+  return seen;
+}
+
+test('a web pulling tight runs down him, shoulder to feet, from gathered in to stretched out, and leaves him in his pose', () => {
+  const seen = caught({ time: 3, pull: 1.6 });
+  const before = seen.filter((f) => f.t > 0.35 && f.tight < 0).at(-1), after = seen.filter((f) => f.tight >= 0);
+  assert.ok(before.wave.every((w, i) => w < [-0.4, -0.25, -0.1, -0.03][i]), `gathered in, waiting for it: ${before.wave}`);
+  const peak = (i) => after.reduce((best, f) => (f.wave[i] > best.wave[i] ? f : best)).tight;
+  for (let i = 1; i < 4; i++) assert.ok(peak(i) > peak(i - 1), `each part after the last: ${[0, 1, 2, 3].map(peak)}`);
+  assert.ok(peak(3) - peak(0) > 0.05 && peak(3) < 0.4, 'all of it within a moment');
+  assert.ok(Math.max(...after.map((f) => f.wave[2])) > 0.4, 'stretched');
+  assert.ok(Math.max(...after.map((f) => f.hip)) > 0.1, 'his legs, held up in front, are dragged down');
+  const sink = Math.max(...after.map((f) => f.sink));
+  assert.ok(sink > 0.04 && sink < 0.3, `drops on past where he hangs: ${sink} m`);
+  assert.ok(after.some((f) => f.impact > 0.1), 'the view feels it');
+  const last = seen.at(-1);
+  for (const [name, v] of [...last.wave.map((w, i) => [`wave ${i}`, w]), ['sink', last.sink], ['hip', last.hip], ['arm', last.arm], ['knee', last.knee]]) assert.ok(Math.abs(v) < 0.03, `${name} settles: ${v}`);
+});
+
+test('the harder the web catches him the more he gives, the same at any frame rate; turned off, or in the editor, not at all', () => {
+  const most = (o) => { const s = caught(o); return [Math.max(...s.map((f) => f.wave[1])), Math.max(...s.map((f) => Math.abs(f.hip))), Math.max(...s.map((f) => f.sink))]; };
+  const soft = most({ pull: 1.2 }), hard = most({ pull: 3.4 });
+  for (let i = 0; i < 3; i++) assert.ok(hard[i] > soft[i] * 1.2, `${hard[i]} against ${soft[i]}`);
+  assert.ok(hard[1] < 0.75, 'never past what a joint would give');
+  const slow = most({ hz: 30 }), fast = most({ hz: 120 });
+  for (let i = 0; i < 3; i++) assert.ok(Math.abs(slow[i] - fast[i]) < 0.25 * fast[i] + 0.01, `${slow[i]} at 30 a second, ${fast[i]} at 120`);
+  assert.deepEqual(most({ feed: false }), [0, 0, 0]);
+  forces.setHeroMoves({ body: { snap: 0, trail: 0, stretch: 0, sway: 0 } });
+  assert.equal(forces.HERO_MOVES.body.trail, 0);
+  const off = caught({ time: 1 });
+  assert.ok(off.every((f) => f.hip === 0 && f.arm === 0 && f.knee === 0 && f.sink === 0));
+  forces.setHeroMoves(forces.HERO_MOVES_DEFAULT);
+});

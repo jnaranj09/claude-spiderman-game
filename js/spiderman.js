@@ -409,7 +409,7 @@ const _sp = new THREE.Vector3();
 
 // Lays the strand from `from` to `to` (positions relative to `from`, where the mesh sits). `fray` (0..1) fans the
 // end out over the surface with outward normal `normal` (a zero normal fans it round the line itself)
-function layStrand(mesh, from, to, fray, normal) {
+function layStrand(mesh, from, to, fray, normal, hang = 0, shake = 0) {
   const pos = mesh.geometry.attributes.position;
   const arr = pos.array;
   mesh.position.copy(from);
@@ -442,9 +442,11 @@ function layStrand(mesh, from, to, fray, normal) {
       const spread = s * s * (3 - 2 * s);
       const ang = f.phase + d * twist;
       const off = f.off * (1 - spread);
-      _sp.copy(_sd).multiplyScalar(d)
+      const along = d / len, bow = 4 * along * (1 - along);
+      _sp.copy(_sd).multiplyScalar(d).addScaledVector(_sb, shake * Math.sin(along * Math.PI * 3))
         .addScaledVector(_sa, Math.cos(ang) * off).addScaledVector(_sb, Math.sin(ang) * off)
         .addScaledVector(_fu, Math.cos(fanAngle) * fanR * spread).addScaledVector(_fw, Math.sin(fanAngle) * fanR * spread);
+      _sp.y -= hang * bow;
       // The fibres taper a little towards the fan
       const r = f.r * (1 - 0.4 * spread);
       for (let side = 0; side < 3; side++) {
@@ -909,7 +911,7 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     swingTurn: 0,   // rad/s: how fast the swing he's on is turning (+ to his left)
     freeTime: 0,    // s: with his hands free and nothing going on
     flown: -1, coast: 0.6, // s: since he let go of the last web; and how long he's been left between webs lately
-    impact: 0,      // how hard he has just come down (0 .. 1), for the follow camera to take up (see cameras.js)
+    impact: 0,      // how hard he has just come down, or been caught by his web (0 .. 1), for the follow camera to take up (see cameras.js)
     crouch: 0,
     // (for the look: how far off the floor a running stride's flight has him, and how firmly his feet are placed)
     footLift: 0,
@@ -932,6 +934,7 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     // smoothly, each in its own time (see easeHips, and cameras.js)
     jolt: new THREE.Vector3(),
     cameraJolt: new THREE.Vector3(),
+    body: createBodyForces(), // (and what the swing's pull does to him: see moveBody)
     hips: { state: 'ground', at: new THREE.Vector3(), off: new THREE.Vector3(), speed: new THREE.Vector3() },
     pelvisOffset: new THREE.Vector3(0, PELVIS_HEIGHT, 0),
     onWebShot: null,
@@ -1051,6 +1054,7 @@ function resetSpiderMan(ent) {
   ent.jolt.set(0, 0, 0);
   ent.cameraJolt.set(0, 0, 0);
   ent.hips.state = '';
+  stillBody(ent.body);
 }
 
 // Puts Spider-Man on the nearest rooftop of a mid-rise (12-60 m) within ~30 m of where he stands: every swing
@@ -2122,6 +2126,7 @@ function updateSpiderMan(controllers, ent, dt) {
   // --- Movement per state ------------------------------------------------------------------------------------
   _before.copy(p);
   _paceBefore.copy(v);
+  const feltX = v.x, feltY = v.y, feltZ = v.z;
   const headedBefore = ent.heading;
   const swungBefore = ent.state === 'swing' || ent.state === 'whip';
   if (ent.state === 'ground') {
@@ -2895,6 +2900,7 @@ function updateSpiderMan(controllers, ent, dt) {
     }
   }
 
+  feelLoad(ent, v.x - feltX, v.y - feltY, v.z - feltZ, dt);
   ent.speed = ent.state === 'wallrun' ? ent.wallRun.speed
     : Math.hypot(v.x, v.z, ent.state === 'swing' || ent.state === 'whip' || ent.state === 'air' ? v.y * 0.5 : 0);
 }
@@ -3283,7 +3289,12 @@ const HERO_MOVES = {
   // hard he leans into turns in the air, how far his head leads a turn, and how long he points his arm at the stick
   // point before a swing web leaves his wrist (seconds), and how much of the way his whole body tips over towards a
   // web stuck off to one side (0: not at all, only his arm goes out to it; 1: he hangs in line with it)
-  feel: { stiffness: 6, swingStiffness: 10, swingLegStiffness: 12.5, damping: 0.45, bank: 0.18, headLook: 0.78, webAim: 0.1, webLean: 0.5 }
+  feel: { stiffness: 6, swingStiffness: 10, swingLegStiffness: 12.5, damping: 0.45, bank: 0.18, headLook: 0.78, webAim: 0.1, webLean: 0.5 },
+  // What the web's pull does to him (see moveBody), over the poses; 1 is as it's meant, 0 none of it. How hard he's
+  // jerked as a web pulls tight (snap); how loosely his limbs, chest and head trail and swing on (trail); how much he's
+  // drawn out long by the pull and gathers himself without it (stretch); and how far his whole figure swings round to
+  // hang in line with it (sway)
+  body: { snap: 1, trail: 1, stretch: 1, sway: 1 }
 };
 // (every pose can lean him from the hips: none does until it's given one)
 for (const name in HERO_MOVES.poses) HERO_MOVES.poses[name].lean ||= [0, 0, 0];
@@ -3300,7 +3311,7 @@ function setHeroMoves(saved) {
       if (JOINTS.includes(joint) && Array.isArray(a) && a.length === 3 && a.every(Number.isFinite)) pose[joint] = [a[0], a[1], a[2]];
     }
   }
-  for (const group of ['gait', 'tilt', 'wallRun', 'wallPerch', 'wallZip', 'swing', 'crawl', 'climb', 'zip', 'feel']) {
+  for (const group of ['gait', 'tilt', 'wallRun', 'wallPerch', 'wallZip', 'swing', 'crawl', 'climb', 'zip', 'feel', 'body']) {
     for (const key in saved[group] || {}) {
       if (key in HERO_MOVES[group] && Number.isFinite(saved[group][key])) HERO_MOVES[group][key] = saved[group][key];
     }
@@ -3631,6 +3642,15 @@ function targetPose(ent, t) {
       // Hanging from one web by both hands, his shoulders are square under it (climbing it, they work)
       const square = smoothstep01(climb);
       t.spine.y *= square; t.spine.z *= square; t.neck.y *= square; t.neck.z *= square;
+    }
+    // (until the web pulls tight he's still flying: it's the pull that swings him into the pose, all at once)
+    const loose = 0.7 * webLoose(ent);
+    if (loose > 0) {
+      for (const name of JOINTS) setPose(_other, name, 0, 0, 0);
+      airPose(_other, ent);
+      for (const name of [`sh${up}`, `el${up}`]) setPose(_other, name, t[name].x, t[name].y, t[name].z);
+      if (web.double || style === SWING_BOTH_HANDS) for (const name of [`sh${free}`, `el${free}`]) setPose(_other, name, t[name].x, t[name].y, t[name].z);
+      mixPose(t, _other, loose);
     }
   } else if (ent.flip < 1) {
     trickPose(t, ent);
@@ -4339,7 +4359,10 @@ function webArms(ent, dt, pelvis) {
         hold = 1 - climb * smoothstep01((since - landed) / 0.2);
       }
       const w = Math.max(0, Math.min(1, arm.weight)) * hold * upright;
+      // (bent a little till the web pulls it straight)
+      const give = onWeb ? Math.max(0, -ent.body.wave[0]) * 0.9 * ent.body.share * HERO_MOVES.body.stretch * smoothstep01((since - aim) / 0.08) : 0;
       el.x += (-0.08 - el.x) * w * straight;
+      el.x -= give * w;
       pointArm(_qArmNow, el.x, _armDir, w, side);
     }
     if (dt > 0) {
@@ -4539,6 +4562,319 @@ function restoreArms(ent) {
   }
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// What the swing does to his body. The poses say what he means to do; this is what the forces on him do to it, laid
+// over the posed body each frame (never fed back into the poses, which are reached exactly once things are steady).
+//
+// It all comes from one thing, the load he feels (ent.body.load, in g: his real acceleration, less gravity's, as the
+// controller moves him; see feelLoad): nothing, falling free; two to four times his weight, along the web, as it swings
+// him round. A steady load is what the poses were drawn for. What shows is its changing:
+// - before the web's tight he's loose and gathers himself, the strand still hanging in a curve (webTight < 0);
+// - as it snaps tight the pull comes in at his hand and runs down him: his arm straightens and his shoulder's drawn
+//   up, then his chest, his hips, his knees and his feet, each a moment after the last (`wave`), and his whole weight
+//   drops on past where it'll hang and is hauled back up (`sink`, `sway`);
+// - what he isn't holding still goes on the way it was going: each limb is a weight on a joint, dragged by the load as
+//   his body sees it and held to its pose by muscle, which is slack till it's pulled and then braces (`tone`);
+// - and let go, the load's gone at once: everything that was stretched springs back up into him.
+// ---------------------------------------------------------------------------------------------------------------
+const WEB_LOOSED = 0.4;          // s: how long the web he lets go of is seen springing back
+const WEB_SLACK = 0.05;          // s: from the strand sticking to its pulling tight
+const LOAD_QUICK = 45;           // 1/s: how fast he feels a change of load...
+const LOAD_USED = 2.4;           // ...and gets used to it (what's left is what moves him)
+const LOAD_DRAWN = 1.6;          // g: the pull the swing's poses are drawn for
+const LOAD_JOLT = 4;             // m/s: the most of a sudden change of speed in one frame that's felt (a push off, a landing)
+const SNAP_TIME = 0.15;          // s: how long the jerk of a web pulling tight lasts...
+const SNAP_LOAD = 2.6;           // ...and how hard it is at its worst (g, on top of the swing's own)
+const SNAP_VIEW = 0.4;           // ...and how much of it the camera takes, against his hardest landing
+const WAVE_RATE = 30;            // 1/s: how fast the pull runs down him from one part to the next
+const WIND_DRAG = 0.3;           // g: how hard the air pulls at a limb, at top speed...
+const WIND_GUST = 0.42;          // ...and how much more or less from one moment to the next, never two limbs alike
+// Each limb as a weight on a joint: how much a g turns it (rad/s²), how quickly muscle brings it back (1/s: loose, braced), how
+// much it swings on (damping), and how far it goes at all (rad)
+const LIMBS = {
+  hipL: [46, 7.5, 12.5, 0.32, 0.6], hipR: [40, 7, 12, 0.32, 0.6],
+  shL: [44, 7.5, 12, 0.34, 0.75], shR: [44, 7.5, 12, 0.34, 0.75],
+  spine: [26, 9, 14, 0.42, 0.3], neck: [34, 9, 14, 0.4, 0.4]
+};
+const HINGES = {
+  knL: [52, 9, 14, 0.3, 0.7], knR: [48, 8.5, 13.5, 0.3, 0.7],
+  elL: [48, 9, 14, 0.32, 0.7], elR: [48, 9, 14, 0.32, 0.7],
+  ftL: [30, 11, 15, 0.35, 0.4], ftR: [30, 11, 15, 0.35, 0.4]
+};
+const HELD_SHOULDER = [0.19, 0.48]; // m: a shoulder, out from his middle and up from his hips
+
+function createBodyForces() {
+  const vector = () => new THREE.Vector3();
+  return {
+    pushed: vector(), time: 0, idle: 1,      // (what the controller has done to his speed since the last frame)
+    share: 0,                                // how much of it all shows, by what he's doing
+    load: vector(), used: vector(),          // g, in the world: what he feels, and what he's got used to
+    tight: -1, snap: 0, line: vector(),      // s since the web pulled tight (-1: it hasn't), how hard, and which way
+    tone: 0.2, gust: 0,
+    pull: 0, pullSpeed: 0, wave: [0, 0, 0, 0], waveSpeed: [0, 0, 0, 0], // stretched out (+) or gathered in (-): shoulder, hips, knees, feet
+    sink: 0, sinkSpeed: 0,                   // m, away along the web
+    sway: vector(), swaySpeed: vector(),
+    limbs: Object.fromEntries(Object.keys(LIMBS).map((name) => [name, { off: vector(), speed: vector() }])),
+    hinges: Object.fromEntries(Object.keys(HINGES).map((name) => [name, { off: 0, speed: 0 }])),
+    loosed: { time: 1, from: vector(), to: vector(), normal: vector(), speed: vector() } // the web he has just let go of
+  };
+}
+function stillBody(B) {
+  B.time = B.share = B.pull = B.pullSpeed = B.sink = B.sinkSpeed = B.snap = 0;
+  B.tight = -1; B.idle = B.loosed.time = 1;
+  B.wave.fill(0); B.waveSpeed.fill(0);
+  for (const v of [B.pushed, B.sway, B.swaySpeed]) v.set(0, 0, 0);
+  B.load.set(0, 1, 0); B.used.set(0, 1, 0);
+  for (const name in B.limbs) { B.limbs[name].off.set(0, 0, 0); B.limbs[name].speed.set(0, 0, 0); }
+  for (const name in B.hinges) B.hinges[name].off = B.hinges[name].speed = 0;
+}
+// Tells his body that his speed changed by (x, y, z) m/s in `dt` seconds. (Only the game does: the poses in the editor
+// are seen just as they are, but for its whole swing, which says what the swing would do)
+function feelLoad(ent, x, y, z, dt) {
+  const B = ent.body;
+  B.pushed.x += x; B.pushed.y += y; B.pushed.z += z;
+  B.time += dt;
+}
+
+// Whether the web he's thrown has pulled tight yet, and the load on him this frame
+const _loadNow = new THREE.Vector3();
+const _loadBody = new THREE.Vector3();
+const _loadPart = new THREE.Vector3();
+const _limbDir = new THREE.Vector3();
+const _limbTorque = new THREE.Vector3();
+const _swayKeep = new THREE.Quaternion();
+const _qLimb = new THREE.Quaternion();
+const _qLimbTurn = new THREE.Quaternion();
+const _qBodyBack = new THREE.Quaternion();
+const _qChestIn = new THREE.Quaternion();
+function feelWeb(ent, dt) {
+  const B = ent.body, web = ent.web;
+  B.idle = B.time > 0 ? 0 : B.idle + dt;
+  if (B.idle > 0.25) { if (B.share > 0 || B.tight >= 0) stillBody(B); return; }
+  const F = HERO_MOVES.body;
+  // What he feels: the change of his speed, less what gravity did of it
+  const fresh = B.time > 0;
+  if (fresh) {
+    _loadNow.copy(B.pushed);
+    _loadNow.y += GRAVITY * B.time;
+    const most = LOAD_JOLT + 5 * GRAVITY * B.time, size = _loadNow.length();
+    if (size > most) _loadNow.multiplyScalar(most / size);
+    _loadNow.multiplyScalar(1 / (GRAVITY * B.time));
+    B.pushed.set(0, 0, 0);
+    B.time = 0;
+  }
+  const held = web.phase === 'attached' && web.shotTime > web.aimTime + webFlight(web) + WEB_SLACK;
+  if (web.phase === 'none') B.tight = -1;
+  else if (!held && B.tight < 0) { if (fresh && web.phase === 'attached') _loadNow.multiplyScalar(0.25); } // (not till it's seen to be tight)
+  else if (B.tight >= 0) B.tight += dt;
+  else {
+    B.tight = 0;
+    B.line.set(web.aim.x - ent.position.x, web.aim.y - ent.position.y - 1, web.aim.z - ent.position.z).normalize();
+    // (how hard: by how hard the swing's turning him already)
+    B.snap = 0.35 + 0.65 * smoothstep01((_loadNow.dot(B.line) - 0.8) / 2.6);
+    B.sinkSpeed += 2.6 * B.snap * F.snap;
+    ent.impact = Math.max(ent.impact, SNAP_VIEW * B.snap * F.snap); // (and the view gives a little with him)
+  }
+  const flying = ent.state === 'swing' || ent.state === 'air' || ent.state === 'whip';
+  const posing = ent.perch.on || ent.landing >= 0 || ent.brake.time >= 0;
+  const want = flying ? (ent.gliding || ent.diving ? 0.35 : ent.flip < 1 ? 0.5 : 1) * (1 - 0.6 * web.climbShare) : ent.state === 'ground' && !posing ? 0.6 : 0;
+  B.share += (want - B.share) * (1 - Math.exp(-dt * 9));
+}
+function webFlight(web) {
+  return Math.max(WEB_FLIGHT_MIN, (web.double ? Math.max(web.distance, web.distance2) : web.distance) / WEB_SPEED);
+}
+// How much he's still waiting for his web to pull tight (1: it's on its way; 0: it has him)
+function webLoose(ent) {
+  const B = ent.body;
+  if (B.idle > 0.25 || ent.web.phase === 'none') return 0;
+  return B.tight < 0 ? 1 : Math.max(0, 1 - B.tight / 0.07);
+}
+
+// (the air's unevenness, -1 .. 1, `own` setting one limb apart from another)
+function gust(t, own) {
+  return 0.6 * Math.sin(t * 7.1 + own * 5.3) + 0.4 * Math.sin(t * 11.9 + own * 9.7);
+}
+// A weight on a joint, pushed by `push` (rad/s²): a damped spring that stiffens the further it's taken
+function swingOn(off, speed, push, stiff, damping, far, h) {
+  const reach = off / far;
+  return (speed + (push - off * stiff * stiff * (1 + 1.5 * reach * reach)) * h) / (1 + 2 * damping * stiff * h);
+}
+function moveBody(ent, dt) {
+  const B = ent.body, web = ent.web;
+  if (B.idle > 0.25 || dt <= 0) return;
+  const F = HERO_MOVES.body, legs = ent.state !== 'ground';
+  const hold = web.phase === 'attached' && B.tight >= 0;
+  _qBodyBack.copy(ent.bodyQuat).invert();
+  quatOfAngles(_qChestIn, ent.pose.spine).invert();
+  const flying = legs && ent.state !== 'wall' && ent.state !== 'wallrun' && ent.state !== 'sling';
+  const v = ent.velocity, pace = v.length();
+  let since = hold ? B.tight - dt : 1;
+  for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 60) {
+    const h = Math.min(left, 1 / 60);
+    since += h;
+    const jerk = since < SNAP_TIME ? Math.sin(Math.PI * Math.max(0, since) / SNAP_TIME) * SNAP_LOAD * B.snap * F.snap : 0;
+    B.load.lerp(_loadNow, 1 - Math.exp(-h * LOAD_QUICK));
+    // (on a web never quite, and see `want` below: the poses are drawn for an ordinary pull, so through the fast bottom of an arc he's drawn out a
+    // little heavier all along, and near the top, hardly pulled at all, he's lighter)
+    const heavy = hold ? Math.max(0.85, Math.min(1.25, 0.75 + 0.25 * LOAD_DRAWN / Math.max(0.2, B.load.length()))) : 1;
+    _loadPart.copy(B.load).multiplyScalar(heavy);
+    B.used.lerp(_loadPart, 1 - Math.exp(-h * (legs ? LOAD_USED : 8)));
+    const strain = B.load.length() + jerk, usual = B.used.length();
+    B.tone += ((hold ? 0.45 + 0.55 * Math.min(1, strain / 2.5) : legs ? 0.2 : 0.8) - B.tone) * (1 - Math.exp(-h * 7));
+    // Stretched out as he's pulled harder than he's used to, gathered in as his weight goes off him, or getting
+    // ready for the pull that's coming
+    const loose = webLoose(ent);
+    const want = !flying ? 0 : loose > 0 ? -0.55 * loose : Math.max(-0.7, Math.min(1.1, (strain - usual) * 0.42 + (hold ? Math.max(-0.3, Math.min(0.4, (B.load.length() - LOAD_DRAWN) * 0.45)) : 0)));
+    B.pullSpeed = (B.pullSpeed + (want - B.pull) * 24 * 24 * h) / (1 + 2 * 0.5 * 24 * h);
+    B.pull += B.pullSpeed * h;
+    let before = B.pull;
+    for (let i = 0; i < B.wave.length; i++) {
+      B.waveSpeed[i] = (B.waveSpeed[i] + (before - B.wave[i]) * WAVE_RATE * WAVE_RATE * h) / (1 + 2 * 0.7 * WAVE_RATE * h);
+      B.wave[i] += B.waveSpeed[i] * h;
+      before = B.wave[i];
+    }
+    B.sinkSpeed = (B.sinkSpeed - B.sink * 12 * 12 * h) / (1 + 2 * 0.38 * 12 * h);
+    B.sink += B.sinkSpeed * h;
+    // The load's change, as a pull on every part of him the other way, and the air's
+    _loadBody.subVectors(B.used, B.load).addScaledVector(B.line, -jerk);
+    if (flying) _loadBody.addScaledVector(v, -WIND_DRAG * pace / (MAX_SPEED * MAX_SPEED));
+    _loadBody.applyQuaternion(_qBodyBack);
+    // His whole figure turns about the shoulder he hangs from, to hang in line with the pull
+    B.gust += h * (0.35 + 0.65 * pace / MAX_SPEED);
+    const windy = flying ? WIND_GUST * Math.min(1, (pace / MAX_SPEED) ** 2) * F.trail : 0;
+    const S = B.sway, out = hold && !web.double && web.style !== SWING_BOTH_HANDS ? web.side * HELD_SHOULDER[0] : 0;
+    if (hold) _limbTorque.set(out, HELD_SHOULDER[1], 0).cross(_loadPart.copy(_loadBody).negate());
+    else _limbTorque.set(0, 0, 0);
+    for (const axis of ['x', 'y', 'z']) {
+      B.swaySpeed[axis] = swingOn(S[axis], B.swaySpeed[axis], _limbTorque[axis] * 24 * F.sway * (axis === 'y' ? 0.5 : 1), mix(7, 9.5, B.tone), 0.36, 0.28, h);
+      S[axis] += B.swaySpeed[axis] * h;
+    }
+    for (const name in LIMBS) {
+      const [gain, slack, braced, damping, far] = LIMBS[name], limb = B.limbs[name];
+      const arm = name.startsWith('sh'), leg = name.startsWith('hip');
+      const mine = leg || name === 'spine' ? _loadBody : _loadPart.copy(_loadBody).applyQuaternion(_qChestIn);
+      if (name === 'spine') {
+        // (his chest's drawn up by the shoulder that's held, or just drags on his hips)
+        if (hold) _limbDir.set(out, 0.3, 0).negate(); else _limbDir.set(0, 0.45, 0);
+      } else if (name === 'neck') _limbDir.set(0, 0.8, 0.35);
+      else _limbDir.set(0, -1, 0).applyQuaternion(quatOfAngles(_qLimb, ent.pose[name]));
+      _limbTorque.crossVectors(_limbDir, mine);
+      const pull = arm && B.held?.[name] ? 0 : leg && !legs ? 0 : gain * F.trail;
+      const stiff = mix(slack, braced, B.tone) * (pull ? 1 : 1.6);
+      const blown = pull ? gain * windy * (leg ? 1 : arm ? 0.9 : 0.4) : 0, own = gain + (name.endsWith('R') ? 2.6 : 0);
+      for (const axis of ['x', 'y', 'z']) {
+        const push = _limbTorque[axis] * pull + (blown && axis !== 'y' ? blown * gust(B.gust, own + (axis === 'x' ? 0 : 1.7)) * (axis === 'x' ? 1 : 0.6) : 0);
+        limb.speed[axis] = swingOn(limb.off[axis], limb.speed[axis], push, stiff, pull ? damping : 1, far, h);
+        limb.off[axis] += limb.speed[axis] * h;
+      }
+    }
+    for (const name in HINGES) {
+      const [gain, slack, braced, damping, far] = HINGES[name], hinge = B.hinges[name], side = name.slice(-1);
+      const arm = name.startsWith('el'), root = ent.pose[(arm ? 'sh' : 'hip') + side];
+      _loadPart.copy(_loadBody);
+      if (arm) _loadPart.applyQuaternion(_qChestIn);
+      _loadPart.applyQuaternion(quatOfAngles(_qLimb, root).invert());
+      const foot = name.startsWith('ft');
+      const bent = foot ? ent.pose[`kn${side}`].x + ent.pose[name].x - 1.1 : ent.pose[name].x;
+      const push = -Math.cos(bent) * _loadPart.z + Math.sin(bent) * _loadPart.y;
+      const pull = arm && B.held?.[`sh${side}`] ? 0 : !arm && !legs ? 0 : gain * F.trail;
+      hinge.speed = swingOn(hinge.off, hinge.speed, push * pull + (pull && !foot ? gain * windy * 0.8 * gust(B.gust, gain * 1.3 + (side === 'R' ? 4.1 : 0)) : 0), mix(slack, braced, B.tone) * (pull ? 1 : 1.6), pull ? damping : 1, far, h);
+      hinge.off += hinge.speed * h;
+    }
+  }
+}
+// Lays it on, before the body is posed: his whole figure's sway and drop (`pelvis` moved with it), and his trunk and
+// legs. (His arms after they've been put on their webs: see trailArms.) takeOffForces undoes it once he's posed
+const _forceKeep = {};
+for (const name of JOINTS) _forceKeep[name] = { x: 0, y: 0, z: 0 };
+let _forced = false;
+function layForces(ent, pelvis) {
+  const B = ent.body, w = B.share;
+  _forced = B.idle <= 0.25 && w > 1e-3;
+  if (!_forced) return;
+  const F = HERO_MOVES.body, pose = ent.pose;
+  for (const name of JOINTS) { const k = _forceKeep[name], j = pose[name]; k.x = j.x; k.y = j.y; k.z = j.z; }
+  _swayKeep.copy(ent.bodyQuat);
+  if (ent.state === 'swing' || ent.state === 'air' || ent.state === 'whip') {
+    pelvis.addScaledVector(B.line, -B.sink * w);
+    const size = B.sway.length() * w;
+    if (size > 1e-5) {
+      _limbDir.set(0, HELD_SHOULDER[1], 0).applyQuaternion(ent.bodyQuat);
+      ent.bodyQuat.multiply(_qLimbTurn.setFromAxisAngle(_limbTorque.copy(B.sway).normalize(), size));
+      pelvis.add(_limbDir).sub(_limbDir.set(0, HELD_SHOULDER[1], 0).applyQuaternion(ent.bodyQuat));
+    }
+  }
+  for (const name of ['spine', 'neck', 'hipL', 'hipR']) turnJoint(pose[name], B.limbs[name].off, w);
+  // The pull running down him: drawn out long, or gathered in
+  const s = w * F.stretch, [chest, hips, knees, feet] = B.wave;
+  const out = (x) => Math.max(0, x) * s, inward = (x) => Math.max(0, -x) * s;
+  pose.spine.x = pose.spine.x * (1 - 0.45 * Math.min(1, out(chest))) - 0.1 * out(chest) + 0.2 * inward(chest);
+  pose.neck.x += 0.16 * out(chest) - 0.1 * inward(chest);
+  for (const side of ['L', 'R']) {
+    const hip = pose[`hip${side}`], kn = pose[`kn${side}`], ft = pose[`ft${side}`];
+    if (hip.x < 0) hip.x *= 1 - 0.3 * Math.min(1, out(hips));
+    hip.x -= (side === 'L' ? 0.42 : 0.3) * inward(hips);
+    kn.x = kn.x * (1 - 0.5 * Math.min(1, out(knees))) + (side === 'L' ? 0.5 : 0.62) * inward(knees) + B.hinges[`kn${side}`].off * w;
+    ft.x += 0.25 * out(feet) + B.hinges[`ft${side}`].off * w;
+    // (a knee only bends the one way, and only so far; an ankle not much)
+    kn.x = Math.max(Math.min(0.04, _forceKeep[`kn${side}`].x), Math.min(Math.max(2.5, _forceKeep[`kn${side}`].x), kn.x));
+    ft.x = Math.max(Math.min(-0.5, _forceKeep[`ft${side}`].x), Math.min(Math.max(1, _forceKeep[`ft${side}`].x), ft.x));
+  }
+}
+// ...his arms: the free one trailing as its weight has it, the one on the web given a little till it's pulled straight.
+// (webArms puts back their own angles, see restoreArms)
+function trailArms(ent) {
+  if (!_forced) return;
+  const B = ent.body, w = B.share, s = w * HERO_MOVES.body.stretch;
+  B.held ||= {};
+  for (let i = 0; i < 2; i++) {
+    const side = i === 0 ? 'L' : 'R', arm = ent.armAim.each[i], el = ent.pose[`el${side}`];
+    // (nor does an arm on its way to join the other on the web: it's reaching)
+    const web = ent.web, reaching = web.phase !== 'none' && web.style === SWING_BOTH_HANDS;
+    B.held[`sh${side}`] = arm.held || reaching;
+    turnJoint(ent.pose[`sh${side}`], B.limbs[`sh${side}`].off, w * (1 - ent.armAim.second));
+    if (B.held[`sh${side}`]) continue;
+    const was = el.x;
+    el.x = Math.max(Math.min(-2.4, was), Math.min(Math.max(-0.03, was), was * (1 - 0.35 * Math.min(1, Math.max(0, B.wave[1]) * s)) - 0.4 * Math.max(0, -B.wave[1]) * s + B.hinges[`el${side}`].off * w));
+  }
+}
+function takeOffForces(ent) {
+  if (!_forced) return;
+  ent.bodyQuat.copy(_swayKeep);
+  for (const name of JOINTS) { const k = _forceKeep[name], j = ent.pose[name]; if (!isArmJoint(name)) { j.x = k.x; j.y = k.y; j.z = k.z; } }
+}
+function isArmJoint(name) {
+  return name.startsWith('sh') || name.startsWith('el');
+}
+// Turns a joint by `by` (its axis, as long as its angle, in the frame it hangs from), the share w of it
+function turnJoint(j, by, w) {
+  const angle = by.length() * w;
+  if (angle < 1e-5) return;
+  _qLimbTurn.setFromAxisAngle(_limbTorque.copy(by).normalize(), angle);
+  anglesOfQuat(j, _qLimbTurn.multiply(quatOfAngles(_qLimb, j)));
+}
+// His shoulder drawn up towards the web he hangs from, by how hard it's pulling
+function pullShoulder(ent, model) {
+  const B = ent.body, web = ent.web;
+  if (!_forced || web.phase !== 'attached' || B.tight < 0) return;
+  const by = 0.055 * Math.max(0, Math.min(1.2, B.wave[0])) * B.share * HERO_MOVES.body.stretch;
+  if (by < 1e-4) return;
+  for (let i = 0; i < 2; i++) if (ent.armAim.each[i].held) shrug(model, i, B.line, by * Math.max(0, Math.min(1, ent.armAim.each[i].weight)));
+}
+// How the strand hangs: down in a curve till it's pulled tight and whenever there's no weight on it (m, at its middle), and
+// shaking just after
+function webHang(ent, len) {
+  const B = ent.body;
+  if (B.idle > 0.25) return 0;
+  const most = Math.min(1.7, len * 0.035) * HERO_MOVES.body.stretch;
+  return Math.min(1.7, most * (webLoose(ent) + 0.35 * Math.max(0, 1 - B.load.length()) * (B.tight >= 0 ? 1 : 0)));
+}
+function webShake(ent) {
+  const B = ent.body;
+  if (B.idle > 0.25 || B.tight < 0 || B.tight > 0.8) return 0;
+  return 0.16 * B.snap * HERO_MOVES.body.snap * Math.exp(-B.tight * 6) * Math.cos(B.tight * 46);
+}
+
 const _climbTop = new THREE.Vector3();
 const _climbLow = new THREE.Vector3();
 function updateSpiderManVisuals(ent, dt, active) {
@@ -4557,6 +4893,7 @@ function updateSpiderManVisuals(ent, dt, active) {
     : ent.state === 'ground' && !ent.perch.on && ent.brake.time < 0 ? Math.max(-0.2, Math.min(0.2, turning * 0.03 * Math.min(1, ent.speed / RUN_SPEED))) : 0;
   ent.bank += (bankWant - ent.bank) * (1 - Math.exp(-dt * 5));
 
+  feelWeb(ent, dt);
   targetPose(ent, _target);
   // Each joint follows its target like a damped spring: quick, with a little overshoot and settle (follow-through),
   // rather than easing in ever more slowly. Gentler on a web, where he flows from one attitude to the next
@@ -4566,6 +4903,8 @@ function updateSpiderManVisuals(ent, dt, active) {
   }
   const F = HERO_MOVES.feel;
   const swinging = ent.state === 'swing';
+  // (jerked into the swing's pose as the web pulls tight, and at the poses' own pace from there)
+  const jerked = swinging && ent.body.tight >= 0 ? 1 + 0.7 * ent.body.snap * HERO_MOVES.body.snap * Math.exp(-ent.body.tight / 0.16) : 1;
   // (the walk and run are a cycle, not a change of pose: a spring soft enough to flow from one pose to the next would
   // smooth a fast cycle away, the legs barely moving at a full run. So the cycle is followed at its own fixed
   // quickness, whatever the feel is set to)
@@ -4582,7 +4921,7 @@ function updateSpiderManVisuals(ent, dt, active) {
     const h = Math.min(left, 1 / 60);
     for (const name of JOINTS) {
       const cur = ent.pose[name], want = _target[name], speed = ent.poseSpeed[name];
-      const stiff = swinging ? Math.max(isLegJoint(name) ? F.swingLegStiffness : F.swingStiffness, climbSnap)
+      const stiff = swinging ? Math.max((isLegJoint(name) ? F.swingLegStiffness : F.swingStiffness) * jerked, climbSnap)
         : crawling ? Math.max(F.stiffness, HERO_MOVES.crawl.snap)
         : zipSnap ? Math.max(F.stiffness, zipSnap) : Math.max(sharp, mix(F.stiffness, Math.max(F.stiffness, GAIT_SNAP), gait));
       const damp = 2 * (swinging ? F.damping : crawling ? HERO_MOVES.crawl.settle : mix(sharp ? Math.max(F.damping, SHARP_SETTLE) : F.damping, GAIT_SETTLE, gait)) * stiff;
@@ -4622,19 +4961,24 @@ function updateSpiderManVisuals(ent, dt, active) {
   }
 
   // The skinned body, posed in world space; the hands come back for the webs
+  moveBody(ent, dt);
+  layForces(ent, _pelvis);
   const leaned = leanFromHips(ent);
   webArms(ent, dt, _pelvis);
+  trailArms(ent);
   model.rig.poseFK(ent.bodyQuat, _pelvis, ent.pose, model.hands);
   restoreArms(ent);
   const planted = ent.state === 'ground' || ent.state === 'wallrun' || ent.state === 'sling';
   ent.footing = planted ? ent.footing + (1 - ent.footing) * (1 - Math.exp(-dt * 14)) : 0;
   if (planted) plantFeet(ent, model, ent.footing, dt);
   easeHips(ent, model, dt);
+  pullShoulder(ent, model);
   handsOnWeb(ent, model, dt);
   stepFeet(ent, model, dt);
   armsToWebs(ent, model, dt);
   applyRigToBones(model);
   if (leaned) standFromHips(ent);
+  takeOffForces(ent);
 
   // The web wings open (and fold) over a quarter second
   ent.glide += ((ent.gliding ? 1 : 0) - ent.glide) * Math.min(1, dt * 8);
@@ -4701,7 +5045,17 @@ function updateSpiderManVisuals(ent, dt, active) {
     normal = zip.normal;
   }
   if (to) {
-    layStrand(strand, from, to, fray, normal);
+    const swung = web.phase !== 'none';
+    layStrand(strand, from, to, fray, normal, swung && climbing <= 0 ? webHang(ent, from.distanceTo(to)) : 0, swung ? webShake(ent) : 0);
+    if (swung && fray > 0) { const L = ent.body.loosed; L.time = 0; L.from.copy(from); L.to.copy(to); L.normal.copy(normal); L.speed.copy(ent.velocity).multiplyScalar(0.6); }
+  } else if (!twin && active && ent.body.idle <= 0.25 && ent.body.loosed.time < WEB_LOOSED) {
+    // Let go of, the web springs back towards the wall, and hangs as it goes
+    const L = ent.body.loosed;
+    L.time += dt;
+    const u = Math.min(1, L.time / WEB_LOOSED);
+    L.from.addScaledVector(L.speed, dt * (1 - u));
+    _climbTop.lerpVectors(L.from, L.to, 0.97 * u * u);
+    layStrand(strand, _climbTop, L.to, 1, L.normal, 2.2 * Math.sin(Math.PI * Math.min(1, u * 0.9)), 0.25 * (1 - u) * Math.cos(L.time * 40));
   } else if (!twin) {
     strand.position.set(0, -500, 0);
   }
@@ -4718,7 +5072,7 @@ function updateSpiderManVisuals(ent, dt, active) {
     const t = webShown(web, web.distance2);
     web.tip2.lerpVectors(from2, web.anchor2, t);
     if (t < 1) web.tip2.y += Math.sin(t * Math.PI) * 1.2;
-    layStrand(webs.strand2, from2, web.tip2, t >= 1 ? 1 : 0, web.normal2);
+    layStrand(webs.strand2, from2, web.tip2, t >= 1 ? 1 : 0, web.normal2, webHang(ent, from2.distanceTo(web.tip2)), -webShake(ent));
   } else {
     webs.strand2.position.set(0, -500, 0);
   }
@@ -4734,7 +5088,7 @@ function updateSpiderManVisuals(ent, dt, active) {
 }
 
 export {
-  HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, wallZipLift, SLING_DRAW, TRICKS, FLAIL_SHOWN, flailPose,
+  HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, wallZipLift, SLING_DRAW, TRICKS, FLAIL_SHOWN, flailPose, feelLoad, feelWeb, moveBody,
   createSpiderManEntity, createSpiderManState, updateSpiderMan, updateSpiderManVisuals, resetSpiderMan,
   perchOnRooftop, clipCameraToBuildings, findAnchor, rayBox, footprintContains
 };

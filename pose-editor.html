@@ -174,7 +174,7 @@
 <script type="module">
 import * as THREE from 'three/webgpu';
 import { pass, vec4 } from 'three/tsl';
-import { HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, createSpiderManEntity, updateSpiderManVisuals, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, SLING_DRAW, TRICKS, FLAIL_SHOWN } from './js/spiderman.js';
+import { HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, createSpiderManEntity, updateSpiderManVisuals, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, SLING_DRAW, TRICKS, FLAIL_SHOWN, feelLoad } from './js/spiderman.js';
 import { LightingSystem } from './js/lighting.js';
 import { createPostProcessing } from './js/post-processing.js';
 
@@ -499,6 +499,11 @@ const FEEL_ROWS = [
   ['stiffness', 'Snap', 6, 40, 0.5, 'x'], ['swingStiffness', 'Snap on a web: arms, chest, head', 3, 30, 0.5, 'x'], ['swingLegStiffness', 'Snap on a web: legs', 3, 40, 0.5, 'x'], ['damping', 'Settle (low: bouncy)', 0.3, 1, 0.01, 'x2'],
   ['bank', 'Lean into turns', 0, 0.6, 0.01, 'x2'], ['headLook', 'Head leads turns', 0, 1, 0.01, 'x2'], ['webAim', 'Points before the web leaves', 0, 0.4, 0.01, 's'], ['webLean', 'Body leans over to a web off to the side', 0, 100, 1, '%']
 ];
+// (what the web's pull does to him, over the poses: see HERO_MOVES.body)
+const BODY_ROWS = [
+  ['snap', 'Jerk as the web pulls tight', 0, 200, 1, '%'], ['trail', 'Limbs trail and swing on', 0, 200, 1, '%'],
+  ['stretch', 'Stretched by the pull, gathered without it', 0, 200, 1, '%'], ['sway', 'Whole body swings into line', 0, 200, 1, '%']
+];
 // When along the arc a two-pose swing changes from one pose to the other (arc: -1 .. 1; shown as shares of it)
 const SWING_ROWS = [
   ['kickSpan', 'Legs: the kick takes', 2, 100, 1, 'arc'], ['kickAt', 'Legs: kick before (−) / after the bottom', -50, 50, 1, 'arc'],
@@ -676,6 +681,8 @@ function buildControls() {
   // (the crawl follows its own snap and settle, above, not the feel's)
   if (!move.crawl && !move.onWall) box.append(section('Feel of the motion', FEEL_ROWS.map((r) => tableRow(HERO_MOVES.feel, r)), false,
     'Applies to every move. Snap: how fast his joints get to a pose. Settle: below 1 they overshoot a little and settle, lower is bouncier. Both only show when the pose changes suddenly: on a swing or between webs press Play a whole swing; on a held pose, Replay into pose. Lean into turns and Head leads turns show with Turning on.'));
+  if (move.web || move.air) box.append(section('The web’s pull on his body', BODY_ROWS.map((r) => tableRow(HERO_MOVES.body, r)), false,
+    'What the swing does to him, on top of the poses: loose before the web is tight, jerked long as it catches, loose again as he lets go. It shows in the game and when you press Play a whole swing; a held pose is always exactly as you set it. 100% is as it’s meant, 0% none of it.'));
 }
 function buildPoseKeys() {
   const keys = $('poseKeys'); keys.textContent = '';
@@ -809,6 +816,11 @@ function wholeSwing(dt) {
   }
   if (seqT >= fired && seqT < 2.2) ent.web.shotTime = seqT - fired;
   else inAir(air)(ent, -9 + (seqT - 2.2) * 12, -side);
+  // (what he'd feel of it: nothing, flying; on the web a pull along it of well over his weight, most at the bottom. Told
+  // as the change of speed it makes, gravity's with it: 30 m/s²)
+  const pull = seqT >= 0.6 && seqT < 2.2 ? 1.7 + 0.9 * Math.sin((seqT - 0.6) / 1.6 * Math.PI) : 0, w = ent.web.aim;
+  const n = Math.hypot(w.x, w.y - 1, w.z) || 1;
+  feelLoad(ent, w.x / n * pull * 30 * dt, ((w.y - 1) / n * pull - 1) * 30 * dt, w.z / n * pull * 30 * dt, dt);
 }
 function pose(dt) {
   const braking = ent.brake.time;
@@ -945,7 +957,7 @@ const r4 = (v) => Math.round(v * 10000) / 10000;
 function rounded(moves) {
   const out = clone(moves);
   for (const name in out.poses) for (const joint in out.poses[name]) out.poses[name][joint] = out.poses[name][joint].map(r4);
-  for (const g of ['gait', 'tilt', 'wallRun', 'wallPerch', 'wallZip', 'swing', 'crawl', 'climb', 'zip', 'feel']) for (const k in out[g]) out[g][k] = r4(out[g][k]);
+  for (const g of ['gait', 'tilt', 'wallRun', 'wallPerch', 'wallZip', 'swing', 'crawl', 'climb', 'zip', 'feel', 'body']) for (const k in out[g]) out[g][k] = r4(out[g][k]);
   return out;
 }
 let db = null;
