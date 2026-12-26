@@ -180,11 +180,11 @@ const TRICKS = {
   leap: { time: 1.5, big: true, carries: true, zip: 0.64, least: 0.62,
     pose: [[0, 'from'], [0.08, 'trickOff'], [0.26, 'trickFall'], [0.72, 'trickFall'], [1, 'trickOpen']],
     turn: [['x', [0, 0], [0.1, -26], [0.36, -165], [0.66, -196], [1, -360]]] },
-  // (no trick at all, really: caught out with nothing to hold on to, he flails like anybody would. See flailPose;
-  // `flails`: and he rocks about more one time, less another)
+  // (no trick at all, really: legs drawn up under him, he keeps his balance with his arms, rolling them forwards one
+  // after the other. See flailPose; `flails`: and he rocks a little more one time, less another)
   flail: { time: 1.6, big: true, floats: true, upright: true, flails: true, least: 0.52,
-    pose: [[0, 'from'], [0.22, 'flail'], [0.8, 'flail'], [1, 'trickOpen']],
-    turn: [['x', [0, 0], [0.28, -44], [0.56, -12], [0.78, -32], [1, 0]], ['y', [0, 0], [0.42, 24], [0.78, -12], [1, 0]], ['z', [0, 0], [0.24, 11], [0.56, -17], [0.82, 5], [1, 0]]] },
+    pose: [[0, 'from'], [0.22, 'flail'], [0.82, 'flail'], [1, 'trickOpen']],
+    turn: [['x', [0, 0], [0.3, -30], [0.75, -24], [1, 0]], ['z', [0, 0], [0.34, 6], [0.7, -6], [1, 0]]] },
   // Pushing off something (a wall, the top of one, a short slingshot): the same tuck, over forwards
   front: { time: 0.64, upright: true,
     pose: [[0, 'from'], [0.12, 'trickReach'], [0.27, 'trickTuck'], [0.54, 'trickTuck'], [0.7, 'trickStar'], [0.86, 'trickStar'], [1, 'trickOpen']],
@@ -3196,14 +3196,14 @@ const HERO_MOVES = {
       hipL: [-1.7, 0, 0.35], knL: [2.2, 0, 0], ftL: [0.5, 0, 0], hipR: [-1.5, 0, -0.3], knR: [2.2, 0, 0], ftR: [0.5, 0, 0] },
     trickKickOut: { spine: [0.05, 0.35, -0.35], neck: [0, -0.2, 0.2], shL: [0.55, 0, 0.7], elL: [-0.4, 0, 0], shR: [-0.9, 0, -0.9], elR: [-1.2, 0, 0],
       hipL: [-0.45, 0, 1.45], knL: [0, 0, 0], ftL: [0.2, 0, 0], hipR: [-1.55, 0, -0.35], knR: [2.35, 0, 0], ftR: [0.6, 0, 0] },
-    // Flailing: each arm, each leg and his back go round these three on their own, out of step (see flailPose). One arm
-    // flung up, one down behind; a knee up, a leg trailing
-    trickFlailA: { spine: [0.12, 0.3, 0.12], neck: [0.1, -0.25, -0.1], shL: [-2.75, 0, 0.55], elL: [-0.45, 0, 0], shR: [0.35, 0, -1.05], elR: [-0.6, 0, 0],
-      hipL: [-1.3, 0, 0.22], knL: [1.25, 0, 0], ftL: [0.2, 0, 0], hipR: [0.4, 0, -0.18], knR: [0.7, 0, 0], ftR: [0.6, 0, 0] },
-    trickFlailB: { spine: [-0.22, -0.1, -0.16], neck: [0.3, 0.1, 0.1], shL: [-0.9, 0, 1.9], elL: [-0.25, 0, 0], shR: [-2.6, 0, -0.6], elR: [-0.7, 0, 0],
-      hipL: [-0.35, 0, 0.45], knL: [0.45, 0, 0], ftL: [0.5, 0, 0], hipR: [-0.45, 0, -0.32], knR: [1.7, 0, 0], ftR: [0.5, 0, 0] },
-    trickFlailC: { spine: [0.2, -0.3, 0.06], neck: [-0.05, 0.3, 0], shL: [0.2, 0, 1.0], elL: [-0.9, 0, 0], shR: [-1.2, 0, -1.9], elR: [-0.25, 0, 0],
-      hipL: [0.15, 0, 0.15], knL: [1.45, 0, 0], ftL: [0.65, 0, 0], hipR: [-1.2, 0, -0.38], knR: [0.7, 0, 0], ftR: [0.15, 0, 0] },
+    // Keeping his balance: his arms roll forwards through these three, up high, down ahead of him, and out and back up by
+    // his sides, half a turn apart (see flailPose). His legs hold the one shape: a knee drawn up, the other folded under
+    trickFlailA: { spine: [0.02, 0, 0.05], neck: [-0.02, 0, 0], shL: [-2.5, 0, 0.7], elL: [-0.5, 0, 0], shR: [-2.5, 0, -0.7], elR: [-0.5, 0, 0],
+      hipL: [-1.85, 0, 0.55], knL: [2.05, 0, 0], ftL: [0.45, 0, 0], hipR: [-0.7, 0, -0.5], knR: [2.0, 0, 0], ftR: [0.65, 0, 0] },
+    trickFlailB: { spine: [0.16, 0.08, 0], neck: [-0.1, 0, 0], shL: [-0.75, 0, 0.3], elL: [-0.35, 0, 0], shR: [-0.75, 0, -0.3], elR: [-0.35, 0, 0],
+      hipL: [-1.85, 0, 0.55], knL: [2.05, 0, 0], ftL: [0.45, 0, 0], hipR: [-0.7, 0, -0.5], knR: [2.0, 0, 0], ftR: [0.65, 0, 0] },
+    trickFlailC: { spine: [0.08, -0.08, -0.05], neck: [-0.06, 0, 0], shL: [-0.75, 0, 1.25], elL: [-0.9, 0, 0], shR: [-0.75, 0, -1.25], elR: [-0.9, 0, 0],
+      hipL: [-1.85, 0, 0.55], knL: [2.05, 0, 0], ftL: [0.45, 0, 0], hipR: [-0.7, 0, -0.5], knR: [2.0, 0, 0], ftR: [0.65, 0, 0] },
     // Gliding: arms spread wide and a little forward, stretching the wings to his sides, legs apart and straight
     glide: { spine: [-0.05, 0, 0], neck: [-0.6, 0, 0], shL: [-0.25, 0, 1.45], elL: [-0.08, 0, 0], shR: [-0.25, 0, -1.45], elR: [-0.08, 0, 0],
       hipL: [0.05, 0, 0.3], knL: [0.1, 0, 0], ftL: [0.7, 0, 0], hipR: [0.05, 0, -0.3], knR: [0.1, 0, 0], ftR: [0.7, 0, 0] }
@@ -3422,11 +3422,12 @@ function trickPose(t, ent) {
   into(_shape, keys[i + 1][1]);
   mixPose(t, _shape, smoothstep01((u - keys[i][0]) / (keys[i + 1][0] - keys[i][0])));
 }
-// Falling with nothing to hold on to: his arms and legs go round after their balance, each at its own pace and as far as
-// it happens to, now hurrying, now slowing, so no two are ever in step and no two falls alike. Each goes round smoothly
-// through the same three poses (all in step, once through them, where the editor shows them one by one: no seed)
-const FLAIL_LIMBS = [ // [joints, turns a second (- the other way round)]
-  [['shL', 'elL'], 0.7], [['shR', 'elR'], -0.58], [['hipL', 'knL', 'ftL'], 0.68], [['hipR', 'knR', 'ftR'], 0.54], [['spine', 'neck'], -0.36]];
+// Falling with nothing to hold on to: his arms roll forwards after his balance, one following the other round, not quite
+// evenly and never quite the same from one fall to the next, while his legs stay drawn up. Each arm goes round smoothly
+// through the same three poses (both together, once through them, where the editor shows them one by one: no seed)
+const FLAIL_PACE = 0.85; // turns a second
+const FLAIL_LIMBS = [ // [joints, how far round ahead of the first (turns)]
+  [['shL', 'elL'], 0], [['shR', 'elR'], 0.5], [['spine', 'neck'], 0], [['hipL', 'knL', 'ftL', 'hipR', 'knR', 'ftR'], 0]];
 const FLAIL_POSES = ['trickFlailA', 'trickFlailB', 'trickFlailC'];
 const FLAIL_SHOWN = [0.35, 0.5, 0.65]; // (of the way through the trick: where the editor has each)
 const _flail = FLAIL_POSES.map(() => Object.fromEntries(JOINTS.map((name) => [name, { x: 0, y: 0, z: 0 }])));
@@ -3436,14 +3437,14 @@ function flailPose(out, ent) {
     for (const joint of JOINTS) setPose(_flail[k], joint, 0, 0, 0);
     addPose(_flail[k], HERO_MOVES.poses[name], 1, ent.trickSide);
   });
-  FLAIL_LIMBS.forEach(([joints, pace], n) => {
+  FLAIL_LIMBS.forEach(([joints, ahead], n) => {
     let round, reach = 1;
     if (seed === null) round = (ent.flip - FLAIL_SHOWN[0]) / 0.45;
     else {
       const chance = (i) => { const v = Math.sin((seed + n * 0.37 + i * 0.71) * 78.233 + 1.7) * 43758.5453; return v - Math.floor(v); };
-      const paced = pace * (0.85 + 0.3 * chance(0));
-      round = chance(1) + paced * time + 0.06 * Math.sin((time * (0.7 + 0.5 * chance(2)) + chance(3)) * TURN);
-      reach = 1 + 0.22 * Math.sin((time * (0.45 + 0.35 * chance(4)) + chance(5)) * TURN);
+      const start = Math.sin(seed * 91.7) * 0.5; // (the same for all of him)
+      round = start + ahead + 0.08 * (chance(1) - 0.5) + FLAIL_PACE * (0.95 + 0.1 * chance(0)) * time + 0.025 * Math.sin((time * 0.8 + chance(3)) * TURN);
+      reach = 1 + 0.1 * Math.sin((time * 0.6 + chance(5)) * TURN);
     }
     for (const joint of joints) {
       const j = out[joint];
@@ -3806,7 +3807,7 @@ function turnBody(ent, want, rate, dt) {
     T.side = ent.trickSide;
     T.at = ent.flip;
     for (let i = 0; i < turn.length; i++) {
-      const angle = turnAt(turn[i], ent.flip, carries) * (flails ? 0.6 + 0.65 * ((ent.trickSeed * 7.3 + i * 0.41) % 1) : 1);
+      const angle = turnAt(turn[i], ent.flip, carries) * (flails ? 0.8 + 0.3 * ((ent.trickSeed * 7.3 + i * 0.41) % 1) : 1);
       T.speed[i] = T.on && dt > 1e-4 ? (angle - T.angle[i]) / dt : 0;
       T.angle[i] = angle;
     }

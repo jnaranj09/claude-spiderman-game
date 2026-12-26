@@ -1910,7 +1910,7 @@ test('after a trick he goes without for a flight or two, longer before the same 
   }
 });
 
-test('flailing, his arms and legs are never in step, and no two falls are alike', () => {
+test('caught with nothing to hold on to, he rolls his arms forwards one after the other and keeps his legs still', () => {
   const fall = (trickSeed) => {
     const poses = [];
     for (let flip = 0.2; flip < 0.8; flip += 0.02) {
@@ -1920,11 +1920,15 @@ test('flailing, his arms and legs are never in step, and no two falls are alike'
     }
     return poses;
   };
-  const one = fall(0.12), other = fall(0.83);
-  const apart = (a, b) => a.reduce((sum, v, i) => sum + Math.abs(v - b[i]), 0) / a.length;
-  for (const name of ['shL', 'shR', 'hipL', 'hipR']) assert.ok(apart(one.map((p) => p[name]), other.map((p) => p[name])) > 0.15, name);
-  for (const [l, r] of [['shL', 'shR'], ['hipL', 'hipR']]) assert.ok(apart(one.map((p) => p[l]), one.map((p) => p[r])) > 0.15, `${l} and ${r}`);
-  for (const p of [...one, ...other]) assert.ok(p.knL >= 0 && p.knR >= 0, 'knees only bend back');
+  for (const poses of [fall(0.12), fall(0.45), fall(0.83)]) {
+    const spread = (name) => Math.max(...poses.map((p) => p[name])) - Math.min(...poses.map((p) => p[name]));
+    for (const name of ['shL', 'shR']) assert.ok(spread(name) > 1.5, `${name} ${spread(name)}`);
+    for (const name of ['hipL', 'hipR', 'knL', 'knR']) assert.ok(spread(name) < 0.05, `${name} ${spread(name)}`);
+    // (one up as the other's down)
+    const mid = poses.reduce((sum, p) => sum + p.shL + p.shR, 0) / poses.length / 2;
+    const opposite = poses.filter((p) => (p.shL - mid) * (p.shR - mid) < 0).length;
+    assert.ok(opposite > poses.length * 0.7, `${opposite} of ${poses.length}`);
+  }
 });
 
 test('the spin kick only comes off a swing that was turning, and goes on round the same way', () => {
