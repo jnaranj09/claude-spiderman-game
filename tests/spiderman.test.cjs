@@ -1826,3 +1826,79 @@ test('a swing that would take him into the street is climbed hand over hand whil
   spider.setHeroMoves(before);
   assert.equal(spider.HERO_MOVES.climb.pace, before.climb.pace);
 });
+
+test('both hands go on the web only when it is thrown close to overhead', () => {
+  // (thrown over and over from the same spot: how far to the side its web goes depends on how far out he is)
+  const thrown = { steep: { both: 0, all: 0 }, slanted: { both: 0, all: 0 } };
+  for (const [x, y] of [[0, 20], [-6, 40], [0, 50], [8, 30], [-11, 20], [11, 25]]) {
+    const controllers = world(avenue());
+    const ent = spiderEntity(x, y, 0, 0);
+    for (let n = 0; n < 25; n++) {
+      ent.position.set(x, y, 100);
+      ent.state = 'air';
+      ent.velocity.set(0, 0, 15);
+      ent.web.phase = 'none';
+      ent.webCooldown = ent.webRetry = 0;
+      ent.webHeld = false;
+      controllers.keys.up = true;
+      for (let i = 0; ent.web.phase === 'none' && i < 120; i++) spider.updateSpiderMan(controllers, ent, 1 / 60);
+      const tilt = Math.atan2(Math.abs(ent.web.anchor.x - ent.position.x), ent.web.anchor.y - ent.position.y);
+      const kind = tilt < 0.3 ? thrown.steep : tilt > 0.5 ? thrown.slanted : null;
+      if (kind) { kind.all++; if (ent.web.style === 'layout') kind.both++; }
+      controllers.keys.up = false;
+      spider.updateSpiderMan(controllers, ent, 1 / 60);
+    }
+  }
+  assert.ok(thrown.slanted.all > 20, `${thrown.slanted.all} webs out to the side`);
+  assert.equal(thrown.slanted.both, 0, 'none of them ridden with both hands');
+  assert.ok(thrown.steep.all > 20, `${thrown.steep.all} close to overhead`);
+  assert.ok(thrown.steep.both > 0, 'and some of those are');
+});
+
+test('flung off his webs he shows off a different somersault each time', () => {
+  const controllers = world(avenue());
+  controllers.cameraYaw = 0;
+  const ent = spiderEntity(0, 60, 0, 0);
+  ent.state = 'air';
+  ent.velocity.set(0, 0, 25);
+  const tricks = [];
+  let was = 1, off = 0;
+  for (let i = 0; i < 60 * 60 && tricks.length < 12; i++) {
+    const web = ent.web;
+    if (ent.position.z > 1700) { ent.position.z -= 1600; web.phase = 'none'; ent.state = 'air'; }
+    if (controllers.keys.up && web.phase === 'attached' && web.passedBottom && web.rising) { controllers.keys.up = false; off = 0; }
+    else if (!controllers.keys.up && (off += 1 / 60) > 0.25) controllers.keys.up = true;
+    spider.updateSpiderMan(controllers, ent, 1 / 60);
+    if (ent.flip < was && ent.flip < 0.1) tricks.push(ent.trick);
+    was = ent.flip;
+  }
+  assert.ok(tricks.length >= 6, `${tricks.length} somersaults`);
+  for (let k = 1; k < tricks.length; k++) assert.notEqual(tricks[k], tricks[k - 1]);
+  assert.ok(new Set(tricks).size === 3, [...new Set(tricks)].join(', '));
+});
+
+test('a hard landing jars the camera, a step off a kerb does not; put up on a ledge, the camera is told how far', () => {
+  const drop = (height) => {
+    const controllers = world([]);
+    const ent = spiderEntity(0, height, 0, 0);
+    ent.state = 'air';
+    ent.velocity.set(0, 0, 0);
+    for (let i = 0; ent.state !== 'ground' && i < 600; i++) spider.updateSpiderMan(controllers, ent, 1 / 60);
+    return ent.impact;
+  };
+  assert.ok(drop(20) > 0.6, `${drop(20)}`);
+  assert.ok(drop(0.3) < 0.15, `${drop(0.3)}`);
+  const controllers = world(tower());
+  const ent = spiderEntity(5, 57, 0, Math.PI / 2);
+  ent.state = 'air';
+  ent.velocity.set(12, 0, 0);
+  controllers.keys.forward = 1;
+  controllers.cameraYaw = Math.PI / 2;
+  let most = 0;
+  for (let i = 0; i < 240; i++) {
+    spider.updateSpiderMan(controllers, ent, 1 / 60);
+    most = Math.max(most, ent.cameraJolt.length());
+    ent.cameraJolt.set(0, 0, 0);
+  }
+  assert.ok(most > 0.3 && most < 4, `over the top of the wall: ${most.toFixed(2)} m`);
+});

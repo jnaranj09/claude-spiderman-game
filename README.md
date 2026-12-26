@@ -114,7 +114,9 @@ right aims left), just as pulling a slingshot's pouch does. Let go of either but
 ~16 m/s barely drawn up to ~46 m/s fully drawn, and up at the angle of the webs. Let go before drawing back and the
 webs just drop. (One web button alone on the ground waits ~0.1 s for the other before it jumps.)
 
-**Camera:** the Swing Cam lags like a hand-held one while he swings and flies between swings (slow to react to a new
+**Camera:** behind Spider-Man the camera is a spring: it sets off gently when the view has to change, keeps its own
+momentum for a moment when he is stopped or turned dead (`CAMERA_KICK_*`), and dips with a hard landing
+(`CAMERA_SHOCK`). The Swing Cam lags like a hand-held one while he swings and flies between swings (slow to react to a new
 direction, then catching up). Everywhere else (on foot, drawing a slingshot, whipping round a corner, on a wall, and for
 a moment after, such as climbing over the top onto a roof or crawling round onto the next face of a building) it stays
 locked on close behind him, turning with him just a touch late. The stick is read against the camera as it was when
@@ -227,7 +229,11 @@ him within a few metres (with the stick held, down to a pace he runs on from). E
 picked as the web is thrown: usually legs trailing down the arc and kicked forward from the bottom on. Each way is two
 poses (going down, going up) and its own timing for the change between them (`HERO_MOVES.swing`: where along the arc
 the legs kick and the rest of him follows, and over how much of it), so the crouch can haul its web down at once while
-the others take the whole arc. Any pose can also lean him forward from the hips (`lean`): his pelvis and everything
+the others take the whole arc. Riding it with both hands is kept for webs that go up close to overhead (within
+`SWING_BOTH_TILT`), his second hand closing on the web as it catches. On any web his hands are put on the strand itself
+(`handsOnWeb`), climbing it too. Flung off one fast enough, he turns a somersault: tucked forwards, tucked backwards or
+stretched out with a full twist, never the same one twice running (`TRICKS`). A move can be cut short at any moment
+without a jump: his joints, his body and his hips each carry on from where they were, and a flip unwinds. Any pose can also lean him forward from the hips (`lean`): his pelvis and everything
 above it tip about the hip joints with his back straight and his legs staying put, where bending the spine folds
 him at the waist.
 His crouch (the editors' 'Crouch' pose) is how he starts drawing the slingshot, both arms held out ahead along the webs

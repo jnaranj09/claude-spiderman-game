@@ -287,7 +287,8 @@ const MOVES = [
   { id: 'stride', label: 'Swing: stride, a high kick through', poses: ['swingStrideDown', 'swingStrideUp'], at: [-1, 1], sided: true,
     time: { label: 'Along the arc', min: -1, max: 1, fmt: (u) => (u < -0.05 ? 'going down' : u > 0.05 ? 'going up' : 'bottom') }, set: onWeb('stride'), web: 'stride' },
   { id: 'layout', label: 'Swing: both hands on the web', poses: ['swingLayoutDown', 'swingLayoutUp'], at: [-1, 1], sided: true,
-    time: { label: 'Along the arc', min: -1, max: 1, fmt: (u) => (u < -0.05 ? 'going down' : u > 0.05 ? 'going up' : 'bottom') }, set: onWeb('layout'), web: 'layout' },
+    time: { label: 'Along the arc', min: -1, max: 1, fmt: (u) => (u < -0.05 ? 'going down' : u > 0.05 ? 'going up' : 'bottom') }, set: onWeb('layout'), web: 'layout',
+    note: 'Only for webs thrown close to overhead. The game closes his second hand on the web just under the first, wherever you put that arm: its shoulder and elbow here set where it comes from.' },
   // (the timeline is the two hands' turns, one after the other: each reaches, then hauls. Play a whole swing shows it
   // where the game does: down the arc, as the web is taken in)
   { id: 'climb', label: 'Swing: climbing the web, hand over hand', poses: ['swingClimbReach', 'swingClimbMid', 'swingClimbPull'], sided: true, climb: true,
@@ -324,7 +325,8 @@ const MOVES = [
     },
     note: 'Two poses: reaching for the web, then hauled through on it. Play runs it at the game’s pace (use ⅕ to slow it down), then lets him go back to how he carries himself between webs.' },
   { id: 'flip', label: 'Release somersault', poses: ['flip'], time: { label: 'Through the flip', min: 0, max: 0.99, loop: true, fmt: (u) => `${Math.round(u * 100)}%`, period: () => 0.7 },
-    set: (ent, u) => { ent.position.set(0, 1.2, 0); ent.state = 'air'; ent.flip = u; ent.velocity.set(0, 6, 22); } },
+    set: (ent, u) => { ent.position.set(0, 1.2, 0); ent.state = 'air'; ent.flip = u; ent.velocity.set(0, 6, 22); },
+    note: 'Flung off a web he turns this forwards, backwards, or stretched out with a full twist, never the same way twice running. The tuck here is for the first two; the twist uses the dive’s pose.' },
   { id: 'glide', label: 'Glide', poses: ['glide'], set: (ent) => { ent.position.set(0, 1.2, 0); ent.state = 'air'; ent.gliding = true; ent.velocity.set(0, -3, 25); } }
 ];
 const POSE_LABEL = {

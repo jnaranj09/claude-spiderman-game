@@ -34,7 +34,11 @@ const AIR_TURN_RATE = 1.5;       // rad/s while swinging or falling
 const WEB_SPEED = 260;           // m/s: how fast the web travels to its anchor
 const WEB_RANGE = 115;           // m
 const WEB_FLIGHT_MIN = 0.05;     // s: the least the strand is seen to take flying out, once it has left his wrist (see webShown)
-const WEB_AIM_HOLD = 0.3;        // s after the strand lands that his arm is still held on the stick point, while his body turns to the web's line
+const WEB_AIM_ROUND = 0.9;       // how much longer than the feel's webAim he takes to point at the web, with his arm all the way round from it (see webArms)
+const GRIP_SPEED = 10;           // 1/s: how fast an arm takes to the line of the web it holds, or comes off it to its pose
+const SECOND_HAND = 0.2;         // s: how long the other hand takes to join the first on the web, riding it with both...
+const SECOND_HAND_LEAD = 0.1;    // ...and how long before the strand lands it sets off
+const SECOND_HAND_BELOW = 0.11;  // m: how far down the web from the first it takes hold
                                  // (where the pose keeps the arm on the web: see aimWebArms)
 const ZIP_AIM_TIME = 0.06;       // s: the same for a zip, which pulls at once: the arm points, then the strand shows
 const ARC_WEB = 60;              // m: the web length a swing prefers high up...
@@ -148,15 +152,25 @@ const SLING_STEP_LIFT = 0.075;    // m: how high the foot comes
 const SLING_STEP_AT = 0.13;       // m: how far a foot gets from where his pose wants it before it steps
 const SLING_STEP_APART = 0.17;    // m: how near the other foot it can come down, side to side
 const HERO_LANDING_FALL = 15 * KICK; // m/s: landing from a fall faster than this (a drop of 5 m or so), he lands on a knee and a fist
-const HERO_LANDING_HOLD = 0.5;    // s: and holds it this long (or until he's moving off)
+const HERO_LANDING_HOLD = 0.6;    // s: and holds it this long (or until he's moving off)
+const FLIP_TIME = 0.7;            // s: a somersault
+const TRICKS = ['front', 'back', 'twist']; // tucked, forwards or backwards; or stretched out, forwards with a full twist
+const TUMBLE_OUT = 10;            // 1/s: how quickly he comes out of one that's broken off
 const AIR_STYLES = ['reach', 'float', 'arrow']; // how he carries himself between webs (see airPose)
 const CROUCH_PELVIS = 0.5;        // m: the pelvis above the floor in it
-const SWING_STYLES = ['tuck', 'stride', 'layout']; // the other ways he rides a web (see nextSwingStyle)
+const SWING_STYLES = ['tuck', 'stride']; // the other ways he rides a web (see nextSwingStyle)
 const SWING_PUMP_SHARE = 0.5;    // the share of swings ridden the usual way: legs trailing down the arc, kicked forward up it
 const SWING_POSES = { pump: ['swingPumpDown', 'swingPumpUp'], tuck: ['swingTuckDown', 'swingTuckUp'], stride: ['swingStrideDown', 'swingStrideUp'], layout: ['swingLayoutDown', 'swingLayoutUp'] };
-const SWING_BOTH_HANDS = { layout: true }; // the ways of riding a web that hold it in both hands
+const SWING_BOTH_HANDS = 'layout';       // the way of riding a web that holds it in both hands: only for one that runs up more or less overhead...
+const SWING_BOTH_TILT = 0.35;    // rad: ...no further off to his side than this (off to one side, the far hand would be reaching across him for it)
+const SWING_BOTH_SHARE = 0.4;    // and the share of those webs that he rides that way
 const GAIT_SNAP = 19;            // how quickly his joints follow the walk and run cycle (the feel's Snap, if that's quicker): fixed, so a soft feel doesn't smooth his stride away
 const GAIT_SETTLE = 0.72;        // and the damping they follow it with
+const LANDING_SNAP = 17;         // and how quickly they give as he lands, which is a blow, not a change of pose...
+const LANDING_SHOCK = 0.3;       // ...for this long after it (s; longer down on a knee, or held back by his webs)
+const TRICK_SNAP = 11;           // and how quickly he tucks for a somersault
+const SHARP_SETTLE = 0.75;       // and the damping of both
+const LET_GO_SPIN = 7;           // rad/s: the most his arms carry on with as they let go of a web
 const SPLATS = 8;
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -530,6 +544,8 @@ function groundAt(controllers, x, z, fromY) {
 // the hips CLEAR above them. The arc is sampled from where he is to well up the far side.
 const ARC_CLEAR = 3.5;
 const REEL_TIME = 1.0;           // s: the longest a web takes to be taken in to clear what's under the arc
+const REEL_START = 0.4;          // s: how long the pull of that takes to build up as the web catches
+const REEL_HASTE = 1.8;         // and how much quicker it then is, to make up for that
 function clearRopeLength(controllers, web, p, dx, dz) {
   const piv = web.pivot;
   const ox = p.x - piv.x, oz = p.z - piv.z;
@@ -567,7 +583,7 @@ function climbWeb(web, need, dt) {
     if (web.climbStop >= 0 && web.climbHands >= web.climbStop) web.climbHands = web.climbStop = -1;
   }
   const want = web.climbHands >= 0 ? 1 : 0;
-  web.climbShare = Math.max(0, Math.min(1, web.climbShare + (want - web.climbShare > 0 ? 1 : -1) * dt / Math.max(C.ease, 0.02)));
+  web.climbShare = Math.max(0, Math.min(1, web.climbShare + Math.sign(want - web.climbShare) * dt / Math.max(C.ease, 0.02)));
 }
 // Where in the climb he is: which hand's turn it is (`side`: 1 his left, -1 his right; it starts with the hand the
 // web is in, already up on it), how far through its pull he is (`pull` 0..1: from reaching up to hauled down to his
@@ -744,6 +760,7 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
       targetLength: 0,
       travelled: 0,
       shotTime: 0, // seconds since he fired (see webShown)
+      aimTime: 0,  // and how long he points before the strand leaves his wrist
       distance: 0,
       side: 1,
       splat: null,
@@ -807,8 +824,19 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     // (for the look: how his joints are moving, for their springiness; how he carries himself through this flight;
     // how far he's banked into a turn; and what he was doing a frame ago)
     poseSpeed: null,
-    // (his web arm pointed at where the web sticks: how far, which arm, both for a double web, and at what)
-    armAim: { weight: 0, side: 1, double: false, at: [new THREE.Vector3(), new THREE.Vector3()] },
+    // His arms on the web (see webArms). For each: how much of the way it's turned from its pose onto the line of the
+    // web it holds (and how fast that's changing), and how it was last seen; how fast its shoulder is turning; and for
+    // hands that share a web (see handsOnWeb), how much of the way there the second is, how far each is from where its
+    // pose has it (`off`, in his chest's frame), and how much of that is left once they've let go
+    armAim: {
+      shot: Infinity,
+      zip: Infinity,
+      each: [0, 1].map(() => ({ weight: 0, speed: 0, at: new THREE.Vector3(), held: false, off: new THREE.Vector3(), shown: new THREE.Quaternion(), turn: new THREE.Vector3(), el: 0, elSpeed: 0 })),
+      spin: [new THREE.Vector3(), new THREE.Vector3()],
+      second: 0,
+      busy: false,
+      back: 0
+    },
     airStyle: 'reach',
     bank: 0,
     animState: 'ground',
@@ -817,6 +845,8 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     // looking down (on), where, and the time left for a second click to make a double
     perch: { going: false, on: false, x: 0, z: 0, heading: 0, click: 0, time: 0 },
     flip: 1,
+    trick: 'front', // (which one: see startTrick)
+    impact: 0,      // how hard he has just come down (0 .. 1), for the follow camera to take up (see cameras.js)
     crouch: 0,
     // (for the look: how far off the floor a running stride's flight has him, and how firmly his feet are placed)
     footLift: 0,
@@ -830,6 +860,16 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     runPhase: 0,
     climbPhase: 0,
     bodyQuat: new THREE.Quaternion(),
+    // (how he's carried, before any somersault, and how fast that's turning; and the somersault: how far round it he is,
+    // how fast, and, broken off by a web or a landing, the angle he comes out of it to. See turnBody)
+    carryQuat: new THREE.Quaternion(),
+    carrySpin: new THREE.Vector3(),
+    tumble: { angle: 0, speed: 0, to: 0, on: false, trick: 'front' },
+    // Moved bodily in an instant (over a parapet, round a corner): how far, for the figure and for the camera to take up
+    // smoothly, each in its own time (see easeHips, and cameras.js)
+    jolt: new THREE.Vector3(),
+    cameraJolt: new THREE.Vector3(),
+    hips: { state: 'ground', at: new THREE.Vector3(), off: new THREE.Vector3(), speed: new THREE.Vector3() },
     pelvisOffset: new THREE.Vector3(0, PELVIS_HEIGHT, 0),
     onWebShot: null,
     // Tilt for the follow camera (-1 look down .. 1 look up): up or down the wall he's crawling or running
@@ -938,6 +978,13 @@ function resetSpiderMan(ent) {
   ent.crouch = 0;
   ent.flip = 1;
   ent.bodyQuat.setFromAxisAngle(UP, ent.heading);
+  ent.carryQuat.copy(ent.bodyQuat);
+  ent.carrySpin.set(0, 0, 0);
+  ent.tumble.angle = ent.tumble.speed = 0;
+  ent.tumble.on = false;
+  ent.jolt.set(0, 0, 0);
+  ent.cameraJolt.set(0, 0, 0);
+  ent.hips.state = '';
 }
 
 // Puts Spider-Man on the nearest rooftop of a mid-rise (12-60 m) within ~30 m of where he stands: every swing
@@ -1045,8 +1092,10 @@ function startPerch(controllers, ent) {
   return true;
 }
 
-// How he rides the next web: the usual way half the time, otherwise one of the others (never the same twice running)
-function nextSwingStyle(ent) {
+// How he rides the next web: with both hands, now and then, if it runs up near enough overhead (`tilt`: how far off to
+// his side, rad); otherwise the usual way half the time, or one of the others (never the same twice running)
+function nextSwingStyle(ent, tilt) {
+  if (tilt < SWING_BOTH_TILT && ent.lastSwingStyle !== SWING_BOTH_HANDS && Math.random() < SWING_BOTH_SHARE) return (ent.lastSwingStyle = SWING_BOTH_HANDS);
   if (Math.random() < SWING_PUMP_SHARE) return (ent.lastSwingStyle = 'pump');
   const others = SWING_STYLES.filter((style) => style !== ent.lastSwingStyle);
   return (ent.lastSwingStyle = others[Math.floor(Math.random() * others.length)]);
@@ -1061,6 +1110,9 @@ const _offset = new THREE.Vector3();
 const _anchorOut = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, side: 1 };
 const _anchorOut2 = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, side: 1 };
 const _before = new THREE.Vector3();
+const _paceBefore = new THREE.Vector3();
+const _jump = new THREE.Vector3();
+const _went = new THREE.Vector3();
 
 function travelDirection(ent) {
   const v = ent.velocity;
@@ -1111,8 +1163,8 @@ function shootWeb(controllers, ent, request = 0) {
   ent.gliding = false;
   web.travelled = 0;
   web.shotTime = 0;
+  web.aimTime = HERO_MOVES.feel.webAim;
   web.swingTime = 0;
-  web.style = nextSwingStyle(ent);
   web.arc = -1;
   web.climbHands = web.climbStop = -1;
   web.climbShare = 0;
@@ -1142,6 +1194,8 @@ function shootWeb(controllers, ent, request = 0) {
   const ox = anchor.x - p.x, oz = anchor.z - p.z;
   const ahead = ox * dir.x + oz * dir.z;
   const latX = ox - dir.x * ahead, latZ = oz - dir.z * ahead;
+  // (a double web has a hand on each already)
+  web.style = nextSwingStyle(ent, web.double ? Infinity : Math.atan2(Math.hypot(latX, latZ), Math.max(0.1, anchor.y - cy)));
   if (web.double) {
     // Hanging between the two: a dead straight swing down the middle
     web.pivot.copy(web.aim);
@@ -1256,8 +1310,9 @@ function shootWhip(controllers, ent, side, yaw) {
   ent.gliding = false;
   web.travelled = 0;
   web.shotTime = 0;
+  web.aimTime = HERO_MOVES.feel.webAim;
   web.swingTime = 0;
-  web.style = nextSwingStyle(ent);
+  web.style = nextSwingStyle(ent, Infinity);
   web.arc = -1;
   web.climbHands = web.climbStop = -1;
   web.climbShare = 0;
@@ -1292,6 +1347,13 @@ function attachWhip(ent) {
   web.splat = ent.webs ? stickSplat(ent, web.anchor, web.normal, true) : null;
 }
 
+// Flung through the air fast enough, he shows off: one of TRICKS, not the same one twice running
+function startTrick(ent) {
+  ent.flip = 0;
+  const others = TRICKS.filter((trick) => trick !== ent.trick);
+  ent.trick = others[Math.floor(Math.random() * others.length)];
+}
+
 function releaseWeb(controllers, ent, boost) {
   const web = ent.web;
   if (web.phase === 'attached' && boost) {
@@ -1307,7 +1369,7 @@ function releaseWeb(controllers, ent, boost) {
     const fwd = RELEASE_BOOST_FWD * (web.double ? DOUBLE_BOOST : 1);
     v.x += dir.x * fwd;
     v.z += dir.z * fwd;
-    if (v.length() > 20 && Math.random() < 0.55) ent.flip = 0;
+    if (v.length() > 20 && Math.random() < 0.55) startTrick(ent);
   }
   web.phase = 'none';
   web.whip = false;
@@ -1598,7 +1660,7 @@ function jumpOffWall(ent, s) {
   ent.velocity.set(w.nx * WALL_JUMP_OUT + lx * s * 5, WALL_JUMP_UP, w.nz * WALL_JUMP_OUT + lz * s * 5);
   ent.heading = Math.atan2(ent.velocity.x, ent.velocity.z);
   ent.state = 'air';
-  ent.flip = 0;
+  startTrick(ent);
   ent.webCooldown = 0.12;
 }
 
@@ -1712,9 +1774,18 @@ function launchSling(controllers, ent) {
   const pitch = Math.max(0.3, Math.min(0.95, Math.atan2((a.y + b.y) * 0.5 - p.y - 1.1, ahead) * 0.8 + 0.15));
   ent.velocity.set(fx * Math.cos(pitch) * speed, Math.sin(pitch) * speed, fz * Math.cos(pitch) * speed);
   ent.state = 'air';
-  ent.flip = pull > 0.5 ? 0 : 1;
+  if (pull > 0.5) startTrick(ent);
+  else ent.flip = 1;
   ent.webCooldown = 0.25;
   dropSling(ent);
+}
+
+// How far he went (`went`) beyond anywhere his speed `v` could have had him by now
+const JOLT = 0.12;               // m: less than this in a frame doesn't show
+function joltFrom(out, went, v, dt) {
+  const reach = v.lengthSq() * dt * dt;
+  const along = reach > 1e-9 ? Math.max(0, Math.min(1, went.dot(v) * dt / reach)) : 0;
+  return out.copy(went).addScaledVector(v, -along * dt);
 }
 
 function updateSpiderMan(controllers, ent, dt) {
@@ -1783,13 +1854,13 @@ function updateSpiderMan(controllers, ent, dt) {
   // throws a web first)
   if (zip.anim >= 0) zip.anim = ent.state !== 'air' || (zip.time < 0 && web.phase !== 'none') || zip.anim + dt > HERO_MOVES.zip.time ? -1 : zip.anim + dt;
   ent.crouch = Math.max(0, ent.crouch - dt * 3);
-  if (ent.flip < 1) ent.flip = Math.min(1, ent.flip + dt / 0.7);
+  if (ent.flip < 1) ent.flip = Math.min(1, ent.flip + dt / FLIP_TIME);
 
   // --- Web lifecycle -----------------------------------------------------------------------------------------
   if (web.phase !== 'none') {
     // (how long since he fired, for the look of it: he's seen to point first, and the strand to leave his wrist a
     // beat later, see webShown; the swing itself keeps its own timing. The sound goes with the strand)
-    const aim = HERO_MOVES.feel.webAim;
+    const aim = web.aimTime;
     const before = web.shotTime;
     web.shotTime += dt;
     if (before <= aim && web.shotTime > aim && typeof ent.onWebShot === 'function') ent.onWebShot(web.distance);
@@ -1904,6 +1975,8 @@ function updateSpiderMan(controllers, ent, dt) {
 
   // --- Movement per state ------------------------------------------------------------------------------------
   _before.copy(p);
+  _paceBefore.copy(v);
+  const swungBefore = ent.state === 'swing' || ent.state === 'whip';
   if (ent.state === 'ground') {
     // Turn to face where the stick points (quickly: a full about-face takes a third of a second), easing off the
     // pace while turning round
@@ -2115,7 +2188,7 @@ function updateSpiderMan(controllers, ent, dt) {
         const need = web.length - web.targetLength;
         const toBottom = (web.pivot.x - p.x) * web.dirX + (web.pivot.z - p.z) * web.dirZ;
         const time = Math.max(0.35, Math.min(REEL_TIME, Math.max(0, toBottom) / Math.max(4, hs)));
-        reel = -Math.min(need, need / time * dt);
+        reel = -Math.min(need, need / time * dt * REEL_HASTE * smoothstep01(web.swingTime / REEL_START));
       }
       climbWeb(web, web.length - web.targetLength, dt);
       _center.set(p.x, p.y + 1.0, p.z);
@@ -2227,6 +2300,7 @@ function updateSpiderMan(controllers, ent, dt) {
         v.y = Math.max(0, v.y);
       } else {
         ent.crouch = Math.min(1, -v.y / 22);
+        ent.impact = Math.max(ent.impact, Math.min(1, -v.y / 40));
         ent.state = 'ground';
         v.y = 0;
         ent.flip = 1;
@@ -2403,13 +2477,13 @@ function updateSpiderMan(controllers, ent, dt) {
       ent.heading = Math.atan2(v.x, v.z);
       ent.state = 'air';
       ent.webCooldown = 0.1;
-      if (carry > 16) ent.flip = 0;
+      if (carry > 16) startTrick(ent);
     } else if (r.dy > 0.3 && p.y + 1.4 >= w.top) {
       // Up and over the top with the run's momentum
       ent.cameraLock = CAMERA_LOCK;
       v.set(-w.nx * 5, Math.min(r.speed, 16) * 0.7 + 4, -w.nz * 5);
       ent.state = 'air';
-      ent.flip = 0;
+      startTrick(ent);
     } else if (r.speed < WALL_RUN_STOP) {
       // Out of steam: cling on, head the way he was running
       startCrawl(ent, Math.atan2(r.dx * lx + r.dz * lz, r.dy));
@@ -2573,7 +2647,7 @@ function updateSpiderMan(controllers, ent, dt) {
       p.x -= w.nx * 0.35;
       p.z -= w.nz * 0.35;
       v.set(-w.nx * 4.5, Math.max(v.y * 0.6, 3) + 3, -w.nz * 4.5);
-      if (ent.state === 'wallrun') ent.flip = 0;
+      if (ent.state === 'wallrun') startTrick(ent);
     } else {
       // Nothing to hold on to any more (round a corner, or the wall ended): carry on through the air
       p.x += w.nx * 0.25;
@@ -2655,6 +2729,19 @@ function updateSpiderMan(controllers, ent, dt) {
   if (p.y < floor) {
     p.y = floor;
     if (ent.state === 'air') { ent.state = 'ground'; v.y = 0; }
+  }
+
+  // Put somewhere else in this frame, further than his speed took him (up over a parapet, onto a ledge, round a corner of a
+  // wall): how far, for the figure and the camera to follow smoothly. (A web takes him along with it: that's no jump)
+  if (!swungBefore && ent.state !== 'swing' && ent.state !== 'whip') {
+    _went.subVectors(p, _before);
+    joltFrom(_jump, _went, _paceBefore, dt);
+    joltFrom(_paceBefore, _went, v, dt);
+    if (_paceBefore.lengthSq() < _jump.lengthSq()) _jump.copy(_paceBefore);
+    if (_jump.lengthSq() > JOLT * JOLT) {
+      ent.jolt.add(_jump);
+      ent.cameraJolt.add(_jump);
+    }
   }
 
   ent.speed = ent.state === 'wallrun' ? ent.wallRun.speed
@@ -3032,8 +3119,23 @@ function setHeroMoves(saved) {
 
 // Lays `pose` over what t already holds, by the share w of it (1: all the pose)
 function overPose(t, pose, w, mirror = 1) {
-  for (const name of JOINTS) { const j = t[name]; j.x *= 1 - w; j.y *= 1 - w; j.z *= 1 - w; }
-  addPose(t, pose, w, mirror);
+  for (const name of JOINTS) setPose(_other, name, 0, 0, 0);
+  addPose(_other, pose, 1, mirror);
+  mixPose(t, _other, w);
+}
+// Takes t the share w of the way to `other`. His shoulders are turned there, the short way round: an arm straight up
+// can be written as raised through the front or out through the side, and halfway between the numbers of those two is
+// an arm held out sideways
+const _qMixA = new THREE.Quaternion(), _qMixB = new THREE.Quaternion();
+function mixPose(t, other, w) {
+  for (const name of JOINTS) {
+    const j = t[name], o = other[name];
+    if (name === 'shL' || name === 'shR') {
+      anglesOfQuat(j, quatOfAngles(_qMixA, j).slerp(quatOfAngles(_qMixB, o), w));
+    } else {
+      j.x = mix(j.x, o.x, w); j.y = mix(j.y, o.y, w); j.z = mix(j.z, o.z, w);
+    }
+  }
 }
 
 // Pulled along a wall by a web (see wallZip in the controller): how far through the pull he is, 0 .. 1 (it's over when
@@ -3248,23 +3350,25 @@ function targetPose(ent, t) {
     // (less of it, by as much as he's climbing the web instead: reaching with one hand, pulling on it by way of the
     // mid-pull pose, hauled, then reaching with the other, each pose mirrored for the hand whose turn it is)
     const climb = web.phase === 'attached' ? web.climbShare : 0;
-    addPoseParts(t, P[pair[0]], (1 - kick) * (1 - climb), (1 - flow) * (1 - climb), s);
-    addPoseParts(t, P[pair[1]], kick * (1 - climb), flow * (1 - climb), s);
+    addPoseParts(t, P[pair[0]], 1 - kick, 1 - flow, s);
+    addPoseParts(t, P[pair[1]], kick, flow, s);
     if (climb > 0) {
       const at = climbAt(web);
-      addPose(t, P.swingClimbReach, climb * (1 - at.mid - at.hauled), at.side);
-      addPose(t, P.swingClimbMid, climb * at.mid, at.side);
-      addPose(t, P.swingClimbPull, climb * (at.hauled - at.next), at.side);
-      addPose(t, P.swingClimbReach, climb * at.next, -at.side);
+      for (const name of JOINTS) setPose(_other, name, 0, 0, 0);
+      addPose(_other, P.swingClimbReach, 1 - at.mid - at.hauled, at.side);
+      addPose(_other, P.swingClimbMid, at.mid, at.side);
+      addPose(_other, P.swingClimbPull, at.hauled - at.next, at.side);
+      addPose(_other, P.swingClimbReach, at.next, -at.side);
+      mixPose(t, _other, smoothstep01(climb));
     }
     if (web.double) {
       // A double web: both arms up, one to each side of the street, hanging square between them
-      setPose(t, `sh${free}`, t[`sh${up}`].x, 0, -t[`sh${up}`].z);
+      setPose(t, `sh${free}`, t[`sh${up}`].x, -t[`sh${up}`].y, -t[`sh${up}`].z);
       setPose(t, `el${free}`, t[`el${up}`].x, 0, 0);
       t.spine.y = t.spine.z = t.neck.y = t.neck.z = 0;
     }
   } else if (ent.flip < 1) {
-    addPose(t, P.flip, 1);
+    addPose(t, ent.trick === 'twist' ? P.diveDart : P.flip, 1);
   } else {
     airPose(t, ent);
   }
@@ -3274,8 +3378,8 @@ function targetPose(ent, t) {
   }
 }
 
-const _target = {};
-for (const name of JOINTS) _target[name] = { x: 0, y: 0, z: 0 };
+const _target = {}, _other = {};
+for (const name of JOINTS) { _target[name] = { x: 0, y: 0, z: 0 }; _other[name] = { x: 0, y: 0, z: 0 }; }
 const _qWant = new THREE.Quaternion();
 const _qSpin = new THREE.Quaternion();
 const _m = new THREE.Matrix4();
@@ -3364,7 +3468,7 @@ function bodyOrientation(ent, out) {
     // eased in over the first half second; a web still flying out draws him a little towards it already
     let toWeb = 0;
     // (whipping round a corner, at once: the turn's pull flings him out along the web, feet first)
-    if (web.phase === 'attached') toWeb = Math.min(1, web.swingTime / (ent.state === 'whip' ? 0.15 : 0.55));
+    if (web.phase === 'attached') toWeb = Math.min(1, web.swingTime / (ent.state === 'whip' ? 0.15 : Math.max(0.3, Math.min(0.55, 14 / Math.max(1, v.length())))));
     else if (web.phase === 'shooting') toWeb = 0.3 * Math.min(1, web.travelled / Math.max(1, web.distance));
     if (toWeb > 0) {
       toWeb = toWeb * toWeb * (3 - 2 * toWeb);
@@ -3388,11 +3492,7 @@ function bodyOrientation(ent, out) {
   _bz.crossVectors(_bx, _by).normalize();
   _m.makeBasis(_bx, _by, _bz);
   out.setFromRotationMatrix(_m);
-  if (ent.flip < 1) {
-    // a forward somersault after a fast release
-    const e = ent.flip * ent.flip * (3 - 2 * ent.flip);
-    out.multiply(_qSpin.setFromAxisAngle(_axis.set(1, 0, 0), e * Math.PI * 2));
-  } else if (ent.gliding) {
+  if (ent.gliding) {
     // banked into a turn, the inside wing down
     out.multiply(_qSpin.setFromAxisAngle(_axis.set(0, 1, 0), -ent.glideBank * 0.5));
   } else if (Math.abs(ent.bank) > 1e-3 && !ent.diving) {
@@ -3400,6 +3500,64 @@ function bodyOrientation(ent, out) {
     out.multiply(_qSpin.setFromAxisAngle(_axis.set(0, 0, 1), -ent.bank));
   }
   return out;
+}
+
+// Turns a rotation towards another by a damped spring (`spin`, its speed: rad/s about each axis): it sets off and
+// arrives smoothly, whatever is asked of it from one moment to the next
+const _qErr = new THREE.Quaternion();
+const _errAxis = new THREE.Vector3();
+function springTurn(q, spin, want, stiff, damping, h) {
+  turnBetween(_errAxis, q, want);
+  spin.addScaledVector(_errAxis, stiff * stiff * h).multiplyScalar(1 / (1 + 2 * damping * stiff * h));
+  const angle = spin.length() * h;
+  if (angle > 1e-7) q.premultiply(_qErr.setFromAxisAngle(_errAxis.copy(spin).normalize(), angle)).normalize();
+}
+// (the turn from one to the other, the short way: its axis, as long as its angle)
+function turnBetween(out, from, to) {
+  _qErr.copy(from).invert().premultiply(to);
+  if (_qErr.w < 0) _qErr.set(-_qErr.x, -_qErr.y, -_qErr.z, -_qErr.w);
+  const n = Math.hypot(_qErr.x, _qErr.y, _qErr.z);
+  return out.set(_qErr.x, _qErr.y, _qErr.z).multiplyScalar(n > 1e-8 ? 2 * Math.atan2(n, _qErr.w) / n : 0);
+}
+
+// Turns his whole body to where it's wanted, `rate` how quickly (1/s), with any somersault laid on top of that. Throwing a
+// web, landing or opening his wings part way through one, he comes out of it: on round if he's past the worst of it,
+// or back the way he came
+const TUMBLE_BACK = 1.6;         // rad: broken off before this far round, he goes back
+function turnBody(ent, want, rate, dt) {
+  const T = ent.tumble;
+  for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 60) springTurn(ent.carryQuat, ent.carrySpin, want, rate * 2, 1, Math.min(left, 1 / 60));
+  if (ent.flip < 1 && ent.state === 'air' && !ent.gliding && !ent.diving && ent.web.phase === 'none') {
+    const f = ent.flip;
+    // (one begun before he was out of the last: from however that has him now)
+    if (!T.on && T.angle) tumble(ent.carryQuat, T.trick, T.angle);
+    T.trick = ent.trick;
+    T.angle = f * f * (3 - 2 * f) * Math.PI * 2;
+    T.speed = 6 * f * (1 - f) * Math.PI * 2 / FLIP_TIME;
+    T.on = true;
+  } else if (T.on) {
+    T.on = false;
+    ent.flip = 1;
+    T.to = T.angle > TUMBLE_BACK ? Math.PI * 2 : 0;
+  }
+  if (!T.on && T.angle !== T.to) {
+    for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 60) {
+      const h = Math.min(left, 1 / 60);
+      T.speed = (T.speed + (T.to - T.angle) * TUMBLE_OUT * TUMBLE_OUT * h) / (1 + 2 * TUMBLE_OUT * h);
+      T.angle += T.speed * h;
+    }
+    if (Math.abs(T.to - T.angle) < 0.002 && Math.abs(T.speed) < 0.05) T.angle = T.to;
+  }
+  ent.bodyQuat.copy(ent.carryQuat);
+  if (T.angle) tumble(ent.bodyQuat, T.trick, T.angle);
+}
+function tumble(q, trick, angle) {
+  q.multiply(_qSpin.setFromAxisAngle(_axis.set(1, 0, 0), trick === 'back' ? -angle : angle));
+  if (trick === 'twist') q.multiply(_qSpin.setFromAxisAngle(_axis.set(0, 1, 0), angle));
+}
+// (how far from upright a somersault has him, rad)
+function tumbled(ent) {
+  return Math.abs(angleDiff(ent.tumble.angle, 0));
 }
 
 // Where the pelvis sits relative to the simulated position (the feet, on the ground): crouched on landing, close
@@ -3471,6 +3629,32 @@ function liftBody(model, x, y, z) {
     a[b * 8 + 6] += z;
   }
   for (const hand of model.hands) hand.set(hand.x + x, hand.y + y, hand.z + z);
+}
+
+// Where his hips sit depends on what he's on (his feet on the floor, on a wall; crawling; hanging in the air), and now and
+// then he's moved bodily in an instant, over a parapet or round a corner. Either way he's seen to go there, not to jump:
+// whatever of it comes from one frame to the next is taken up over the next quarter second
+const HIPS_EASE = 13;            // 1/s
+const HIPS_EASE_MAX = 1.8;       // m: further than this he has been put somewhere else altogether
+function easeHips(ent, model, dt) {
+  const H = ent.hips;
+  readBone(model.rig, PERSON_BONES.PELVIS, _legTurn, _legA);
+  _legA.sub(ent.position);
+  if (!H.state) {
+    H.off.set(0, 0, 0); H.speed.set(0, 0, 0);
+  } else if (H.state !== ent.state || ent.jolt.lengthSq() > 0) {
+    H.off.copy(H.at).sub(ent.jolt).sub(_legA);
+    if (H.off.length() > HIPS_EASE_MAX) H.off.set(0, 0, 0);
+  }
+  H.state = ent.state;
+  ent.jolt.set(0, 0, 0);
+  for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 60) {
+    const h = Math.min(left, 1 / 60);
+    H.speed.addScaledVector(H.off, -HIPS_EASE * HIPS_EASE * h).multiplyScalar(1 / (1 + 2 * HIPS_EASE * h));
+    H.off.addScaledVector(H.speed, h);
+  }
+  H.at.addVectors(_legA, H.off);
+  if (H.off.lengthSq() > 1e-8) liftBody(model, H.off.x, H.off.y, H.off.z);
 }
 
 // Backing off as he draws a slingshot, he steps: a foot stays where it came down while his body moves on over it, then
@@ -3722,128 +3906,224 @@ function anglesOfQuat(out, q) {
   return out;
 }
 
-// He points before he shoots: his web arm is turned onto the point the web sticks at, quickly, in the beat before it
-// leaves his wrist (the springs alone would still be raising it when the web had landed), and held there over the
-// start of the swing while his body turns to the web's line; then it's let go to the pose again. Both arms for a
-// double web; and the same, briefer, for a zip. The arms' own angles are kept (see restoreArms): this is laid over
-// them for the frame, not fed back into their springs
-const _armKeep = [{ x: 0, y: 0, z: 0, el: 0 }, { x: 0, y: 0, z: 0, el: 0 }];
-const _qChestNow = new THREE.Quaternion();
+// The rotations below are a shoulder's, in his chest's frame; an arm at rest hangs straight down
 const _qArmNow = new THREE.Quaternion();
 const _qArmPose = new THREE.Quaternion();
 const _qArmAim = new THREE.Quaternion();
+const _qChestNow = new THREE.Quaternion();
 const _qChestBack = new THREE.Quaternion();
-const _qSide = new THREE.Quaternion();
-const _armDir = new THREE.Vector3();
-const _armRest = new THREE.Vector3();
-const _armWant = new THREE.Vector3();
-const _webLineChest = new THREE.Vector3();
-const _qNone = new THREE.Quaternion();
 const _qPart = new THREE.Quaternion();
-const _chartNow = { x: 0, y: 0, z: 0 }, _chartAim = { x: 0, y: 0, z: 0 }, _chartMix = { x: 0, y: 0, z: 0 };
-
-// Which way an arm points (in his chest's frame), as two of its shoulder's angles: x, how far round it's raised
-// through the front (0 hanging down, -90 degrees straight ahead, -180 straight up, on past that behind his head;
-// positive, back behind him), and z, how far out to the side. The pair is cut behind him at shoulder height, where
-// an arm doesn't go: so a line drawn between two such pairs always passes in front of his body, never behind it
-function armChart(out, d) {
-  out.z = Math.asin(Math.max(-1, Math.min(1, d.x)));
-  out.x = Math.atan2(-d.z, -d.y);
-  if (out.x > Math.PI / 2) out.x -= Math.PI * 2;
+const _armDir = new THREE.Vector3();
+const _armFrom = new THREE.Vector3();
+const _armMid = new THREE.Vector3();
+const _armTo = new THREE.Vector3();
+const _armHand = new THREE.Vector3();
+// An arm that has a long way round to go (up from his side to overhead, say) goes there in front of him and out to its
+// own side, not behind his back or across him: where to head for first, going from the rotation `from` to `to` (and
+// the direction halfway between two, by that way round)
+function armHalfway(out, a, b, side, far) {
+  _armHand.subVectors(b, a);
+  const apart = Math.max(1e-6, _armHand.lengthSq());
+  const across = (side * 0.6 * _armHand.x + 0.8 * _armHand.z) / apart;
+  out.set(side * 0.6, 0, 0.8).addScaledVector(_armHand, -across);
+  return out.multiplyScalar(far).add(a).add(b).normalize();
+}
+function armWaypoint(out, from, to, side) {
+  _armFrom.set(0, -1, 0).applyQuaternion(from);
+  _armTo.set(0, -1, 0).applyQuaternion(to);
+  const far = smoothstep01((_armFrom.angleTo(_armTo) - 1.7) / 0.9);
+  out.copy(to);
+  if (far > 0) {
+    armHalfway(_armMid, _armFrom, _armTo, side, 1);
+    out.slerp(_qPart.setFromUnitVectors(_armFrom, _armMid).multiply(from), far);
+  }
   return out;
 }
+// Turns an arm (`q`, its elbow bent by `el`) the share w of the way to where the line from his shoulder to its hand
+// points along `dir`, round the same way
+function pointArm(q, el, dir, w, side) {
+  _armFrom.set(0, -0.3 - 0.33 * Math.cos(el), -0.33 * Math.sin(el)).normalize().applyQuaternion(q);
+  const far = smoothstep01((_armFrom.angleTo(dir) - 1.5) / 1.2);
+  // (halfway: as far from the one as from the other)
+  armHalfway(_armMid, _armFrom, dir, side, far);
+  _armTo.copy(_armFrom).multiplyScalar((1 - w) * (1 - w)).addScaledVector(_armMid, 2.4 * w * (1 - w)).addScaledVector(dir, w * w).normalize();
+  return q.premultiply(_qPart.setFromUnitVectors(_armFrom, _armMid)).premultiply(_qPart.setFromUnitVectors(_armMid, _armTo));
+}
+
 // How much of the strand to a web's anchor `distance` away is out: none while he's still pointing, then it flies
 // out, then 1. (Only what's seen: the web itself may have caught already. It starts springy, so in that moment he
 // isn't yet being hauled round by a web that isn't drawn)
 function webShown(web, distance) {
-  return Math.max(0, Math.min(1, (web.shotTime - HERO_MOVES.feel.webAim) / Math.max(WEB_FLIGHT_MIN, distance / WEB_SPEED)));
+  return Math.max(0, Math.min(1, (web.shotTime - web.aimTime) / Math.max(WEB_FLIGHT_MIN, distance / WEB_SPEED)));
 }
-function aimWebArms(ent, dt, pelvis) {
+// His arms and the webs they hold. He points before he shoots: the arm swings up onto the point the web sticks at in the
+// beat before the strand leaves his wrist (a longer beat, the further round it has to come). From then on the web is
+// taut and his hand is on the end of it, so for as long as the pose has that arm up the web, the arm lies along the
+// web itself, whatever his body is doing; where the pose takes the hand somewhere else (the crouched swing hauls it
+// down low) it comes off that line to it. Letting go, the arm carries on from just how it was. Both arms for a double
+// web; and the same, briefer, for a zip. The arms' own angles are kept (see restoreArms): this is laid over them for
+// the frame, not fed back into their springs
+const _armKeep = [{ x: 0, y: 0, z: 0, el: 0 }, { x: 0, y: 0, z: 0, el: 0 }];
+function webArms(ent, dt, pelvis) {
   const A = ent.armAim, web = ent.web, zip = ent.zip;
-  let want = 0, rate = 12;
-  const landed = HERO_MOVES.feel.webAim + Math.max(WEB_FLIGHT_MIN, web.distance / WEB_SPEED);
-  // Once the strand has landed he holds the arm on it while his body turns to the web's line (WEB_AIM_HOLD), but only
-  // where the pose keeps that arm up along his body, and so on the web. Where the pose takes the hand somewhere else
-  // (the crouched swing hauls it down low), there's nothing to wait for: the arm leaves as the web lands. Once it has
-  // let go of a web it stays let go
-  if (web.phase === 'none' || web.shotTime < landed) A.released = false;
-  let hold = 0;
-  if (web.phase !== 'none' && !A.released) {
-    let up = 1;
-    for (const name of web.double ? ['shL', 'shR'] : [web.side === 1 ? 'shL' : 'shR']) {
-      up = Math.min(up, _armRest.set(0, -1, 0).applyQuaternion(quatOfAngles(_qArmPose, _target[name])).y);
-    }
-    hold = WEB_AIM_HOLD * smoothstep01(up / 0.6);
-  }
-  if (web.phase !== 'none' && !A.released && web.shotTime < landed + hold) {
-    // (on it a little before the strand leaves)
-    want = smoothstep01(web.shotTime / Math.max(0.02, HERO_MOVES.feel.webAim * 0.85));
-    if (A.side !== web.side || A.double !== web.double) A.weight = Math.min(A.weight, want);
-    A.side = web.side; A.double = web.double;
-    A.at[0].copy(web.anchor);
-    if (web.double) A.at[1].copy(web.anchor2);
-  } else if (web.phase === 'attached') {
-    A.released = true;
-    rate = 4;
-  } else if (zip.time >= 0 && zip.time < ZIP_AIM_TIME + 0.07) {
-    want = smoothstep01(zip.time / ZIP_AIM_TIME);
-    if (A.side !== zip.side || A.double) A.weight = Math.min(A.weight, want);
-    A.side = zip.side; A.double = false;
-    A.at[0].copy(zip.anchor);
-  }
-  A.weight = want >= A.weight ? want : A.weight + (want - A.weight) * (1 - Math.exp(-dt * rate));
-  if (A.weight < 0.002) A.weight = 0;
-  // With the feel's webLean below 1, his body leans less than all the way over to a web stuck off to one side (see
-  // webLine) and the web arm goes out to the web by the rest: the pose's arm, turned by as far as the web runs off
-  // his body's line (both arms, where both hold it)
-  const out = ent.state === 'swing' && web.phase === 'attached' && !web.double && webLean(ent) < 1;
-  if (!A.weight && !out) return false;
+  const zipping = web.phase === 'none' && zip.time >= 0 && zip.time < ZIP_AIM_TIME + 0.07;
+  const fired = web.phase !== 'none' && web.shotTime < A.shot, zipped = zipping && zip.time < A.zip;
+  const letGo = web.phase === 'none' && A.shot < Infinity;
+  A.shot = web.phase !== 'none' ? web.shotTime : Infinity;
+  A.zip = zipping ? zip.time : Infinity;
   quatOfAngles(_qChestNow, ent.pose.spine).premultiply(ent.bodyQuat);
   _qChestBack.copy(_qChestNow).invert();
-  if (out) {
-    _qSide.setFromUnitVectors(webLine(ent, _webLineChest, webLean(ent)), webLine(ent, _armDir, 1));
-    _qSide.premultiply(_qChestBack).multiply(_qChestNow);
-    _webLineChest.applyQuaternion(_qChestBack);
-  }
+  const flight = Math.max(WEB_FLIGHT_MIN, web.distance / WEB_SPEED);
+  const climb = web.phase === 'attached' && !web.double ? smoothstep01(web.climbShare) : 0;
+  // (somersaulting, his arms go round with him)
+  const upright = 1 - smoothstep01((tumbled(ent) - 0.5) / 0.9);
   for (let i = 0; i < 2; i++) {
-    const side = i === 0 ? 1 : -1;
+    const side = i === 0 ? 1 : -1, arm = A.each[i];
     const sh = ent.pose[i === 0 ? 'shL' : 'shR'], el = ent.pose[i === 0 ? 'elL' : 'elR'];
+    const onWeb = web.phase !== 'none' && (web.double || side === web.side), onZip = zipping && side === zip.side;
+    if (arm.held && !onWeb && !onZip) {
+      // Let go: the arm's own again, from just where it is and moving as it was
+      anglesOfQuat(sh, arm.shown);
+      A.spin[i].copy(arm.turn);
+      el.x = arm.el;
+      ent.poseSpeed[i === 0 ? 'elL' : 'elR'].x = Math.max(-14, Math.min(14, arm.elSpeed));
+      arm.weight = arm.speed = 0;
+    }
+    if (letGo) A.spin[i].clampLength(0, LET_GO_SPIN);
+    arm.held = onWeb || onZip;
     const keep = _armKeep[i];
     keep.x = sh.x; keep.y = sh.y; keep.z = sh.z; keep.el = el.x;
     quatOfAngles(_qArmNow, sh);
-    // (the other arm too, as far as it's on the web: riding it with both hands, or climbing it)
-    const onWeb = side === web.side ? 1 : SWING_BOTH_HANDS[web.style] ? 1 : web.climbShare;
-    if (out && onWeb > 0) {
-      // (only as far as the arm is up along the web: a hand drawn down in front of him stays in front of him)
-      const along = smoothstep01(_armRest.set(0, -1, 0).applyQuaternion(_qArmNow).dot(_webLineChest) / 0.7);
-      _qArmNow.premultiply(_qPart.copy(_qNone).slerp(_qSide, along * onWeb));
-    }
-    const at = !A.weight ? null : side === A.side ? A.at[0] : A.double ? A.at[1] : null;
-    if (at) {
+    if (arm.held) {
       // The way to it from his shoulder (near enough: it's tens of metres off), as his chest sees it
+      arm.at.copy(onZip ? zip.anchor : web.double && side !== web.side ? web.anchor2 : web.anchor);
       _armDir.set(side * 0.19, 0.48, 0).applyQuaternion(ent.bodyQuat).add(pelvis);
-      _armDir.subVectors(at, _armDir).normalize().applyQuaternion(_qChestBack);
-      // The arm as the pose has it, raised or lowered through the front onto that line, and out to the side as far
-      // as the line is: the two angles of where it points (see armChart) each go their share of the way. Coming off
-      // the web again to a hand held low, it's brought down in front of his body, as if hauling the web down. (The
-      // short way round from pointing up to pointing down swung the arm out sideways, through a T)
-      armChart(_chartNow, _armRest.set(0, -1, 0).applyQuaternion(_qArmNow));
-      armChart(_chartAim, _armDir);
-      // (an arm straight out to the side has no first angle to speak of: there it takes the line's)
-      _chartNow.x = _chartAim.x + (_chartNow.x - _chartAim.x) * smoothstep01(Math.cos(_chartNow.z) / 0.4);
-      _chartMix.x = _chartNow.x + (_chartAim.x - _chartNow.x) * A.weight;
-      _chartMix.z = _chartNow.z + (_chartAim.z - _chartNow.z) * A.weight;
-      quatOfAngles(_qArmAim, _chartMix).multiply(quatOfAngles(_qArmPose, _chartNow).invert());
-      _qArmNow.premultiply(_qArmAim);
-      // (and exactly onto it, whatever that left over)
-      _armWant.set(Math.sin(_chartMix.z), -Math.cos(_chartMix.z) * Math.cos(_chartMix.x), -Math.cos(_chartMix.z) * Math.sin(_chartMix.x));
-      if (A.weight > 0.999) _armWant.copy(_armDir);
-      _qArmNow.premultiply(_qPart.setFromUnitVectors(_armRest.set(0, -1, 0).applyQuaternion(_qArmNow), _armWant));
-      el.x += (-0.08 - el.x) * A.weight;
+      _armDir.subVectors(arm.at, _armDir).normalize().applyQuaternion(_qChestBack);
+      if (fired && onWeb) {
+        const round = _armTo.set(0, -1, 0).applyQuaternion(_qArmNow).angleTo(_armDir) / Math.PI;
+        web.aimTime = Math.max(side === web.side ? 0 : web.aimTime, HERO_MOVES.feel.webAim * (0.9 + WEB_AIM_ROUND * round));
+      }
+      if ((fired && onWeb) || zipped) arm.weight = arm.speed = 0;
+      const since = onZip ? zip.time : web.shotTime, aim = onZip ? ZIP_AIM_TIME : web.aimTime;
+      const landed = onZip ? Infinity : aim + flight;
+      let straight = 1, hold = 1;
+      if (since < landed) {
+        arm.weight = Math.max(arm.weight, smoothstep01(since / Math.max(0.02, aim)));
+        arm.speed = 0;
+      } else {
+        // On the web: as much on its line as the pose has it up the web
+        const up = Math.max(_armTo.set(0, -1, 0).applyQuaternion(quatOfAngles(_qArmPose, _target[i === 0 ? 'shL' : 'shR'])).y, _armTo.dot(_armDir));
+        const want = smoothstep01((up - 0.2) / 0.5);
+        for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 60) {
+          const h = Math.min(left, 1 / 60);
+          arm.speed = (arm.speed + (want - arm.weight) * GRIP_SPEED * GRIP_SPEED * h) / (1 + 2 * GRIP_SPEED * h);
+          arm.weight += arm.speed * h;
+        }
+        straight = 1 - smoothstep01((since - landed) / 0.35);
+        hold = 1 - climb * smoothstep01((since - landed) / 0.2);
+      }
+      const w = Math.max(0, Math.min(1, arm.weight)) * hold * upright;
+      el.x += (-0.08 - el.x) * w * straight;
+      pointArm(_qArmNow, el.x, _armDir, w, side);
     }
+    if (dt > 0) {
+      turnBetween(arm.turn, arm.shown, _qArmNow).divideScalar(dt);
+      arm.elSpeed = (el.x - arm.el) / dt;
+    }
+    arm.shown.copy(_qArmNow);
+    arm.el = el.x;
     anglesOfQuat(sh, _qArmNow);
   }
-  return true;
+}
+// Hands that share a web, laid over the posed body by bending the arms to reach. Climbing it, his hands go up and down
+// the web itself: as high on it as their poses have them up his body, and straight on its line while they hold it (the
+// one reaching past the other swings a little clear). Riding it with both hands, the other one comes up to the first as
+// the strand lands, and takes hold of the web just under it; its pose alone gets it only near the web, and late
+const CLIMB_AHEAD = 0.17;        // m: how far in front of his shoulders the web runs past him as he climbs it
+const CLIMB_CLEAR = 0.45;        // how much of the way from the web to its pose the hand that's let go moves out
+const HAND_BACK = 10;            // 1/s: how quickly a hand that lets go of such a web comes back to its pose
+const _handTo = new THREE.Vector3();
+const _handOff = new THREE.Vector3();
+const _climbFrom = new THREE.Vector3();
+const _climbUp = new THREE.Vector3();
+const _handFrom = [new THREE.Vector3(), new THREE.Vector3()];
+const _handNow = [new THREE.Vector3(), new THREE.Vector3()];
+function handsOnWeb(ent, model, dt) {
+  const A = ent.armAim, web = ent.web, rig = model.rig;
+  const on = web.phase !== 'none';
+  const riding = on && web.style === SWING_BOTH_HANDS && !web.double && web.climbShare < 0.5
+    && web.shotTime > web.aimTime + Math.max(WEB_FLIGHT_MIN, web.distance / WEB_SPEED) - SECOND_HAND_LEAD;
+  A.second = !on ? 0 : riding ? Math.min(1, A.second + dt / SECOND_HAND) : Math.max(0, A.second - dt / SECOND_HAND);
+  const climb = web.phase === 'attached' && !web.double ? smoothstep01(web.climbShare) : 0;
+  const busy = climb > 0 || A.second > 0;
+  if (!busy && !A.busy && A.back <= 0) return;
+  readBone(rig, PERSON_BONES.CHEST, _armTurn, _armV);
+  _qChestBack.copy(_armTurn).invert();
+  _armV.set(0, 0, 1).applyQuaternion(_armTurn); // (his chest's front)
+  for (let i = 0; i < 2; i++) { _handFrom[i].copy(model.hands[i]); _handNow[i].copy(model.hands[i]); }
+  if (climb > 0) {
+    const at = climbAt(web);
+    readBone(rig, PERSON_BONES.UPPER_ARM_L, _armQ[0], _armS);
+    readBone(rig, PERSON_BONES.UPPER_ARM_R, _armQ[0], _armE);
+    _climbFrom.addVectors(_armS, _armE).multiplyScalar(0.5).addScaledVector(_armV, CLIMB_AHEAD);
+    _climbUp.subVectors(web.anchor, _climbFrom).normalize();
+    _armU.set(0, 1, 0).applyQuaternion(ent.bodyQuat);
+    // (a web that comes down to him at a slant runs into him further down: his hands stop short of there)
+    const lowest = mix(0.06, -0.4, smoothstep01((_climbUp.dot(_armU) - 0.8) / 0.18));
+    for (let i = 0; i < 2; i++) {
+      const lead = (i === 0 ? 1 : -1) === at.side;
+      const free = lead ? 0 : smoothstep01(at.pull * 3) * (1 - smoothstep01(at.next * 1.4));
+      const high = Math.max(lowest, Math.min(0.58, _handOff.subVectors(_handFrom[i], _climbFrom).dot(_armU)));
+      _handTo.copy(_climbFrom).addScaledVector(_climbUp, high);
+      _handNow[i].lerp(_handTo, climb * (1 - CLIMB_CLEAR * free));
+    }
+  }
+  if (A.second > 0) {
+    const i = web.side > 0 ? 1 : 0, w = smoothstep01(A.second);
+    _handTo.subVectors(_handNow[1 - i], web.anchor).normalize().multiplyScalar(SECOND_HAND_BELOW).add(_handNow[1 - i]).sub(_handNow[i]);
+    // (by way of the front)
+    const bulge = Math.min(0.25, _handTo.length() * 0.35) * 4 * w * (1 - w);
+    _handNow[i].addScaledVector(_handTo, w).addScaledVector(_armV, bulge);
+  }
+  // (letting go of the web, they come back to their poses from where they were on it)
+  if (A.busy && !busy) A.back = 1;
+  A.busy = busy;
+  A.back = busy ? 0 : A.back * Math.exp(-dt * HAND_BACK);
+  if (A.back < 0.01) A.back = 0;
+  for (let i = 0; i < 2; i++) {
+    const off = A.each[i].off;
+    if (busy) off.subVectors(_handNow[i], _handFrom[i]).applyQuaternion(_qChestBack);
+    else _handNow[i].addScaledVector(_handOff.copy(off).applyQuaternion(_armTurn), A.back);
+  }
+  for (let i = 0; i < 2; i++) if (_handNow[i].distanceToSquared(_handFrom[i]) > 1e-8) moveHand(model, i, _handNow[i]);
+}
+// Puts a hand (0 his left, 1 his right) at a point, or as near it as the arm reaches: the elbow bends as far as that
+// takes, the way it's bent already, and the arm turns at the shoulder
+function moveHand(model, i, to) {
+  const rig = model.rig, hand = model.hands[i];
+  const upper = PERSON_BONES[ARM_BONES[i][0]], fore = PERSON_BONES[ARM_BONES[i][1]];
+  readBone(rig, upper, _armQ[0], _armS);
+  readBone(rig, fore, _armQ[1], _armE);
+  _armU.subVectors(_armS, _armE); _armF.subVectors(hand, _armE);
+  const a = _armU.length(), b = _armF.length();
+  const reach = Math.max(Math.abs(a - b) + 0.02, Math.min((a + b) * 0.998, _armS.distanceTo(to)));
+  const bent = Math.acos(Math.max(-1, Math.min(1, _armU.dot(_armF) / (a * b))));
+  const bend = Math.acos(Math.max(-1, Math.min(1, (a * a + b * b - reach * reach) / (2 * a * b))));
+  // (which way it bends: as its forearm folds forward)
+  _armLine.set(-1, 0, 0).applyQuaternion(_armQ[0]);
+  _armLine.addScaledVector(_armU, -_armLine.dot(_armU) / (a * a)).normalize();
+  _armTurn.setFromAxisAngle(_armLine, bent - bend);
+  _armF.applyQuaternion(_armTurn);
+  _armQ[1].premultiply(_armTurn);
+  _armU.negate().add(_armF).normalize();
+  _armTurn.setFromUnitVectors(_armU, _armLine.subVectors(to, _armS).normalize());
+  _armE.sub(_armS).applyQuaternion(_armTurn).add(_armS);
+  _armF.applyQuaternion(_armTurn);
+  _armQ[0].premultiply(_armTurn);
+  _armQ[1].premultiply(_armTurn);
+  rig.writeBone(upper, _armQ[0], _armS);
+  rig.writeBone(fore, _armQ[1], _armE);
+  hand.addVectors(_armE, _armF);
 }
 // A pose's turn of his whole body and its lean from the hips. The lean: his pelvis and everything above it tipped forward about the hip joints, back straight,
 // and his thighs turned back by as much, so his legs stay where the pose has them. (Bending him forward at the
@@ -3926,6 +4206,9 @@ function updateSpiderManVisuals(ent, dt, active) {
   const zipSnap = zipping(ent) ? HERO_MOVES.zip.snap : 0;
   // (and so is a climb up the web: hands going one over the other three times a second)
   const climbSnap = swinging && web.phase === 'attached' ? HERO_MOVES.climb.snap * web.climbShare : 0;
+  // (and what has to be there in time to be seen: the shock of a landing taken in his legs, the tuck of a somersault)
+  const sharp = ent.state === 'ground' && (ent.landing >= 0 || ent.brake.time >= 0 || ent.groundTime < LANDING_SHOCK) ? LANDING_SNAP
+    : ent.state === 'air' && ent.flip < 1 ? TRICK_SNAP : 0;
   // (and a crawl: a stride or two a second, followed at the crawl's own quickness and damping)
   const crawling = ent.state === 'wall';
   for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 60) {
@@ -3934,8 +4217,16 @@ function updateSpiderManVisuals(ent, dt, active) {
       const cur = ent.pose[name], want = _target[name], speed = ent.poseSpeed[name];
       const stiff = swinging ? Math.max(isLegJoint(name) ? F.swingLegStiffness : F.swingStiffness, climbSnap)
         : crawling ? Math.max(F.stiffness, HERO_MOVES.crawl.snap)
-        : zipSnap ? Math.max(F.stiffness, zipSnap) : mix(F.stiffness, Math.max(F.stiffness, GAIT_SNAP), gait);
-      const damp = 2 * (swinging ? F.damping : crawling ? HERO_MOVES.crawl.settle : mix(F.damping, GAIT_SETTLE, gait)) * stiff;
+        : zipSnap ? Math.max(F.stiffness, zipSnap) : Math.max(sharp, mix(F.stiffness, Math.max(F.stiffness, GAIT_SNAP), gait));
+      const damp = 2 * (swinging ? F.damping : crawling ? HERO_MOVES.crawl.settle : mix(sharp ? Math.max(F.damping, SHARP_SETTLE) : F.damping, GAIT_SETTLE, gait)) * stiff;
+      if (name === 'shL' || name === 'shR') {
+        const i = name === 'shL' ? 0 : 1;
+        quatOfAngles(_qArmNow, cur);
+        armWaypoint(_qArmAim, _qArmNow, quatOfAngles(_qArmPose, want), i === 0 ? 1 : -1);
+        springTurn(_qArmNow, ent.armAim.spin[i], _qArmAim, stiff, damp / (2 * stiff), h);
+        anglesOfQuat(cur, _qArmNow);
+        continue;
+      }
       speed.x += ((want.x - cur.x) * stiff * stiff - speed.x * damp) * h;
       speed.y += ((want.y - cur.y) * stiff * stiff - speed.y * damp) * h;
       speed.z += ((want.z - cur.z) * stiff * stiff - speed.z * damp) * h;
@@ -3945,8 +4236,8 @@ function updateSpiderManVisuals(ent, dt, active) {
 
   bodyOrientation(ent, _qWant);
   // (gentler in the air and on the web, where the body flows from one attitude to the next)
-  const turnRate = ent.state === 'whip' || ent.state === 'sling' ? 14 : ent.state === 'air' || ent.state === 'swing' ? 6 : 10;
-  ent.bodyQuat.slerp(_qWant, ent.flip < 1 ? 1 : 1 - Math.exp(-dt * turnRate));
+  const turnRate = ent.state === 'whip' || ent.state === 'sling' ? 14 : ent.state === 'swing' ? 8 : ent.state === 'air' ? 6 : 10;
+  turnBody(ent, _qWant, turnRate, dt);
   // For the swing camera: his up along the web (only while swinging; it settles back to level otherwise)
   if (ent.state === 'swing' && web.phase === 'attached') {
     _axis.set(web.aim.x - ent.position.x, web.aim.y - ent.position.y - 1, web.aim.z - ent.position.z).normalize();
@@ -3962,12 +4253,14 @@ function updateSpiderManVisuals(ent, dt, active) {
 
   // The skinned body, posed in world space; the hands come back for the webs
   const leaned = leanFromHips(ent);
-  const aimed = aimWebArms(ent, dt, _pelvis);
+  webArms(ent, dt, _pelvis);
   model.rig.poseFK(ent.bodyQuat, _pelvis, ent.pose, model.hands);
-  if (aimed) restoreArms(ent);
+  restoreArms(ent);
   const planted = ent.state === 'ground' || ent.state === 'wallrun' || ent.state === 'sling';
   ent.footing = planted ? ent.footing + (1 - ent.footing) * (1 - Math.exp(-dt * 14)) : 0;
   if (planted) plantFeet(ent, model, ent.footing, dt);
+  easeHips(ent, model, dt);
+  handsOnWeb(ent, model, dt);
   stepFeet(ent, model, dt);
   armsToWebs(ent, model, dt);
   applyRigToBones(model);
@@ -4047,6 +4340,9 @@ function updateSpiderManVisuals(ent, dt, active) {
     // (the slingshot's or the brake's, laid above)
   } else if (climbing > 0 && to) {
     layStrand(webs.strand2, _climbLow, _climbTop, 0, web.normal);
+  } else if (to && web.phase !== 'none' && ent.armAim.second >= 1) {
+    // (held in both hands, it runs down through the first to the second)
+    layStrand(webs.strand2, model.hands[web.side > 0 ? 1 : 0], from, 0, web.normal);
   } else if (active && web.double && web.phase !== 'none' && webShown(web, web.distance2) > 0) {
     const from2 = model.hands[web.side > 0 ? 1 : 0];
     const t = webShown(web, web.distance2);

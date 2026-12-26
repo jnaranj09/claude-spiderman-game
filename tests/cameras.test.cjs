@@ -7,6 +7,7 @@ const { loadModule } = require('./helpers/module.cjs');
 const source = readFileSync(join(__dirname, '../js/cameras.js'), 'utf8');
 
 class Vector3 {
+  lengthSq() { return this.x * this.x + this.y * this.y + this.z * this.z; }
   constructor(x = 0, y = 0, z = 0) { this.set(x, y, z); }
   set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
   copy(v) { return this.set(v.x, v.y, v.z); }
@@ -513,4 +514,57 @@ test('drawing a slingshot, the camera leads: it keeps its view as he turns to it
   camera.setCameraPreset('action');
   camera.update(1 / 60, 0);
   assert.equal(camera.aimYaw, null, 'a view fixed to him leads him nowhere');
+});
+
+test('behind Spider-Man the camera never lurches: a change of view starts gently, and a dead stop is ridden out', () => {
+  for (const preset of ['chase', 'swing']) {
+    const entity = {
+      position: new Vector3(0, 40, 0), velocity: new Vector3(0, 0, 40), heading: 0, speed: 40, type: 'spider', state: 'air',
+      chaseDistance: 6, chaseHeight: 2, cameraTargetOffset: new Vector3(0, 1, 0), cameraJolt: new Vector3()
+    };
+    const { camera } = cameraHarness(entity);
+    camera.setCameraPreset(preset);
+    const dt = 1 / 60, seen = [];
+    const run = (seconds) => {
+      for (let i = 0; i < seconds * 60; i++) {
+        entity.position.z += entity.velocity.z * dt;
+        camera.update(dt, 0);
+        seen.push(camera.currentPos.z);
+      }
+    };
+    const worst = () => {
+      let most = 0;
+      for (let i = 2; i < seen.length; i++) most = Math.max(most, Math.abs(seen[i] - 2 * seen[i - 1] + seen[i - 2]));
+      return most;
+    };
+    run(3);
+    seen.length = 0;
+    run(0.2);
+    entity.velocity.z = 0; entity.speed = 0; // into a wall
+    run(2);
+    assert.ok(worst() < 0.25, `${preset}: stopped dead from 40 m/s, the camera's own step changes by ${(worst() * 100).toFixed(0)} cm a frame`);
+    seen.length = 0;
+    run(0.2);
+    entity.position.z += 1.2; entity.cameraJolt.z = 1.2; // hauled up over a parapet
+    run(1);
+    assert.ok(worst() < 0.1, `${preset}: put 1.2 m on, ${(worst() * 100).toFixed(0)} cm`);
+    assert.equal(entity.cameraJolt.z, 0, 'taken up once');
+  }
+});
+
+test('a hard landing knocks the view down a little, and it comes back', () => {
+  const entity = {
+    position: new Vector3(0, 0, 0), velocity: new Vector3(), heading: 0, speed: 0, type: 'spider', state: 'ground',
+    chaseDistance: 6, chaseHeight: 2, cameraTargetOffset: new Vector3(0, 1, 0), impact: 0
+  };
+  const { camera } = cameraHarness(entity);
+  camera.setCameraPreset('chase');
+  for (let i = 0; i < 300; i++) camera.update(1 / 60, 0);
+  const rest = camera.currentPos.y;
+  entity.impact = 1;
+  let low = rest;
+  for (let i = 0; i < 90; i++) { camera.update(1 / 60, 0); low = Math.min(low, camera.currentPos.y); }
+  assert.equal(entity.impact, 0);
+  assert.ok(rest - low > 0.1 && rest - low < 0.6, `${(rest - low).toFixed(2)} m`);
+  assert.ok(Math.abs(camera.currentPos.y - rest) < 0.01, 'and is back');
 });

@@ -7,6 +7,10 @@ import { bryantParkLawn } from './landmarks.js';
 
 // How quickly the swing cam pans back round behind Spider-Man (rad/s): lower lags more
 const SWING_CAM_PAN = 1.4;
+const CAMERA_SHOCK = 7;          // m/s: how hard the view is knocked down by his hardest landing
+const CAMERA_KICK_MIN = 6;       // m/s: a change of speed in one frame that is a blow, not steering...
+const CAMERA_KICK_MAX = 90;      // ...and one that is no change of speed at all, but being put somewhere else
+const CAMERA_JOLT_MAX = 4;       // m: moved further than this in an instant, he has been put somewhere else, and the camera goes with him
 // The swing cam's height above Spider-Man's feet (m, at the default zoom), the same at any height: low behind him all
 // the way through the swing, looking up with him towards the sky ahead as he rises up the far side (like your head
 // following your body up at the end of a swing). As he lets go it rises above him and looks down on him, ready for the
@@ -51,6 +55,18 @@ const CAMERA_PRESETS = [
   { id: 'drone',       name: 'Auto-Director Aerial',     short: 'Director',    category: 'scenic', fov: 50 }
 ];
 
+// Moves `at` (a Vector3) towards `to` as a critically damped spring that trails it about as far as easing at `rate` (1/s) would,
+// but sets off gently: a plain ease starts every move at its fastest, a lurch whenever the framing changes at once
+function springTo(at, speed, to, rate, dt) {
+  const w = rate * 2, fade = Math.exp(-w * dt);
+  for (const axis of ['x', 'y', 'z']) {
+    const off = at[axis] - to[axis];
+    const push = (speed[axis] + w * off) * dt;
+    speed[axis] = (speed[axis] - w * push) * fade;
+    at[axis] = to[axis] + (off + push) * fade;
+  }
+}
+
 class CameraSystem {
   constructor(domElement, controllerManager) {
     this.domElement = domElement;
@@ -86,6 +102,11 @@ class CameraSystem {
     this.followEntity = null;
     this.followOffset = new THREE.Vector3();
     this.followLookOffset = new THREE.Vector3();
+    this.followSpeed = new THREE.Vector3();      // (how fast each is moving: see springTo)
+    this.followLookSpeed = new THREE.Vector3();
+    this.shock = 0;                              // m: the view knocked down by a hard landing, and how fast
+    this.shockSpeed = 0;
+    this.followLead = 0;
     this.followBaseY = 0;
     this.smoothedSpeed = 0;
     this._desiredPos = new THREE.Vector3();
@@ -522,21 +543,71 @@ class CameraSystem {
         this.followBaseY = entity.position.y;
         this.followOffset.subVectors(this.currentPos, entity.position);
         this.followLookOffset.subVectors(this.currentLookAt, entity.position);
+        this.followSpeed.set(0, 0, 0);
+        this.followLookSpeed.set(0, 0, 0);
+        this.shock = this.shockSpeed = this.followLead = 0;
+        this.followedX = entity.position.x; this.followedZ = entity.position.z; // (where he was last, and how fast he was going)
+        this.followedVx = entity.velocity?.x ?? 0; this.followedVz = entity.velocity?.z ?? 0;
+      }
+      // (hauled up over a parapet or round a corner of a wall in an instant, Spider-Man leaves the camera where it was,
+      // to ease after him: see ent.cameraJolt)
+      const jolt = spider ? entity.cameraJolt : null;
+      if (jolt && jolt.lengthSq() > 0) {
+        if (jolt.length() < CAMERA_JOLT_MAX) {
+          this.followOffset.x -= jolt.x; this.followOffset.z -= jolt.z;
+          this.followLookOffset.x -= jolt.x; this.followLookOffset.z -= jolt.z;
+        }
+      }
+      // ...and stopped or turned aside in an instant (into a wall, onto the street, taken up by a web), the camera carries
+      // on a little as it was going, and is brought round after him
+      if (spider && dt > 0) {
+        const vx = (entity.position.x - this.followedX - (jolt?.x ?? 0)) / dt, vz = (entity.position.z - this.followedZ - (jolt?.z ?? 0)) / dt;
+        const kickX = vx - this.followedVx, kickZ = vz - this.followedVz, kick = Math.hypot(kickX, kickZ);
+        if (kick > CAMERA_KICK_MIN && kick < CAMERA_KICK_MAX) {
+          for (const speed of [this.followSpeed, this.followLookSpeed]) {
+            speed.x -= kickX;
+            speed.z -= kickZ;
+          }
+        }
+        this.followedX = entity.position.x; this.followedZ = entity.position.z;
+        this.followedVx = vx; this.followedVz = vz;
+        jolt?.set(0, 0, 0);
       }
       // The swing cam eases more softly: it floats with the swing rather than locking on
       // (but locks on, see above)
-      const k = 1 - Math.exp(-dt * (this.activePresetId === 'swing' && !(entity.cameraLock > 0) ? 4.5 : 7));
+      const rate = this.activePresetId === 'swing' && !(entity.cameraLock > 0) ? 4.5 : 7;
+      const k = 1 - Math.exp(-dt * rate);
       // Spider-Man drops and climbs far faster than any vehicle (a dive tops 60 m/s): his height is followed
       // tightly, or he'd fall out of the bottom of the frame
       const ky = entity.type === 'spider' ? 1 - Math.exp(-dt * 16) : k;
       // (on the swing cam, led by most of his climb or drop: a plain ease trails him by a metre or more, which
       // left it under him all the way up every swing)
       const lead = this.activePresetId === 'swing' && entity.type === 'spider' ? (entity.velocity?.y ?? 0) * 0.8 / 16 : 0;
-      this.followBaseY += (entity.position.y + lead - this.followBaseY) * ky;
-      this.followOffset.lerp(desiredPos.sub(entity.position), k);
-      this.followLookOffset.lerp(desiredLook.sub(entity.position), k);
+      this.followLead += (lead - this.followLead) * (1 - Math.exp(-dt * 14)); // (landing, he stops dead: the view doesn't)
+      this.followBaseY += (entity.position.y + this.followLead - this.followBaseY) * ky;
+      desiredPos.sub(entity.position);
+      desiredLook.sub(entity.position);
+      if (spider) {
+        springTo(this.followOffset, this.followSpeed, desiredPos, rate, dt);
+        springTo(this.followLookOffset, this.followLookSpeed, desiredLook, rate, dt);
+      } else {
+        this.followOffset.lerp(desiredPos, k);
+        this.followLookOffset.lerp(desiredLook, k);
+      }
       this.currentPos.set(entity.position.x, this.followBaseY, entity.position.z).add(this.followOffset);
       this.currentLookAt.set(entity.position.x, this.followBaseY, entity.position.z).add(this.followLookOffset);
+      // (Spider-Man coming down hard: the view gives with the blow, and comes back)
+      if (spider) {
+        this.shockSpeed = this.shockSpeed - (entity.impact || 0) * CAMERA_SHOCK;
+        entity.impact = 0;
+        for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 60) {
+          const h = Math.min(left, 1 / 60);
+          this.shockSpeed += (-this.shock * 196 - this.shockSpeed * 17) * h;
+          this.shock = this.shock + this.shockSpeed * h;
+        }
+        this.currentPos.y += this.shock;
+        this.currentLookAt.y += this.shock * 0.8;
+      }
       this.currentPos.y = Math.max(0.55, this.currentPos.y);
     } else {
       this.followEntity = null;
