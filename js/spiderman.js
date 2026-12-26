@@ -183,7 +183,7 @@ const TRICKS = {
   // (no trick at all, really: crouched in the air, arms spread, he keeps his balance by rolling them forwards. See
   // flailPose; `flails`: and he rocks a little more one time, less another)
   flail: { time: 1.6, big: true, floats: true, upright: true, flails: true, least: 0.52,
-    pose: [[0, 'from'], [0.22, 'flail'], [0.82, 'flail'], [1, 'trickOpen']],
+    pose: [[0, 'from'], [0.22, 'flail'], [0.78, 'flail'], [1, 'trickFlailOut']],
     turn: [['x', [0, 0], [0.3, -30], [0.75, -24], [1, 0]], ['z', [0, 0], [0.34, 6], [0.7, -6], [1, 0]]] },
   // Pushing off something (a wall, the top of one, a short slingshot): the same tuck, over forwards
   front: { time: 0.64, upright: true,
@@ -3198,13 +3198,16 @@ const HERO_MOVES = {
       hipL: [-0.45, 0, 1.45], knL: [0, 0, 0], ftL: [0.2, 0, 0], hipR: [-1.55, 0, -0.35], knR: [2.35, 0, 0], ftR: [0.6, 0, 0] },
     // Keeping his balance, crouched in the air: both knees up and wide, hunched forward, arms spread. Three moments of
     // his arms rolling forwards, each round a small circle about where the first has it, one arm up as the other's down
-    // (see flailPose); the rest of him stays as it is
-    trickFlailA: { spine: [0.1222, 0, 0.05], neck: [-0.02, 0, 0], shL: [0.2855, 0.4161, 1.7063], elL: [-0.9425, 0, 0], shR: [-2.8233, 3.0076, 1.1913], elR: [-0.5, 0, 0],
-      hipL: [-1.85, 0, 0.55], knL: [2.05, 0, 0], ftL: [0.45, 0, 0], hipR: [-2.2864, 0, -1.0647], knR: [2, 0, 0], ftR: [0.65, 0, 0], lean: [0.4712, 0, 0] },
-    trickFlailB: { spine: [0.14, 0.05, 0], neck: [-0.03, -0.04, 0], shL: [0.4636, -0.063, 2.145], elL: [-0.6, 0, 0], shR: [0.2915, -0.2073, -1.3488], elR: [-0.85, 0, 0],
-      hipL: [-1.85, 0, 0.55], knL: [2.05, 0, 0], ftL: [0.45, 0, 0], hipR: [-2.2864, 0, -1.0647], knR: [2, 0, 0], ftR: [0.65, 0, 0], lean: [0.4712, 0, 0] },
-    trickFlailC: { spine: [0.11, -0.05, -0.04], neck: [-0.01, 0.04, 0], shL: [0.2853, -0.2206, 1.4347], elL: [-0.65, 0, 0], shR: [0.0284, -0.4948, -2.0608], elR: [-0.8, 0, 0],
-      hipL: [-1.85, 0, 0.55], knL: [2.05, 0, 0], ftL: [0.45, 0, 0], hipR: [-2.2864, 0, -1.0647], knR: [2, 0, 0], ftR: [0.65, 0, 0], lean: [0.4712, 0, 0] },
+    // (see flailPose), from curled up tightest to his knees coming down a little; and, coming out of it, opening on from
+    // there: arms still spread, knees still bent and wide
+    trickFlailA: { spine: [0.5934, 0, 0.05], neck: [-0.02, 0, 0], shL: [0.2855, 0.4161, 1.7063], elL: [-0.9425, 0, 0], shR: [-2.8233, 3.0076, 1.1913], elR: [-0.5, 0, 0],
+      hipL: [-1.85, 0, 0.55], knL: [2.05, 0, 0], ftL: [0.45, 0, 0], hipR: [-2.2864, 0, -1.0647], knR: [2, 0, 0], ftR: [0.65, 0, 0], lean: [0.2443, -0.1047, 0] },
+    trickFlailB: { spine: [0.2618, 0.05, 0], neck: [-0.03, -0.04, 0], shL: [0.4636, -0.063, 2.145], elL: [-0.6, 0, 0], shR: [0.2915, -0.2073, -1.3488], elR: [-0.85, 0, 0],
+      hipL: [-1.7104, 0, 0.55], knL: [2.05, 0, 0], ftL: [0.45, 0, 0], hipR: [-2.0246, 0, -0.8378], knR: [2, 0, 0], ftR: [0.65, 0, 0], lean: [0.4712, 0, 0] },
+    trickFlailC: { spine: [0.2793, -0.05, -0.04], neck: [-0.01, 0.04, 0], shL: [0.2853, -0.2206, 1.4347], elL: [-0.65, 0, 0], shR: [0.0284, -0.4948, -2.0608], elR: [-0.8, 0, 0],
+      hipL: [-0.9948, 0, 0.55], knL: [2.05, 0, 0], ftL: [0.45, 0, 0], hipR: [-1.3788, 0, -1.0647], knR: [2, 0, 0], ftR: [0.65, 0, 0], lean: [0.4712, 0, 0] },
+    trickFlailOut: { spine: [0.06, 0, 0], neck: [0, 0, 0], shL: [0.08, 0.05, 1.6], elL: [-0.65, 0, 0], shR: [-0.05, -0.1, -1.55], elR: [-0.6, 0, 0],
+      hipL: [-0.85, 0, 0.55], knL: [1.8, 0, 0], ftL: [0.5, 0, 0], hipR: [-1.2, 0, -0.85], knR: [1.85, 0, 0], ftR: [0.65, 0, 0], lean: [0.04, 0, 0] },
     // Gliding: arms spread wide and a little forward, stretching the wings to his sides, legs apart and straight
     glide: { spine: [-0.05, 0, 0], neck: [-0.6, 0, 0], shL: [-0.25, 0, 1.45], elL: [-0.08, 0, 0], shR: [-0.25, 0, -1.45], elR: [-0.08, 0, 0],
       hipL: [0.05, 0, 0.3], knL: [0.1, 0, 0], ftL: [0.7, 0, 0], hipR: [0.05, 0, -0.3], knR: [0.1, 0, 0], ftR: [0.7, 0, 0] }

@@ -1910,7 +1910,7 @@ test('after a trick he goes without for a flight or two, longer before the same 
   }
 });
 
-test('caught with nothing to hold on to, he rolls his arms forwards round where the first pose has them, the rest of him still', () => {
+test('caught with nothing to hold on to, he rolls his arms forwards round where the first pose has them, and opens out from there', () => {
   const at = (ent) => {
     const out = Object.fromEntries(spider.HERO_JOINTS.map((name) => [name, { x: 0, y: 0, z: 0 }]));
     spider.flailPose(out, { trickSide: 1, trickTime: spider.TRICKS.flail.time, ...ent });
@@ -1923,6 +1923,7 @@ test('caught with nothing to hold on to, he rolls his arms forwards round where 
   };
   const angle = (a, b) => Math.acos(Math.min(1, a.reduce((sum, v, i) => sum + v * b[i], 0)));
   // (the editor's three are the poses themselves)
+  assert.equal(spider.TRICKS.flail.pose.at(-1)[1], 'trickFlailOut');
   spider.FLAIL_SHOWN.forEach((flip, k) => {
     const pose = spider.HERO_MOVES.poses[['trickFlailA', 'trickFlailB', 'trickFlailC'][k]], out = at({ flip, trickSeed: null });
     for (const name of ['shL', 'shR']) {
@@ -1941,9 +1942,11 @@ test('caught with nothing to hold on to, he rolls his arms forwards round where 
       assert.ok(Math.min(...off) < 0.12, `${name} comes by the first pose`);
       for (let i = 1; i < arms.length; i++) assert.ok(angle(arms[i], arms[i - 1]) < 0.12, `${name} never jumps`);
     }
+    // (the rest of him stays about where the three poses have it)
     for (const name of ['lean', 'hipL', 'hipR', 'knL', 'knR']) {
-      const xs = outs.map((out) => out[name].x);
-      assert.ok(Math.max(...xs) - Math.min(...xs) < 0.02, `${name} stays`);
+      const xs = outs.map((out) => out[name].x), set = ['A', 'B', 'C'].map((k) => spider.HERO_MOVES.poses[`trickFlail${k}`][name][0]);
+      const slack = 0.02 + 0.3 * (Math.max(...set) - Math.min(...set));
+      assert.ok(Math.max(...xs) < Math.max(...set) + slack && Math.min(...xs) > Math.min(...set) - slack, `${name} stays`);
     }
   }
 });
