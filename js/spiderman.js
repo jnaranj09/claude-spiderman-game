@@ -3198,13 +3198,14 @@ const HERO_MOVES = {
       hipL: [-0.45, 0, 1.45], knL: [0, 0, 0], ftL: [0.2, 0, 0], hipR: [-1.55, 0, -0.35], knR: [2.35, 0, 0], ftR: [0.6, 0, 0] },
     // Keeping his balance, crouched in the air: both knees up and wide, hunched forward, arms spread. Three moments of
     // his arms rolling forwards, each round a small circle about where the first has it, one arm up as the other's down
-    // (see flailPose), from curled up tightest to his knees coming down a little; and, coming out of it, opening on from
+    // (see flailPose), from curled up tightest to his knees coming down a little,
+    // his chest turning with his arms and his head staying on where he's going; and, coming out of it, opening on from
     // there: arms still spread, knees still bent and wide
-    trickFlailA: { spine: [0.5934, 0, 0.05], neck: [-0.02, 0, 0], shL: [0.2855, 0.4161, 1.7063], elL: [-0.9425, 0, 0], shR: [-2.8233, 3.0076, 1.1913], elR: [-0.5, 0, 0],
+    trickFlailA: { spine: [0.5934, -0.4363, 0.05], neck: [-0.3316, 0.4363, -0.1222], shL: [0.2855, 0.4161, 1.7063], elL: [-0.9425, 0, 0], shR: [-2.8233, 3.0076, 1.1913], elR: [-0.5, 0, 0],
       hipL: [-1.85, 0, 0.55], knL: [2.05, 0, 0], ftL: [0.45, 0, 0], hipR: [-2.2864, 0, -1.0647], knR: [2, 0, 0], ftR: [0.65, 0, 0], lean: [0.2443, -0.1047, 0] },
-    trickFlailB: { spine: [0.2618, 0.05, 0], neck: [-0.03, -0.04, 0], shL: [0.4636, -0.063, 2.145], elL: [-0.6, 0, 0], shR: [0.2915, -0.2073, -1.3488], elR: [-0.85, 0, 0],
+    trickFlailB: { spine: [0.2618, -0.1396, 0], neck: [-0.03, -0.04, 0], shL: [0.4636, -0.063, 2.145], elL: [-0.6, 0, 0], shR: [0.2915, -0.2073, -1.3488], elR: [-0.85, 0, 0],
       hipL: [-1.7104, 0, 0.55], knL: [2.05, 0, 0], ftL: [0.45, 0, 0], hipR: [-2.0246, 0, -0.8378], knR: [2, 0, 0], ftR: [0.65, 0, 0], lean: [0.4712, 0, 0] },
-    trickFlailC: { spine: [0.2793, -0.05, -0.04], neck: [-0.01, 0.04, 0], shL: [0.2853, -0.2206, 1.4347], elL: [-0.65, 0, 0], shR: [0.0284, -0.4948, -2.0608], elR: [-0.8, 0, 0],
+    trickFlailC: { spine: [0.2793, -0.05, -0.04], neck: [-0.01, 0.04, 0.1047], shL: [0.2853, -0.2206, 1.4347], elL: [-0.65, 0, 0], shR: [0.0284, -0.4948, -2.0608], elR: [-0.8, 0, 0],
       hipL: [-0.9948, 0, 0.55], knL: [2.05, 0, 0], ftL: [0.45, 0, 0], hipR: [-1.3788, 0, -1.0647], knR: [2, 0, 0], ftR: [0.65, 0, 0], lean: [0.4712, 0, 0] },
     trickFlailOut: { spine: [0.06, 0, 0], neck: [0, 0, 0], shL: [0.08, 0.05, 1.6], elL: [-0.65, 0, 0], shR: [-0.05, -0.1, -1.55], elR: [-0.6, 0, 0],
       hipL: [-0.85, 0, 0.55], knL: [1.8, 0, 0], ftL: [0.5, 0, 0], hipR: [-1.2, 0, -0.85], knR: [1.85, 0, 0], ftR: [0.65, 0, 0], lean: [0.04, 0, 0] },
