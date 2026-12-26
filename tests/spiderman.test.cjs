@@ -2098,10 +2098,10 @@ const forces = (() => {
   });
 })();
 // Falling free for half a second, then a web overhead that catches him with `pull` g, for `time` s more
-function caught({ pull = 2.2, time = 1, hz = 60, feed = true } = {}) {
+function caught({ pull = 2.2, time = 1, hz = 60, feed = true, hip = -0.3, knee = 0.4 } = {}) {
   const ent = forces.createSpiderManState(0, 100, 0, 0), dt = 1 / hz, seen = [];
   ent.state = 'air';
-  Object.assign(ent.pose.hipL, { x: -0.6 }); Object.assign(ent.pose.knL, { x: 1 }); Object.assign(ent.pose.shR, { z: -0.7 });
+  Object.assign(ent.pose.hipL, { x: hip }); Object.assign(ent.pose.knL, { x: knee }); Object.assign(ent.pose.shR, { z: -0.7 });
   const web = ent.web;
   for (let i = 0; i < (0.5 + time) * hz; i++) {
     const t = i * dt;
@@ -2146,4 +2146,51 @@ test('the harder the web catches him the more he gives, the same at any frame ra
   const off = caught({ time: 1 });
   assert.ok(off.every((f) => f.hip === 0 && f.arm === 0 && f.knee === 0 && f.sink === 0));
   forces.setHeroMoves(forces.HERO_MOVES_DEFAULT);
+});
+
+test('legs pulled in are held firm, legs let hang go with the pull, and neither bounces', () => {
+  const far = (s, k) => Math.max(...s.map((f) => Math.abs(f[k])));
+  const loose = caught({ time: 3, pull: 2.6, hip: -0.5, knee: 0.3 }), tucked = caught({ time: 3, pull: 2.6, hip: -1.9, knee: 2.1 });
+  assert.ok(far(loose, 'hip') > 0.1, `dragged by the pull: ${far(loose, 'hip')}`);
+  assert.ok(far(tucked, 'hip') < 0.35 * far(loose, 'hip'), `held at his chest: ${far(tucked, 'hip')} against ${far(loose, 'hip')}`);
+  assert.ok(far(tucked, 'knee') < 0.08, `${far(tucked, 'knee')}`);
+  // (once the web has him: out with the pull, and back, not back past his pose and out again)
+  for (const seen of [loose, tucked]) {
+    const after = seen.filter((f) => f.tight >= 0), top = after.reduce((best, f) => (f.hip > best.hip ? f : best)), back = after.filter((f) => f.tight > top.tight);
+    assert.ok(Math.min(...back.map((f) => f.hip)) > -0.25 * top.hip - 0.01, `${Math.min(...back.map((f) => f.hip))} after ${top.hip}`);
+  }
+});
+
+test('he sees the ground and a wall coming, and only what he is really about to hit', () => {
+  const controllers = world([]), ent = spiderEntity(0, 12, 0, 0);
+  ent.state = 'air';
+  ent.velocity.set(0, 0, 4);
+  const seen = [];
+  for (let i = 0; ent.state === 'air' && i < 600; i++) { spider.updateSpiderMan(controllers, ent, 1 / 60); seen.push(ent.landIn); }
+  assert.equal(ent.state, 'ground');
+  assert.equal(seen[0], Infinity, 'too far off yet');
+  const ready = seen.filter((t) => t < Infinity).length / 60;
+  assert.ok(ready > 0.4 && ready < 0.6, `about half a second's notice: ${ready}`);
+  assert.ok(seen.at(-2) < 0.04, `down when he said he would be: ${seen.at(-2)}`);
+  const at = (vx, vz) => {
+    const e = spiderEntity(5, 30, 0, Math.PI / 2);
+    e.state = 'air';
+    e.velocity.set(vx, 0, vz);
+    spider.updateSpiderMan(world(tower()), e, 1 / 60);
+    return [e.wallIn, e.wallOn];
+  };
+  assert.ok(at(20, 0)[0] < 0.5 && at(20, 0)[1] > 0.9, `a wall square ahead: ${at(20, 0)}`);
+  assert.equal(at(-20, 0)[0], Infinity, 'one behind him');
+});
+
+test('jumping, he is off at once, but seen to push first, and then caught up; the button loses nothing', () => {
+  const controllers = world([]), ent = spiderEntity(0, 0, 0, 0);
+  step(controllers, ent, 0.3, {});
+  step(controllers, ent, 1 / 60, { up: true });
+  assert.equal(ent.state, 'air');
+  assert.ok(ent.position.y > 0.1 && Math.abs(ent.pushBelow - ent.position.y) < 1e-6, 'risen, and drawn with his feet still down');
+  let most = 0;
+  for (let i = 0; i < 30; i++) { step(controllers, ent, 1 / 60, {}); most = Math.max(most, ent.pushBelow); }
+  assert.ok(most > 0.5 && most < 1.6, `${most}`);
+  assert.equal(ent.pushBelow, 0);
 });

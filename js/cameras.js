@@ -584,7 +584,8 @@ class CameraSystem {
       // left it under him all the way up every swing)
       const lead = this.activePresetId === 'swing' && entity.type === 'spider' ? (entity.velocity?.y ?? 0) * 0.8 / 16 : 0;
       this.followLead += (lead - this.followLead) * (1 - Math.exp(-dt * 14)); // (landing, he stops dead: the view doesn't)
-      this.followBaseY += (entity.position.y + this.followLead - this.followBaseY) * ky;
+      // (jumping, not before he's seen to leave the ground: see jumpLag in spiderman.js)
+      this.followBaseY += (entity.position.y - (spider ? entity.pushBelow ?? 0 : 0) + this.followLead - this.followBaseY) * ky;
       desiredPos.sub(entity.position);
       desiredLook.sub(entity.position);
       if (spider) {

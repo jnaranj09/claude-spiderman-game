@@ -229,7 +229,12 @@ feels as the simulation moves him: nothing in free flight, two to four times his
 gathered while the strand still hangs in a curve; as it snaps tight the pull runs down him, shoulder, hips, knees, feet,
 each a moment after the last, stretching him out while his weight drops on and is hauled back; his free limbs swing on as
 weights on joints, held to the pose by muscle that braces under load; and let go, everything springs back up. A steady
-pull leaves him exactly in the pose. **Landing fast** (over 18 m/s across the ground), he sticks a web from each hand to the floor behind him and they stop
+pull leaves him exactly in the pose. How much a limb gives is up to his muscles, read off the pose itself (`firmLeg`, `firmArm`): legs pulled in are held firm and go round
+with him as one block; stretched out, and most of all on a long web, he gives himself over to the pull in one line. Nothing swings to
+and fro on its own. **Off the web** the same goes for his own weight (`body.weight`): he looks half a second ahead (`lookAhead`) and gets
+his feet under him to land, or up ahead of him for a wall; his legs give to the landing and push back up; jumping, he leaves the ground
+at once, as the button asks, but is drawn bending and pushing with his feet still down for a tenth of a second (`jumpLag`; the camera waits with him); and he leans into
+setting off and back against stopping. **Landing fast** (over 18 m/s across the ground), he sticks a web from each hand to the floor behind him and they stop
 him within a few metres (with the stick held, down to a pace he runs on from). Each swing is ridden one of four ways,
 picked as the web is thrown: usually legs trailing down the arc and kicked forward from the bottom on. Each way is two
 poses (going down, going up) and its own timing for the change between them (`HERO_MOVES.swing`: where along the arc

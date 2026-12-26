@@ -309,6 +309,15 @@ const MOVES = [
     time: { label: 'Rising to falling', min: -9, max: 9, fmt: (u) => (u < -1 ? 'rising' : u > 1 ? 'falling' : 'top') }, set: inAir('float'), air: 'float' },
   { id: 'airArrow', label: 'Between webs: arrow', poses: ['airArrow', 'airSpread'], at: [-9, 9], sided: true,
     time: { label: 'Rising to falling', min: -9, max: 9, fmt: (u) => (u < -1 ? 'rising' : u > 1 ? 'falling' : 'top') }, set: inAir('arrow'), air: 'arrow' },
+  { id: 'push', label: 'Pushing off (a jump, off a wall)', poses: ['airPush'], sided: true,
+    set: (ent, u, side) => { ent.position.set(0, 1.2, 0); ent.state = 'air'; ent.nextSide = side; ent.velocity.set(0, 9, 8); ent.pushed = 0.1; },
+    note: 'The long line he makes for a moment as he pushes off, before he goes into how he carries himself in the air. In the game his knees bend first, with his feet still down.' },
+  { id: 'land', label: 'About to land', poses: ['airLand'], sided: true,
+    set: (ent, u, side) => { ent.position.set(0, 1.2, 0); ent.state = 'air'; ent.nextSide = side; ent.velocity.set(0, -12, 6); ent.landIn = 0.02; },
+    note: 'In the last third of a second of a fall he gets his feet under him, ready to take the landing. He then lands into the run, the crouch, the web brake or the knee and fist.' },
+  { id: 'meetwall', label: 'About to hit a wall', poses: ['airWall'], sided: true,
+    set: (ent, u, side) => { ent.position.set(0, 1.2, 0); ent.state = 'air'; ent.nextSide = side; ent.velocity.set(0, -2, 16); ent.wallIn = 0.02; ent.wallOn = 1; },
+    note: 'Flying straight at a wall, he swings his feet up ahead of him to take it. Coming in along a wall he doesn\u2019t: he runs straight on.' },
   { id: 'dive', label: 'Dive', poses: ['diveSwan', 'diveDart'], at: [8, 34],
     time: { label: 'Fall speed', min: 8, max: 34, fmt: (u) => `${Math.round(u)} m/s` },
     set: (ent, u) => { ent.position.set(0, 1.2, 0); ent.state = 'air'; ent.diving = true; ent.velocity.set(0, -u, 4); } },
@@ -351,7 +360,7 @@ const MOVES = [
 const POSE_LABEL = {
   stand: 'Standing', crouch: 'Start (undrawn)', slingBrace: 'Braced (drawn)', perch: 'Perch', brake: 'Brake', heroLanding: 'Knee and fist', wallPerch: 'Perched', wallZip: 'Reaching', wallZipPull: 'Hauled through',
   swingPumpDown: 'Going down', swingPumpUp: 'Going up', swingTuckDown: 'Knees coming up (down)', swingTuckUp: 'Crouch, web hand low (up)', swingStrideDown: 'Mid-step (down)', swingStrideUp: 'High kick (up)', swingLayoutDown: 'Arched, legs trailing (down)', swingLayoutUp: 'One knee up (up)',
-  airReach: 'Rising: reach', airFloat: 'Top: float', airArrow: 'Arrow', airSpread: 'Falling: spread', diveSwan: 'Swan (slow)', diveDart: 'Dart (fast)',
+  airPush: 'Pushing off', airLand: 'Feet reaching for the ground', airWall: 'Feet up to the wall', airReach: 'Rising: reach', airFloat: 'Top: float', airArrow: 'Arrow', airSpread: 'Falling: spread', diveSwan: 'Swan (slow)', diveDart: 'Dart (fast)',
   swingClimbReach: 'Reaching (this hand up the web)', swingClimbMid: 'Mid-pull (elbow bent)', swingClimbPull: 'Hauled (hand at his chest)',
   crawlUp: 'Climbing & sideways', crawlDown: 'Head first down',
   zip: 'Reaching (start)', zipPull: 'Hauled through (end)', glide: 'Glide',
@@ -502,7 +511,8 @@ const FEEL_ROWS = [
 // (what the web's pull does to him, over the poses: see HERO_MOVES.body)
 const BODY_ROWS = [
   ['snap', 'Jerk as the web pulls tight', 0, 200, 1, '%'], ['trail', 'Limbs trail and swing on', 0, 200, 1, '%'],
-  ['stretch', 'Stretched by the pull, gathered without it', 0, 200, 1, '%'], ['sway', 'Whole body swings into line', 0, 200, 1, '%']
+  ['stretch', 'Stretched by the pull, gathered without it', 0, 200, 1, '%'], ['sway', 'Whole body swings into line', 0, 200, 1, '%'],
+  ['firm', 'Muscles: pulled-in limbs held firm', 0, 200, 1, '%'], ['weight', 'Weight on foot: jumps, landings, stops', 0, 100, 1, '%']
 ];
 // When along the arc a two-pose swing changes from one pose to the other (arc: -1 .. 1; shown as shares of it)
 const SWING_ROWS = [
@@ -681,8 +691,8 @@ function buildControls() {
   // (the crawl follows its own snap and settle, above, not the feel's)
   if (!move.crawl && !move.onWall) box.append(section('Feel of the motion', FEEL_ROWS.map((r) => tableRow(HERO_MOVES.feel, r)), false,
     'Applies to every move. Snap: how fast his joints get to a pose. Settle: below 1 they overshoot a little and settle, lower is bouncier. Both only show when the pose changes suddenly: on a swing or between webs press Play a whole swing; on a held pose, Replay into pose. Lean into turns and Head leads turns show with Turning on.'));
-  if (move.web || move.air) box.append(section('The web’s pull on his body', BODY_ROWS.map((r) => tableRow(HERO_MOVES.body, r)), false,
-    'What the swing does to him, on top of the poses: loose before the web is tight, jerked long as it catches, loose again as he lets go. It shows in the game and when you press Play a whole swing; a held pose is always exactly as you set it. 100% is as it’s meant, 0% none of it.'));
+  if (move.web || move.air || ['push', 'land', 'meetwall', 'hero', 'brake', 'gait'].includes(move.id)) box.append(section('What the forces do to his body', BODY_ROWS.map((r) => tableRow(HERO_MOVES.body, r)), false,
+    'What the swing does to him, on top of the poses: loose before the web is tight, jerked long as it catches, loose again as he lets go. It shows in the game and when you press Play a whole swing; a held pose is always exactly as you set it. Legs pulled in are held firm, legs stretched out go with the pull: Muscles sets how much. Weight is for his jumps, landings, setting off and stopping, in the game only. 100% is as it’s meant, 0% none of it.'));
 }
 function buildPoseKeys() {
   const keys = $('poseKeys'); keys.textContent = '';
@@ -783,6 +793,7 @@ function placeCamera(dt) {
 function resetEnt() {
   ent.state = 'ground'; ent.position.set(0, 0, 0); ent.velocity.set(0, 0, 0); ent.heading = 0; ent.crouch = 0; ent.speed = 0;
   ent.web.phase = 'none'; ent.web.climbHands = ent.web.climbStop = -1; ent.web.climbShare = 0; ent.zip.time = ent.zip.anim = -1; ent.flip = 1; ent.gliding = ent.diving = false; ent.landing = -1;
+  ent.landIn = ent.wallIn = ent.pushed = Infinity; ent.pushLag = ent.pushBelow = 0;
   ent.sling.phase = 'none'; ent.sling.draw = 0; ent.perch.on = ent.perch.going = false; ent.stickYaw = null;
   ent.animState = 'air';
 }
