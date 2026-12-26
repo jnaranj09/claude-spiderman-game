@@ -153,9 +153,58 @@ const SLING_STEP_AT = 0.13;       // m: how far a foot gets from where his pose 
 const SLING_STEP_APART = 0.17;    // m: how near the other foot it can come down, side to side
 const HERO_LANDING_FALL = 15 * KICK; // m/s: landing from a fall faster than this (a drop of 5 m or so), he lands on a knee and a fist
 const HERO_LANDING_HOLD = 0.6;    // s: and holds it this long (or until he's moving off)
-const FLIP_TIME = 0.7;            // s: a somersault
-const TRICKS = ['front', 'back', 'twist']; // tucked, forwards or backwards; or stretched out, forwards with a full twist
+// The tricks he does between webs. Each is a little choreography: the poses he goes through (`pose`: [when, one of
+// HERO_MOVES.poses], `when` from 0 to 1, ready for the next web; 'from' is however he was as it began), and turns laid
+// one on the other (`turn`: [axis, [when, degrees], ...]: x head over heels, + forwards; y about his own length; z over
+// sideways). He turns fastest while he's tightest, slows as he opens out, and ends on whole turns. `time` is how long
+// it takes (s); a big one can be done in as little as `least` (or TRICK_HURRY) of that.
+// What he can do depends on how he got into the air, as it does for a gymnast. Letting go of a web is a high bar's
+// flyaway: his feet are already swinging up ahead of him, so he goes on over backwards, and every trick off a web
+// begins in the same shape (trickOff) and with the turn the swing gave him (`carries`: it starts already going).
+// Running off a roof his arms go up and he goes over forwards
+const TRICKS = {
+  // Quick, off a web: fits before the next one, thrown straight after
+  tuck: { time: 0.66, carries: true,
+    pose: [[0, 'from'], [0.16, 'trickOff'], [0.34, 'trickTuck'], [0.56, 'trickTuck'], [0.74, 'trickStar'], [0.86, 'trickStar'], [1, 'trickOpen']],
+    turn: [['x', [0, 0], [0.14, -22], [0.28, -78], [0.64, -295], [0.82, -346], [1, -360]]] },
+  // (only off a swing that was turning: it carries that spin on)
+  kick: { time: 0.62, carries: true,
+    pose: [[0, 'from'], [0.17, 'trickKickIn'], [0.32, 'trickKickOut'], [0.74, 'trickKickOut'], [1, 'trickOpen']],
+    turn: [['x', [0, 0], [0.3, -20], [0.75, -20], [1, 0]], ['y', [0, 0], [0.7, -318], [1, -360]], ['z', [0, 0], [0.35, 30], [0.75, 26], [1, 0]]] },
+  // Big, off a web he isn't following with another at once: one long backflip, stretched out
+  layout: { time: 1.4, big: true, carries: true,
+    pose: [[0, 'from'], [0.08, 'trickOff'], [0.24, 'trickArch'], [0.8, 'trickArch'], [1, 'trickFall']],
+    turn: [['x', [0, 0], [0.12, -32], [0.4, -165], [0.62, -228], [1, -360]]] },
+  // (half of one, and there he stays, falling head down, loose, until he zips himself out of it: `zip`, when. With
+  // nothing to zip to, he goes on round by himself)
+  leap: { time: 1.5, big: true, carries: true, zip: 0.64, least: 0.62,
+    pose: [[0, 'from'], [0.08, 'trickOff'], [0.26, 'trickFall'], [0.72, 'trickFall'], [1, 'trickOpen']],
+    turn: [['x', [0, 0], [0.1, -26], [0.36, -165], [0.66, -196], [1, -360]]] },
+  // (an easy run on thin air: `strides` of it a second, so with less time he takes fewer, not quicker ones)
+  jog: { time: 1.5, big: true, floats: true, upright: true, strides: 1.15, least: 0.55,
+    pose: [[0, 'from'], [0.16, 'jog'], [0.84, 'jog'], [1, 'trickOpen']],
+    turn: [['x', [0, 0], [0.25, -20], [0.8, -18], [1, 0]]] },
+  // Pushing off something (a wall, the top of one, a short slingshot): the same tuck, over forwards
+  front: { time: 0.64, upright: true,
+    pose: [[0, 'from'], [0.12, 'trickReach'], [0.27, 'trickTuck'], [0.54, 'trickTuck'], [0.7, 'trickStar'], [0.86, 'trickStar'], [1, 'trickOpen']],
+    turn: [['x', [0, 0], [0.14, 24], [0.28, 85], [0.64, 292], [0.82, 345], [1, 360]]] },
+  // Off his feet at a run, or off a slingshot, with a long way to go: stretched out, over forwards, with two twists
+  twist: { time: 1.35, upright: true,
+    pose: [[0, 'from'], [0.12, 'trickReach'], [0.27, 'trickPencil'], [0.66, 'trickPencil'], [0.8, 'trickStar'], [1, 'trickOpen']],
+    turn: [['x', [0, 0], [0.14, 26], [0.45, 175], [0.8, 318], [1, 360]], ['y', [0, 0], [0.16, 10], [0.7, 655], [0.84, 712], [1, 720]]] }
+};
+const BIG_TRICKS = Object.keys(TRICKS).filter((name) => TRICKS[name].big);
+const FLOAT_TRICKS = BIG_TRICKS.filter((name) => TRICKS[name].floats); // (those that need no spin to begin with, which is all he can go into in mid-flight)
+const TRICK_SHARE = 0.55;         // how often a quick one comes of letting go of a web
+const TRICK_SPEED = 20;           // m/s: and how fast that has to fling him
+const TRICK_TURN = 0.5;           // rad/s: a swing turning at least this fast as he lets go spins him off it (one going straight turns at 0.35 at most, a steered one at 0.6 to 1.3)
+const TRICK_RUN = 7;             // m/s: and how fast he has to run off a roof for the one he does off his feet
+const TRICK_WAIT = 0.3;           // s: hands free for this long with nothing going on, he goes for one in mid-flight...
+const TRICK_COAST = 0.8;          // s: ...or, if he's lately been left this long between webs, for a big one as he lets go
+const TRICK_HURRY = 0.7;          // (a big one's shortest, as a share of its time)
+const TRICK_SPARE = 0.15;         // s: what he keeps in hand above the street or a roof
 const TUMBLE_OUT = 10;            // 1/s: how quickly he comes out of one that's broken off
+const TUMBLE_MIDDLE = 0.16;       // m: he turns about his middle, this far above his hips
 const AIR_STYLES = ['reach', 'float', 'arrow']; // how he carries himself between webs (see airPose)
 const CROUCH_PELVIS = 0.5;        // m: the pelvis above the floor in it
 const SWING_STYLES = ['tuck', 'stride']; // the other ways he rides a web (see nextSwingStyle)
@@ -168,7 +217,9 @@ const GAIT_SNAP = 19;            // how quickly his joints follow the walk and r
 const GAIT_SETTLE = 0.72;        // and the damping they follow it with
 const LANDING_SNAP = 17;         // and how quickly they give as he lands, which is a blow, not a change of pose...
 const LANDING_SHOCK = 0.3;       // ...for this long after it (s; longer down on a knee, or held back by his webs)
-const TRICK_SNAP = 11;           // and how quickly he tucks for a somersault
+const TRICK_SNAP = 20;           // and how quickly he goes from one shape of a trick to the next...
+const TRICK_CARRY = 0.3;         // (and how much of a trick's first turn he has from the start, off a web: the rest builds on what the swing itself gave him)
+const TRICK_EASE = 9;            // ...and, to begin with, into it
 const SHARP_SETTLE = 0.75;       // and the damping of both
 const LET_GO_SPIN = 7;           // rad/s: the most his arms carry on with as they let go of a web
 const SPLATS = 8;
@@ -845,7 +896,13 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     // looking down (on), where, and the time left for a second click to make a double
     perch: { going: false, on: false, x: 0, z: 0, heading: 0, click: 0, time: 0 },
     flip: 1,
-    trick: 'front', // (which one: see startTrick)
+    trick: 'tuck', trickSide: 1, trickTime: 1, // (which one, turned which way, and how long it takes: see startTrick)
+    trickFrom: null, // (and the pose he went into it from)
+    bigTrick: '',   // the last of the big ones
+    tookOff: false, // off his feet, and nothing since
+    swingTurn: 0,   // rad/s: how fast the swing he's on is turning (+ to his left)
+    freeTime: 0,    // s: with his hands free and nothing going on
+    flown: -1, coast: 0.6, // s: since he let go of the last web; and how long he's been left between webs lately
     impact: 0,      // how hard he has just come down (0 .. 1), for the follow camera to take up (see cameras.js)
     crouch: 0,
     // (for the look: how far off the floor a running stride's flight has him, and how firmly his feet are placed)
@@ -864,7 +921,7 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     // how fast, and, broken off by a web or a landing, the angle he comes out of it to. See turnBody)
     carryQuat: new THREE.Quaternion(),
     carrySpin: new THREE.Vector3(),
-    tumble: { angle: 0, speed: 0, to: 0, on: false, trick: 'front' },
+    tumble: { trick: 'tuck', side: 1, on: false, angle: [0, 0, 0], speed: [0, 0, 0], to: [0, 0, 0] }, // (each of the trick's turns, rad)
     // Moved bodily in an instant (over a parapet, round a corner): how far, for the figure and for the camera to take up
     // smoothly, each in its own time (see easeHips, and cameras.js)
     jolt: new THREE.Vector3(),
@@ -981,8 +1038,10 @@ function resetSpiderMan(ent) {
   ent.bodyQuat.setFromAxisAngle(UP, ent.heading);
   ent.carryQuat.copy(ent.bodyQuat);
   ent.carrySpin.set(0, 0, 0);
-  ent.tumble.angle = ent.tumble.speed = 0;
-  ent.tumble.on = false;
+  endTumble(ent.tumble);
+  ent.swingTurn = ent.freeTime = 0;
+  ent.tookOff = false;
+  ent.flown = -1;
   ent.jolt.set(0, 0, 0);
   ent.cameraJolt.set(0, 0, 0);
   ent.hips.state = '';
@@ -1348,11 +1407,73 @@ function attachWhip(ent) {
   web.splat = ent.webs ? stickSplat(ent, web.anchor, web.normal, true) : null;
 }
 
-// Flung through the air fast enough, he shows off: one of TRICKS, not the same one twice running
-function startTrick(ent) {
+// Flung through the air fast enough, he shows off: one of TRICKS (`side`: -1 mirrors it), in `time` seconds
+function startTrick(ent, name = 'front', side = 1, time = TRICKS[name].time) {
   ent.flip = 0;
-  const others = TRICKS.filter((trick) => trick !== ent.trick);
-  ent.trick = others[Math.floor(Math.random() * others.length)];
+  ent.trick = name;
+  ent.trickSide = side;
+  ent.trickTime = time;
+  ent.trickFrom = null;
+  ent.tookOff = false;
+  ent.freeTime = TRICK_WAIT - 0.1 - time; // (and straight on into another, if he's still left to it)
+}
+
+// (a trick off a web is mirrored for the hand that let go of it)
+function webSide(ent) {
+  return ent.web.side > 0 ? 1 : -1;
+}
+
+// How long he'll be in the air, if nobody does anything about it: to the street, or to a roof under where he's going
+function airTimeLeft(controllers, ent) {
+  const p = ent.position, v = ent.velocity;
+  let floor = -Infinity;
+  for (const t of [0, 0.5, 1]) floor = Math.max(floor, groundAt(controllers, p.x + v.x * t, p.z + v.z * t, p.y));
+  return (v.y + Math.sqrt(v.y * v.y + 2 * GRAVITY * Math.max(0, p.y - floor))) / GRAVITY;
+}
+
+// One of `tricks`, not the last one again, if there's the time for it: `left` seconds of it, at most
+function startBigTrick(controllers, ent, tricks, left = Infinity) {
+  const time = Math.min(left, airTimeLeft(controllers, ent) - TRICK_SPARE);
+  const fit = tricks.filter((name) => name !== ent.bigTrick && TRICKS[name].time * (TRICKS[name].least || TRICK_HURRY) <= time);
+  if (!fit.length) return false;
+  ent.bigTrick = fit[Math.floor(Math.random() * fit.length)];
+  startTrick(ent, ent.bigTrick, webSide(ent), Math.min(time, TRICKS[ent.bigTrick].time));
+  return true;
+}
+
+// The trick that goes with a take-off, if there's the time for it
+function startTwist(controllers, ent) {
+  const time = Math.min(TRICKS.twist.time, airTimeLeft(controllers, ent) - TRICK_SPARE);
+  if (time < TRICKS.twist.time * TRICK_HURRY) return false;
+  startTrick(ent, 'twist', webSide(ent), time);
+  return true;
+}
+
+// In the air, his hands free: carries on with the trick he's in, or waits for the next web and, if it doesn't come,
+// goes for one he can start in mid-flight
+function airTricks(controllers, ent, held, dt) {
+  const { zip, web } = ent;
+  if (ent.flip < 1) {
+    const before = ent.flip, at = TRICKS[ent.trick].zip;
+    ent.flip = Math.min(1, ent.flip + dt / ent.trickTime);
+    // (head down on his back: a web ahead pulls him round, the right way up again. It doesn't count as one of the
+    // three he can zip in a row)
+    if (at && before < at && ent.flip >= at && ent.state === 'air' && web.phase === 'none' && !ent.gliding && !ent.diving && webZip(controllers, ent)) zip.chain--;
+  }
+  if (ent.state === 'air' && ent.flown >= 0) ent.flown += dt;
+  const free = ent.state === 'air' && web.phase === 'none' && !held && !ent.gliding && !ent.diving && zip.pull <= 0 && zip.anim < 0;
+  if (ent.state !== 'air' || web.phase !== 'none') ent.tookOff = false;
+  ent.freeTime = free ? ent.freeTime + dt : Math.min(0, ent.freeTime);
+  if (!free) { if (ent.flip >= 1) ent.freeTime = 0; return; }
+  // Run off a roof, or jumped off it: with the way down to do it in, the trick that goes with a take-off
+  if (ent.tookOff && ent.flip >= 1 && ent.freeTime >= 0.06) {
+    ent.tookOff = false;
+    if (Math.hypot(ent.velocity.x, ent.velocity.z) > TRICK_RUN) startTwist(controllers, ent);
+  }
+  if (ent.flip >= 1 && ent.freeTime >= TRICK_WAIT) {
+    ent.freeTime = TRICK_WAIT - 0.1; // (no time for one: he looks again in a tenth of a second)
+    startBigTrick(controllers, ent, FLOAT_TRICKS);
+  }
 }
 
 function releaseWeb(controllers, ent, boost) {
@@ -1370,12 +1491,18 @@ function releaseWeb(controllers, ent, boost) {
     const fwd = RELEASE_BOOST_FWD * (web.double ? DOUBLE_BOOST : 1);
     v.x += dir.x * fwd;
     v.z += dir.z * fwd;
-    if (v.length() > 20 && Math.random() < 0.55) startTrick(ent);
+    // (what he shows off with: the spin of a swing that was turning goes on, whichever way it was; left to himself
+    // between webs lately, a big one; or a quick one, now and then)
+    if (v.length() > TRICK_SPEED) {
+      if (Math.abs(ent.swingTurn) > TRICK_TURN) startTrick(ent, 'kick', ent.swingTurn > 0 ? -1 : 1);
+      else if (!(ent.coast >= TRICK_COAST && startBigTrick(controllers, ent, BIG_TRICKS, ent.coast * 1.1)) && Math.random() < TRICK_SHARE) startTrick(ent, 'tuck', webSide(ent));
+    }
   }
   web.phase = 'none';
   web.whip = false;
   releaseSplat(ent);
   if (ent.state === 'swing' || ent.state === 'whip') ent.state = 'air';
+  ent.flown = 0;
   ent.webCooldown = 0.16;
 }
 
@@ -1676,6 +1803,7 @@ function groundJump(ent) {
   ent.state = 'air';
   ent.webCooldown = 0.12;
   ent.sling.wait = 0;
+  ent.tookOff = true;
 }
 
 // The slingshot's web from one hand (s: 1 his left, -1 his right): a fan of rays ahead and out to that side, aimed
@@ -1775,8 +1903,8 @@ function launchSling(controllers, ent) {
   const pitch = Math.max(0.3, Math.min(0.95, Math.atan2((a.y + b.y) * 0.5 - p.y - 1.1, ahead) * 0.8 + 0.15));
   ent.velocity.set(fx * Math.cos(pitch) * speed, Math.sin(pitch) * speed, fz * Math.cos(pitch) * speed);
   ent.state = 'air';
-  if (pull > 0.5) startTrick(ent);
-  else ent.flip = 1;
+  if (pull <= 0.5) ent.flip = 1;
+  else if (!startTwist(controllers, ent)) startTrick(ent);
   ent.webCooldown = 0.25;
   dropSling(ent);
 }
@@ -1855,7 +1983,7 @@ function updateSpiderMan(controllers, ent, dt) {
   // throws a web first)
   if (zip.anim >= 0) zip.anim = ent.state !== 'air' || (zip.time < 0 && web.phase !== 'none') || zip.anim + dt > HERO_MOVES.zip.time ? -1 : zip.anim + dt;
   ent.crouch = Math.max(0, ent.crouch - dt * 3);
-  if (ent.flip < 1) ent.flip = Math.min(1, ent.flip + dt / FLIP_TIME);
+  airTricks(controllers, ent, held, dt);
 
   // --- Web lifecycle -----------------------------------------------------------------------------------------
   if (web.phase !== 'none') {
@@ -1867,6 +1995,8 @@ function updateSpiderMan(controllers, ent, dt) {
     if (before <= aim && web.shotTime > aim && typeof ent.onWebShot === 'function') ent.onWebShot(web.distance);
   }
   if (web.phase === 'shooting') {
+    // (how long he was left between webs, for airTricks)
+    if (ent.flown >= 0) { ent.coast += (Math.min(ent.flown, 1.6) - ent.coast) * 0.6; ent.flown = -1; }
     web.travelled += WEB_SPEED * dt;
     if (!held) web.phase = 'none';
     else if (web.travelled >= (web.double ? Math.max(web.distance, web.distance2) : web.distance)) {
@@ -1977,6 +2107,7 @@ function updateSpiderMan(controllers, ent, dt) {
   // --- Movement per state ------------------------------------------------------------------------------------
   _before.copy(p);
   _paceBefore.copy(v);
+  const headedBefore = ent.heading;
   const swungBefore = ent.state === 'swing' || ent.state === 'whip';
   if (ent.state === 'ground') {
     // Turn to face where the stick points (quickly: a full about-face takes a third of a second), easing off the
@@ -2039,6 +2170,7 @@ function updateSpiderMan(controllers, ent, dt) {
       v.set(0, 0, 0);
     } else if (ground < p.y - 0.4) {
       ent.state = 'air'; // ran off a roof or a ledge
+      ent.tookOff = true;
     } else {
       p.y = ground;
     }
@@ -2659,6 +2791,9 @@ function updateSpiderMan(controllers, ent, dt) {
     if (!round) ent.state = 'air';
   }
 
+  // How fast the swing is turning him, for the trick he lets go into
+  if (ent.state === 'swing' || ent.state === 'whip') ent.swingTurn += (angleDiff(ent.heading, headedBefore) / dt - ent.swingTurn) * (1 - Math.exp(-dt / 0.15));
+  else if (ent.state !== 'air') ent.swingTurn = 0;
   // A zip's pull only carries him through the air: landing, a new swing or a wall ends it (and lets him zip again)
   if (ent.state !== 'air') {
     ent.diving = ent.gliding = false;
@@ -3016,9 +3151,41 @@ const HERO_MOVES = {
     // thrown forward, chest through and legs trailing
     zipPull: { spine: [0.8552, -0.35, -0.3491], neck: [-1.0647, -0.0175, 0.384], shL: [-0.7679, 0, -0.0698], elL: [-0.0175, 0, 0], shR: [0.1222, 0.1745, -1.2043], elR: [-0.5411, 0, 0],
       hipL: [-2.618, 0, 1.4137], knL: [1.9548, 0, 0], ftL: [0.7, 0, 0], hipR: [-2.1118, 0, -0.6807], knR: [2.2166, 0, 0], ftR: [0.7, 0, 0], lean: [0.1396, 0, 0] },
-    // The tucked somersault after a fast release
-    flip: { spine: [0.5, 0, 0], neck: [0.3, 0, 0], shL: [-1.3, 0, 0.3], elL: [-1.4, 0, 0], shR: [-1.3, 0, -0.3], elR: [-1.4, 0, 0],
-      hipL: [-1.9, 0, 0.1], knL: [2.3, 0, 0], ftL: [0.5, 0, 0], hipR: [-1.9, 0, -0.1], knR: [2.3, 0, 0], ftR: [0.5, 0, 0] },
+    // The shapes of the tricks between webs (see TRICKS). Letting go of a web, which they all go through: the web hand
+    // still up where it was, the other coming up to it, his hips and long legs swung on ahead of him
+    trickOff: { spine: [-0.1, 0, 0], neck: [-0.1, 0, 0], shL: [-2.7, 0, 0.3], elL: [-0.25, 0, 0], shR: [-1.75, 0, -0.45], elR: [-0.45, 0, 0],
+      hipL: [-0.5, 0, 0.08], knL: [0.35, 0, 0], ftL: [0.6, 0, 0], hipR: [-0.35, 0, -0.08], knR: [0.5, 0, 0], ftR: [0.6, 0, 0] },
+    // Taking off from a run, both arms thrown up, to turn over forwards...
+    trickReach: { spine: [-0.35, 0, 0], neck: [-0.35, 0, 0], shL: [-2.75, 0, 0.35], elL: [-0.25, 0, 0], shR: [-2.75, 0, -0.35], elR: [-0.25, 0, 0],
+      hipL: [0.3, 0, 0.06], knL: [0.45, 0, 0], ftL: [0.7, 0, 0], hipR: [0.3, 0, -0.06], knR: [0.45, 0, 0], ftR: [0.7, 0, 0] },
+    // ...a tight ball, holding his shins...
+    trickTuck: { spine: [0.75, 0, 0], neck: [0.45, 0, 0], shL: [-0.7, -0.35, 0.3], elL: [-1.25, 0, 0], shR: [-0.7, 0.35, -0.3], elR: [-1.25, 0, 0],
+      hipL: [-2.25, 0, 0.12], knL: [2.45, 0, 0], ftL: [0.7, 0, 0], hipR: [-2.25, 0, -0.12], knR: [2.45, 0, 0], ftR: [0.7, 0, 0] },
+    // ...flung wide open...
+    trickStar: { spine: [-0.3, 0, 0], neck: [-0.25, 0, 0], shL: [-0.35, 0, 1.85], elL: [-0.12, 0, 0], shR: [-0.35, 0, -1.85], elR: [-0.12, 0, 0],
+      hipL: [0.05, 0, 0.62], knL: [0.2, 0, 0], ftL: [0.7, 0, 0], hipR: [0.05, 0, -0.62], knR: [0.2, 0, 0], ftR: [0.7, 0, 0] },
+    // ...stretched out, arched, arms wide...
+    trickArch: { spine: [-0.5, 0, 0], neck: [-0.5, 0, 0], shL: [-0.15, 0, 1.5], elL: [-0.12, 0, 0], shR: [-0.15, 0, -1.5], elR: [-0.12, 0, 0],
+      hipL: [0.4, 0, 0.05], knL: [0.4, 0, 0], ftL: [0.85, 0, 0], hipR: [0.4, 0, -0.05], knR: [0.8, 0, 0], ftR: [0.85, 0, 0] },
+    // ...straight as a pencil, arms wrapped, for a twist...
+    trickPencil: { spine: [-0.05, 0, 0], neck: [0, 0, 0], shL: [-0.5, -1, 0.1], elL: [-2, 0, 0], shR: [-0.5, 1, -0.1], elR: [-2, 0, 0],
+      hipL: [0.08, 0, 0.02], knL: [0.08, 0, 0], ftL: [0.85, 0, 0], hipR: [0.08, 0, -0.02], knR: [0.08, 0, 0], ftR: [0.85, 0, 0] },
+    // ...and what most of them come out in: arms wide, a knee up
+    trickOpen: { spine: [-0.2, 0.15, 0], neck: [-0.1, 0, 0], shL: [-0.55, 0, 1.55], elL: [-0.35, 0, 0], shR: [0.35, 0, -1.4], elR: [-0.3, 0, 0],
+      hipL: [-1.35, 0, 0.3], knL: [1.6, 0, 0], ftL: [0.6, 0, 0], hipR: [0.4, 0, -0.15], knR: [0.75, 0, 0], ftR: [0.7, 0, 0] },
+    // Falling on his back, loose
+    trickFall: { spine: [-0.3, 0, 0.05], neck: [-0.35, 0.1, 0], shL: [-0.55, 0, 1.35], elL: [-0.45, 0, 0], shR: [-0.95, 0, -1.15], elR: [-0.6, 0, 0],
+      hipL: [-0.55, 0, 0.12], knL: [0.95, 0, 0], ftL: [0.6, 0, 0], hipR: [0.1, 0, -0.1], knR: [0.4, 0, 0], ftR: [0.7, 0, 0] },
+    // The spin kick: gathered in, and the leg whipped out
+    trickKickIn: { spine: [0.3, -0.5, 0], neck: [0, 0.4, 0], shL: [-1.2, 0, -0.2], elL: [-1.6, 0, 0], shR: [-1, 0, 0.2], elR: [-1.8, 0, 0],
+      hipL: [-1.7, 0, 0.35], knL: [2.2, 0, 0], ftL: [0.5, 0, 0], hipR: [-1.5, 0, -0.3], knR: [2.2, 0, 0], ftR: [0.5, 0, 0] },
+    trickKickOut: { spine: [0.05, 0.35, -0.35], neck: [0, -0.2, 0.2], shL: [0.55, 0, 0.7], elL: [-0.4, 0, 0], shR: [-0.9, 0, -0.9], elR: [-1.2, 0, 0],
+      hipL: [-0.45, 0, 1.45], knL: [0, 0, 0], ftL: [0.2, 0, 0], hipR: [-1.55, 0, -0.35], knR: [2.35, 0, 0], ftR: [0.6, 0, 0] },
+    // Jogging on the air: at full stride, and one leg folding through past the other (each mirrored for the other leg)
+    trickJogStride: { spine: [0.03, 0.18, 0], neck: [0, -0.15, 0], shL: [0.55, 0, 0.3], elL: [-1.3, 0, 0], shR: [-0.7, 0, -0.3], elR: [-1.4, 0, 0],
+      hipL: [-1.15, 0, 0.05], knL: [0.75, 0, 0], ftL: [0.1, 0, 0], hipR: [0.3, 0, -0.05], knR: [0.8, 0, 0], ftR: [0.5, 0, 0] },
+    trickJogPass: { spine: [0.03, 0, 0], neck: [0, 0, 0], shL: [-0.05, 0, 0.3], elL: [-1.35, 0, 0], shR: [-0.05, 0, -0.3], elR: [-1.35, 0, 0],
+      hipL: [-0.45, 0, 0.05], knL: [1.65, 0, 0], ftL: [0.4, 0, 0], hipR: [-0.35, 0, -0.05], knR: [0.35, 0, 0], ftR: [0.2, 0, 0] },
     // Gliding: arms spread wide and a little forward, stretching the wings to his sides, legs apart and straight
     glide: { spine: [-0.05, 0, 0], neck: [-0.6, 0, 0], shL: [-0.25, 0, 1.45], elL: [-0.08, 0, 0], shR: [-0.25, 0, -1.45], elR: [-0.08, 0, 0],
       hipL: [0.05, 0, 0.3], knL: [0.1, 0, 0], ftL: [0.7, 0, 0], hipR: [0.05, 0, -0.3], knR: [0.1, 0, 0], ftR: [0.7, 0, 0] }
@@ -3219,6 +3386,30 @@ function airPose(t, ent) {
   }
 }
 
+// The shapes of the trick he's in, from the pose he was making for as it began (`t`, as it comes in, on the first of it)
+const _shape = {};
+for (const name of JOINTS) _shape[name] = { x: 0, y: 0, z: 0 };
+function trickPose(t, ent) {
+  const trick = TRICKS[ent.trick], keys = trick.pose, u = ent.flip;
+  let i = 0;
+  while (i < keys.length - 2 && u > keys[i + 1][0]) i++;
+  const into = (out, name) => {
+    for (const joint of JOINTS) setPose(out, joint, 0, 0, 0);
+    if (name === 'jog') jogPose(out, u * ent.trickTime * trick.strides * 4, ent.trickSide);
+    else if (name !== 'from') addPose(out, HERO_MOVES.poses[name], 1, ent.trickSide);
+    else if (ent.trickFrom) addPose(out, ent.trickFrom, 1);
+    else addPose(out, HERO_MOVES.poses[trick.upright ? 'airReach' : 'swingPumpUp'], 1, ent.trickSide);
+  };
+  into(t, keys[i][1]);
+  into(_shape, keys[i + 1][1]);
+  mixPose(t, _shape, smoothstep01((u - keys[i][0]) / (keys[i + 1][0] - keys[i][0])));
+}
+// (`quarters` of a stride: one leg folding through, at full stride, the other folding through, at full stride)
+function jogPose(t, quarters, side) {
+  const P = HERO_MOVES.poses, i = Math.floor(quarters), w = smoothstep01(quarters - i);
+  for (const [q, of] of [[i % 4, 1 - w], [(i + 1) % 4, w]]) addPose(t, q % 2 ? P.trickJogStride : P.trickJogPass, of, q < 2 ? side : -side);
+}
+
 // The whole figure's forward tip in a crouch: his usual one, except drawing a slingshot, where he starts tipped
 // forward like that and leans further and further back against the webs as he draws them
 function slingLean(ent) {
@@ -3259,6 +3450,9 @@ function zipAlong(ent, part) {
 }
 
 function targetPose(ent, t) {
+  // (going into a trick: the pose he has been making for till now, which is where it begins)
+  if (ent.flip < 1 && !ent.trickFrom && ent.posed) ent.trickFrom = Object.fromEntries(JOINTS.map((name) => [name, [t[name].x, t[name].y, t[name].z]]));
+  ent.posed = true;
   for (const name of JOINTS) setPose(t, name, 0, 0, 0);
   const v = ent.velocity;
   const web = ent.web;
@@ -3373,12 +3567,12 @@ function targetPose(ent, t) {
       t.spine.y *= square; t.spine.z *= square; t.neck.y *= square; t.neck.z *= square;
     }
   } else if (ent.flip < 1) {
-    addPose(t, ent.trick === 'twist' ? P.diveDart : P.flip, 1);
+    trickPose(t, ent);
   } else {
     airPose(t, ent);
   }
   // His head leads a turn: towards where the stick points, on foot and in the air
-  if (ent.stickYaw !== null && (ent.state === 'air' || ent.state === 'swing' || (ent.state === 'ground' && ent.brake.time < 0 && !ent.perch.on))) {
+  if (ent.stickYaw !== null && ent.flip >= 1 && (ent.state === 'air' || ent.state === 'swing' || (ent.state === 'ground' && ent.brake.time < 0 && !ent.perch.on))) {
     t.neck.y += Math.max(-0.7, Math.min(0.7, angleDiff(ent.stickYaw, ent.heading) * HERO_MOVES.feel.headLook));
   }
 }
@@ -3526,44 +3720,94 @@ function turnBetween(out, from, to) {
   return out.set(_qErr.x, _qErr.y, _qErr.z).multiplyScalar(n > 1e-8 ? 2 * Math.atan2(n, _qErr.w) / n : 0);
 }
 
-// Turns his whole body to where it's wanted, `rate` how quickly (1/s), with any somersault laid on top of that. Throwing a
-// web, landing or opening his wings part way through one, he comes out of it: on round if he's past the worst of it,
-// or back the way he came
+// Where a turn of a trick has got to, `u` of the way through it: a smooth way through its points that never goes past
+// one and doesn't stop at each (`carries`: it starts already going). In radians
+function turnAt(points, u, carries) {
+  const n = points.length;
+  if (u >= 1) return points[n - 1][1] * Math.PI / 180;
+  let i = 1;
+  while (i < n - 2 && u > points[i + 1][0]) i++;
+  const [t0, a0] = points[i], [t1, a1] = points[i + 1];
+  const slope = (k) => (points[k + 1][1] - points[k][1]) / (points[k + 1][0] - points[k][0]);
+  const at = (k) => {
+    if (k === n - 1) return 0;
+    if (k === 1) return carries ? slope(1) * TRICK_CARRY : 0;
+    const a = slope(k - 1), b = slope(k);
+    return a * b <= 0 ? 0 : 2 * a * b / (a + b);
+  };
+  const h = t1 - t0, x = Math.max(0, (u - t0) / h), x2 = x * x, x3 = x2 * x;
+  return ((2 * x3 - 3 * x2 + 1) * a0 + (x3 - 2 * x2 + x) * h * at(i) + (3 * x2 - 2 * x3) * a1 + (x3 - x2) * h * at(i + 1)) * Math.PI / 180;
+}
+
+// Turns his whole body to where it's wanted, `rate` how quickly (1/s), with any trick laid on top of that. Throwing a
+// web, landing or opening his wings part way through one, he comes out of it: each of its turns on round to the next
+// whole one if he's past the worst of it, or back to the one before
 const TUMBLE_BACK = 1.6;         // rad: broken off before this far round, he goes back
+const TURN = Math.PI * 2;
 function turnBody(ent, want, rate, dt) {
   const T = ent.tumble;
+  // (off a web, he keeps the attitude and the turn it left him with, and only comes round to how he'd fly as he opens
+  // out: leaning forward into his flight at once would fight the way he's going over)
+  if (ent.flip < 1 && !TRICKS[ent.trick].upright) rate *= mix(0.2, 1, smoothstep01((ent.flip - 0.35) / 0.5));
   for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 60) springTurn(ent.carryQuat, ent.carrySpin, want, rate * 2, 1, Math.min(left, 1 / 60));
   if (ent.flip < 1 && ent.state === 'air' && !ent.gliding && !ent.diving && ent.web.phase === 'none') {
-    const f = ent.flip;
     // (one begun before he was out of the last: from however that has him now)
-    if (!T.on && T.angle) tumble(ent.carryQuat, T.trick, T.angle);
+    if (T.on ? T.trick !== ent.trick || ent.flip < T.at : tumbling(T)) { tumble(ent.carryQuat, T); endTumble(T); }
+    const { turn, carries } = TRICKS[ent.trick];
     T.trick = ent.trick;
-    T.angle = f * f * (3 - 2 * f) * Math.PI * 2;
-    T.speed = 6 * f * (1 - f) * Math.PI * 2 / FLIP_TIME;
+    T.side = ent.trickSide;
+    T.at = ent.flip;
+    for (let i = 0; i < turn.length; i++) {
+      const angle = turnAt(turn[i], ent.flip, carries);
+      T.speed[i] = T.on && dt > 1e-4 ? (angle - T.angle[i]) / dt : 0;
+      T.angle[i] = angle;
+    }
     T.on = true;
   } else if (T.on) {
     T.on = false;
     ent.flip = 1;
-    T.to = T.angle > TUMBLE_BACK ? Math.PI * 2 : 0;
-  }
-  if (!T.on && T.angle !== T.to) {
-    for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 60) {
-      const h = Math.min(left, 1 / 60);
-      T.speed = (T.speed + (T.to - T.angle) * TUMBLE_OUT * TUMBLE_OUT * h) / (1 + 2 * TUMBLE_OUT * h);
-      T.angle += T.speed * h;
+    const { turn } = TRICKS[T.trick];
+    for (let i = 0; i < turn.length; i++) {
+      const end = turn[i][turn[i].length - 1][1] * Math.PI / 180, way = Math.sign(end);
+      T.to[i] = way * Math.min(Math.abs(end), Math.max(0, Math.floor((T.angle[i] * way + TURN - TUMBLE_BACK) / TURN)) * TURN);
     }
-    if (Math.abs(T.to - T.angle) < 0.002 && Math.abs(T.speed) < 0.05) T.angle = T.to;
   }
-  ent.bodyQuat.copy(ent.carryQuat);
-  if (T.angle) tumble(ent.bodyQuat, T.trick, T.angle);
+  if (!T.on && tumbling(T)) {
+    let still = true;
+    for (let i = 0; i < T.angle.length; i++) {
+      for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 60) {
+        const h = Math.min(left, 1 / 60);
+        T.speed[i] = (T.speed[i] + (T.to[i] - T.angle[i]) * TUMBLE_OUT * TUMBLE_OUT * h) / (1 + 2 * TUMBLE_OUT * h);
+        T.angle[i] += T.speed[i] * h;
+      }
+      if (Math.abs(T.to[i] - T.angle[i]) > 0.002 || Math.abs(T.speed[i]) > 0.05) still = false;
+    }
+    if (still) endTumble(T);
+  }
+  tumble(ent.bodyQuat.copy(ent.carryQuat), T);
 }
-function tumble(q, trick, angle) {
-  q.multiply(_qSpin.setFromAxisAngle(_axis.set(1, 0, 0), trick === 'back' ? -angle : angle));
-  if (trick === 'twist') q.multiply(_qSpin.setFromAxisAngle(_axis.set(0, 1, 0), angle));
+function tumbling(T) {
+  return T.angle[0] !== 0 || T.angle[1] !== 0 || T.angle[2] !== 0;
 }
-// (how far from upright a somersault has him, rad)
+function endTumble(T) {
+  T.on = false;
+  for (const a of [T.angle, T.speed, T.to]) a.fill(0);
+}
+function tumble(q, T) {
+  const { turn } = TRICKS[T.trick];
+  for (let i = 0; i < turn.length; i++) {
+    if (T.angle[i] === 0) continue;
+    const axis = turn[i][0];
+    _axis.set(axis === 'x' ? 1 : 0, axis === 'y' ? 1 : 0, axis === 'z' ? 1 : 0);
+    q.multiply(_qSpin.setFromAxisAngle(_axis, axis === 'x' ? T.angle[i] : T.angle[i] * T.side));
+  }
+  return q;
+}
+// (how far from upright a trick has him, rad)
+const _qTumbled = new THREE.Quaternion();
 function tumbled(ent) {
-  return Math.abs(angleDiff(ent.tumble.angle, 0));
+  if (!tumbling(ent.tumble)) return 0;
+  return 2 * Math.acos(Math.min(1, Math.abs(tumble(_qTumbled.set(0, 0, 0, 1), ent.tumble).w)));
 }
 
 // Where the pelvis sits relative to the simulated position (the feet, on the ground): crouched on landing, close
@@ -4265,7 +4509,7 @@ function updateSpiderManVisuals(ent, dt, active) {
   const climbSnap = swinging && web.phase === 'attached' ? HERO_MOVES.climb.snap * web.climbShare : 0;
   // (and what has to be there in time to be seen: the shock of a landing taken in his legs, the tuck of a somersault)
   const sharp = ent.state === 'ground' && (ent.landing >= 0 || ent.brake.time >= 0 || ent.groundTime < LANDING_SHOCK) ? LANDING_SNAP
-    : ent.state === 'air' && ent.flip < 1 ? TRICK_SNAP : 0;
+    : ent.state === 'air' && ent.flip < 1 ? mix(TRICK_EASE, TRICK_SNAP, smoothstep01(ent.flip * ent.trickTime / 0.2)) : 0;
   // (and a crawl: a stride or two a second, followed at the crawl's own quickness and damping)
   const crawling = ent.state === 'wall';
   for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 60) {
@@ -4307,6 +4551,9 @@ function updateSpiderManVisuals(ent, dt, active) {
   if (climbSnap > 0) _pelvisWant.addScaledVector(webLine(ent, _axis, 1), HERO_MOVES.climb.heave * climbAt(web).heave * web.climbShare);
   ent.pelvisOffset.lerp(_pelvisWant, 1 - Math.exp(-dt * 12));
   _pelvis.copy(ent.position).add(ent.pelvisOffset);
+  if (tumbling(ent.tumble)) {
+    _pelvis.add(_axis.set(0, TUMBLE_MIDDLE, 0).applyQuaternion(ent.carryQuat)).sub(_axis.set(0, TUMBLE_MIDDLE, 0).applyQuaternion(ent.bodyQuat));
+  }
 
   // The skinned body, posed in world space; the hands come back for the webs
   const leaned = leanFromHips(ent);
@@ -4421,7 +4668,7 @@ function updateSpiderManVisuals(ent, dt, active) {
 }
 
 export {
-  HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, wallZipLift, SLING_DRAW,
+  HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, wallZipLift, SLING_DRAW, TRICKS,
   createSpiderManEntity, createSpiderManState, updateSpiderMan, updateSpiderManVisuals, resetSpiderMan,
   perchOnRooftop, clipCameraToBuildings, findAnchor, rayBox, footprintContains
 };

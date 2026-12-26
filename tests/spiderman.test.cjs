@@ -1855,26 +1855,100 @@ test('both hands go on the web only when it is thrown close to overhead', () => 
   assert.ok(thrown.steep.both > 0, 'and some of those are');
 });
 
-test('flung off his webs he shows off a different somersault each time', () => {
-  const controllers = world(avenue());
+// The tricks he does swinging down the avenue, letting go of each web once he's rising and throwing the next `gap`
+// seconds later (`steer`: the stick held over to that side from partway down): which, its side and how fast the
+// swing was turning
+function tricksDown(gap, { count = 12, steer = null, height = 40, chance = 0.1 } = {}) {
+  const controllers = world(avenue(height * 1.5));
   controllers.cameraYaw = 0;
-  const ent = spiderEntity(0, 60, 0, 0);
+  const ent = spiderEntity(0, height, 0, 0);
   ent.state = 'air';
   ent.velocity.set(0, 0, 25);
-  const tricks = [];
-  let was = 1, off = 0;
-  for (let i = 0; i < 60 * 60 && tricks.length < 12; i++) {
-    const web = ent.web;
-    if (ent.position.z > 1700) { ent.position.z -= 1600; web.phase = 'none'; ent.state = 'air'; }
-    if (controllers.keys.up && web.phase === 'attached' && web.passedBottom && web.rising) { controllers.keys.up = false; off = 0; }
-    else if (!controllers.keys.up && (off += 1 / 60) > 0.25) controllers.keys.up = true;
-    spider.updateSpiderMan(controllers, ent, 1 / 60);
-    if (ent.flip < was && ent.flip < 0.1) tricks.push(ent.trick);
-    was = ent.flip;
+  const tricks = [], random = Math.random;
+  let was = 1, off = 0, seed = 7;
+  Math.random = () => (chance === null ? (seed = (seed * 16807) % 2147483647) / 2147483647 : chance);
+  try {
+    for (let i = 0; i < 60 * 60 && tricks.length < count; i++) {
+      const web = ent.web;
+      if (ent.position.z > 1700) { ent.position.z -= 1600; web.phase = 'none'; ent.state = 'air'; }
+      if (controllers.keys.up && web.phase === 'attached' && web.passedBottom && web.rising) { controllers.keys.up = false; off = 0; }
+      else if (!controllers.keys.up && (off += 1 / 60) > gap) controllers.keys.up = true;
+      if (steer) controllers.keys[steer] = ent.state === 'swing' && web.arc > -0.4;
+      spider.updateSpiderMan(controllers, ent, 1 / 60);
+      if (ent.flip < was && ent.flip < 0.1) tricks.push({ trick: ent.trick, side: ent.trickSide, turning: ent.swingTurn });
+      was = ent.flip;
+    }
+  } finally { Math.random = random; }
+  return tricks;
+}
+
+test('one web straight after another, he fits in a quick trick; left to himself between them, a big one, a different one each time', () => {
+  const quick = tricksDown(0.25);
+  assert.ok(quick.length >= 6, `${quick.length} tricks`);
+  assert.ok(quick.every(({ trick }) => !spider.TRICKS[trick].big), quick.map((t) => t.trick).join());
+  const big = tricksDown(1, { chance: null, height: 110 }).map((t) => t.trick).filter((trick) => spider.TRICKS[trick].big);
+  assert.ok(big.length >= 4, `${big.length} big ones`);
+  assert.ok(new Set(big).size >= 2, big.join());
+  for (let k = 1; k < big.length; k++) assert.notEqual(big[k], big[k - 1]);
+});
+
+test('the spin kick only comes off a swing that was turning, and goes on round the same way', () => {
+  assert.ok(tricksDown(0.25).every(({ trick }) => trick !== 'kick'), 'none going straight');
+  const ways = { left: 0, right: 0 };
+  for (const steer of ['left', 'right']) {
+    for (const { trick, side, turning } of tricksDown(0.25, { steer, count: 4 })) {
+      if (trick !== 'kick') continue;
+      const [, end] = spider.TRICKS.kick.turn.find(([axis]) => axis === 'y').at(-1);
+      assert.equal(Math.sign(end * side), Math.sign(turning), `steered ${steer}`);
+      ways[steer]++;
+    }
   }
-  assert.ok(tricks.length >= 6, `${tricks.length} somersaults`);
-  for (let k = 1; k < tricks.length; k++) assert.notEqual(tricks[k], tricks[k - 1]);
-  assert.ok(new Set(tricks).size === 3, [...new Set(tricks)].join(', '));
+  assert.ok(ways.left > 0 && ways.right > 0, JSON.stringify(ways));
+});
+
+test('every trick off a web starts in the same shape and turning the way the swing left him; those off his feet go forwards', () => {
+  for (const [name, { pose, turn, upright, carries }] of Object.entries(spider.TRICKS)) {
+    assert.equal(pose[0][1], 'from', `${name} begins from however he was`);
+    for (const [, shape] of pose) assert.ok(shape === 'from' || shape === 'jog' || spider.HERO_MOVES.poses[shape], `${name}: ${shape}`);
+    for (const [, ...points] of turn) assert.equal(Math.abs(points.at(-1)[1] % 360), 0, `${name} ends the right way up`);
+    const over = turn.find(([axis]) => axis === 'x').at(-1)[1];
+    if (over < 0) assert.ok(pose[1][1] === 'trickOff' && carries, name);
+    if (over > 0) assert.ok(pose[1][1] === 'trickReach' && upright, name);
+  }
+  assert.equal(spider.TRICKS.tuck.turn[0].at(-1)[1], -360, 'a single back tuck');
+});
+
+test('head down in a leap of faith he zips himself out of it, and that zip is not one of his three', () => {
+  const controllers = world(avenue());
+  const ent = spiderEntity(0, 60, 0, 0);
+  ent.state = 'air';
+  ent.velocity.set(0, 5, 30);
+  step(controllers, ent, 1 / 60);
+  ent.flip = 0; ent.trick = 'leap'; ent.trickSide = 1; ent.trickTime = spider.TRICKS.leap.time;
+  let at = -1, before = 0;
+  for (let i = 0; i < 100 && at < 0; i++) {
+    before = ent.flip;
+    spider.updateSpiderMan(controllers, ent, 1 / 60);
+    if (ent.zip.anim >= 0) at = before;
+  }
+  assert.ok(Math.abs(at - spider.TRICKS.leap.zip) < 0.03, `zipped at ${at}`);
+  assert.equal(ent.zip.chain, 0);
+});
+
+test('running off a roof with a long way down he goes into the twist; off a low one he does not', () => {
+  const off = (height) => {
+    const controllers = world([{ minX: -10, maxX: 10, minZ: -30, maxZ: 10, minY: 0, maxY: height }]);
+    const ent = spiderEntity(0, height, -20, 0);
+    controllers.cameraYaw = 0;
+    controllers.keys.forward = 1;
+    for (let i = 0; i < 60 * 6; i++) {
+      spider.updateSpiderMan(controllers, ent, 1 / 60);
+      if (ent.flip < 1) return ent.trick;
+    }
+    return null;
+  };
+  assert.equal(off(60), 'twist');
+  assert.equal(off(6), null);
 });
 
 test('a hard landing jars the camera, a step off a kerb does not; put up on a ledge, the camera is told how far', () => {

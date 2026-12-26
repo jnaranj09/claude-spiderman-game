@@ -222,7 +222,7 @@ reference picture traced underneath), see it in 3D, then Copy code or Save for C
 arms and legs, in metres), shaped the same way in `body-editor.html`: a handle on every ring, head-on for width and
 height, from the side for front, back and forward/back placement. The suit's every setting (colours, where red meets blue, webbing, spiders) is `SUIT_STYLE`, shaped live in
 `suit-editor.html` on his posed body under the game's own lighting and grade. His 15 bones are posed by forward kinematics from joint
-angles that each move (swing, walk, run, crawl up, crawl down, zip, flip) eases between; his feet are then
+angles that each move (swing, walk, run, crawl up, crawl down, zip, trick) eases between; his feet are then
 placed on the floor (or the wall) by moving the whole posed body. On foot he sets off at a walk and breaks into a run.
 **Landing fast** (over 18 m/s across the ground), he sticks a web from each hand to the floor behind him and they stop
 him within a few metres (with the stick held, down to a pace he runs on from). Each swing is ridden one of four ways,
@@ -232,9 +232,15 @@ the legs kick and the rest of him follows, and over how much of it), so the crou
 the others take the whole arc. Riding it with both hands is kept for webs that go up close to overhead (within
 `SWING_BOTH_TILT`), his two hands closing on it together over his head as it
 catches, arms pulled all but straight by his weight, his shoulders square and his body hanging straight in line with it. On any web his hands are put on the strand itself
-(`handsOnWeb`), climbing it too. Flung off one fast enough, he turns a somersault: tucked forwards, tucked backwards or
-stretched out with a full twist, never the same one twice running (`TRICKS`). A move can be cut short at any moment
-without a jump: his joints, his body and his hips each carry on from where they were, and a flip unwinds. Any pose can also lean him forward from the hips (`lean`): his pelvis and everything
+(`handsOnWeb`), climbing it too. Flung off one fast enough, he does a trick (`TRICKS`: the poses each goes through, and the turns laid on top). Which
+one follows from how he got into the air. Letting go of a web leaves his feet swinging up ahead of him, so off a web he
+always goes over backwards from the same shape: a quick tuck when the next web comes straight after, or, left to himself
+for longer, one stretched-out backflip, an easy jog on thin air, or a leap of faith (he falls head down, then zips
+himself out of it). A swing that was turning spins him off it into a kick, on round the same way. Off his feet at a
+run, or off the slingshot, with a long way to go, he goes over forwards with two twists; pushing off a wall, in a
+forward tuck. Nothing to press: he goes by how long he's lately been left between webs and by the time there is before
+the street. A move can be cut short at any moment
+without a jump: his joints, his body and his hips each carry on from where they were, and a trick unwinds. Any pose can also lean him forward from the hips (`lean`): his pelvis and everything
 above it tip about the hip joints with his back straight and his legs staying put, where bending the spine folds
 him at the waist.
 His crouch (the editors' 'Crouch' pose) is how he starts drawing the slingshot, both arms held out ahead along the webs
@@ -286,7 +292,7 @@ web off to one side while he climbs (its own `sideLean`, in place of `feel.webLe
 are `HERO_MOVES.climb`; the poses are `swingClimbReach`, `swingClimbMid` and `swingClimbPull`, and all of it is a move in
 `pose-editor.html`.
 
-There's also rooftop landings, release flips, a zip that goes from a reaching pose to a hauled-through one (two
+There's also rooftop landings, tricks between webs, a zip that goes from a reaching pose to a hauled-through one (two
 poses with their own timing and a tip of the whole figure, `HERO_MOVES.zip`; no spin), a camera that orbits around him and won't pass
 through buildings, a speed-based field-of-view kick, and a synthesized *thwip*.
 
