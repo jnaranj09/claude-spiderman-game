@@ -1902,3 +1902,17 @@ test('a hard landing jars the camera, a step off a kerb does not; put up on a le
   }
   assert.ok(most > 0.3 && most < 4, `over the top of the wall: ${most.toFixed(2)} m`);
 });
+
+test('put somewhere else with the stick held, he reads it afresh, against the view he arrives in', () => {
+  const controllers = world([]);
+  const ent = spiderEntity(0, 0, 0, 0);
+  controllers.cameraYaw = Math.PI;
+  controllers.keys.forward = 1;
+  step(controllers, ent, 1, { forward: 1 });
+  assert.ok(ent.velocity.z < -1, 'away from a camera looking down the street');
+  spider.resetSpiderMan(ent);
+  ent.heading = 0;
+  controllers.cameraYaw = 0;
+  step(controllers, ent, 1, { forward: 1 });
+  assert.ok(ent.velocity.z > 1, `now up it (${ent.velocity.z.toFixed(1)})`);
+});

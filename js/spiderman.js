@@ -38,7 +38,7 @@ const WEB_AIM_ROUND = 0.9;       // how much longer than the feel's webAim he ta
 const GRIP_SPEED = 10;           // 1/s: how fast an arm takes to the line of the web it holds, or comes off it to its pose
 const SECOND_HAND = 0.2;         // s: how long the other hand takes to join the first on the web, riding it with both...
 const SECOND_HAND_LEAD = 0.1;    // ...and how long before the strand lands it sets off
-const SECOND_HAND_BELOW = 0.11;  // m: how far down the web from the first it takes hold
+const SECOND_HAND_BELOW = 0.055; // m: how far down the web from the first it takes hold (just under it: any further, and that arm is visibly the more bent)
                                  // (where the pose keeps the arm on the web: see aimWebArms)
 const ZIP_AIM_TIME = 0.06;       // s: the same for a zip, which pulls at once: the arm points, then the strand shows
 const ARC_WEB = 60;              // m: the web length a swing prefers high up...
@@ -977,6 +977,7 @@ function resetSpiderMan(ent) {
   ent.webCooldown = 0;
   ent.crouch = 0;
   ent.flip = 1;
+  ent.stickRef = null; // (a stick still held is read afresh, against the view he arrives in)
   ent.bodyQuat.setFromAxisAngle(UP, ent.heading);
   ent.carryQuat.copy(ent.bodyQuat);
   ent.carrySpin.set(0, 0, 0);
@@ -3366,6 +3367,10 @@ function targetPose(ent, t) {
       setPose(t, `sh${free}`, t[`sh${up}`].x, -t[`sh${up}`].y, -t[`sh${up}`].z);
       setPose(t, `el${free}`, t[`el${up}`].x, 0, 0);
       t.spine.y = t.spine.z = t.neck.y = t.neck.z = 0;
+    } else if (style === SWING_BOTH_HANDS) {
+      // Hanging from one web by both hands, his shoulders are square under it (climbing it, they work)
+      const square = smoothstep01(climb);
+      t.spine.y *= square; t.spine.z *= square; t.neck.y *= square; t.neck.z *= square;
     }
   } else if (ent.flip < 1) {
     addPose(t, ent.trick === 'twist' ? P.diveDart : P.flip, 1);
@@ -3397,7 +3402,8 @@ const _axis = new THREE.Vector3();
 // How much of the way his body tips over to a web off to one side: the feel's own, or the climb's while he climbs it
 function webLean(ent) {
   const web = ent.web;
-  return mix(HERO_MOVES.feel.webLean, HERO_MOVES.climb.sideLean, web.phase === 'attached' ? web.climbShare : 0);
+  // (held in both hands, he hangs straight down from it)
+  return mix(web.style === SWING_BOTH_HANDS && !web.double ? 1 : HERO_MOVES.feel.webLean, HERO_MOVES.climb.sideLean, web.phase === 'attached' ? web.climbShare : 0);
 }
 function webLine(ent, out, share) {
   const web = ent.web, p = ent.position;
@@ -3495,7 +3501,7 @@ function bodyOrientation(ent, out) {
   if (ent.gliding) {
     // banked into a turn, the inside wing down
     out.multiply(_qSpin.setFromAxisAngle(_axis.set(0, 1, 0), -ent.glideBank * 0.5));
-  } else if (Math.abs(ent.bank) > 1e-3 && !ent.diving) {
+  } else if (Math.abs(ent.bank) > 1e-3 && !ent.diving && !(ent.state === 'swing' && web.style === SWING_BOTH_HANDS && !web.double)) {
     // leaning into a turn (in the air and on a web; a little, running)
     out.multiply(_qSpin.setFromAxisAngle(_axis.set(0, 0, 1), -ent.bank));
   }
@@ -4037,10 +4043,14 @@ function webArms(ent, dt, pelvis) {
 }
 // Hands that share a web, laid over the posed body by bending the arms to reach. Climbing it, his hands go up and down
 // the web itself: as high on it as their poses have them up his body, and straight on its line while they hold it (the
-// one reaching past the other swings a little clear). Riding it with both hands, the other one comes up to the first as
-// the strand lands, and takes hold of the web just under it; its pose alone gets it only near the web, and late
+// one reaching past the other swings a little clear). Riding it with both hands, they come together on it over his head as
+// the strand lands, the second just under the first; the poses alone get them only near the web, and late
 const CLIMB_AHEAD = 0.17;        // m: how far in front of his shoulders the web runs past him as he climbs it
 const CLIMB_CLEAR = 0.45;        // how much of the way from the web to its pose the hand that's let go moves out
+const HEAD_MIDDLE = 0.12;        // m: from the top of his neck up to the middle of his head...
+const GRIP_AHEAD = 0.05;         // ...and how far in front of that the web he holds in both hands comes down
+const GRIP_REACH = 0.94;         // how much of an arm's length up it his hands are
+const GRIP_ELBOWS = 0.35;        // and how far forward his elbows point, for each part out to the side
 const HAND_BACK = 10;            // 1/s: how quickly a hand that lets go of such a web comes back to its pose
 const _handTo = new THREE.Vector3();
 const _handOff = new THREE.Vector3();
@@ -4079,11 +4089,25 @@ function handsOnWeb(ent, model, dt) {
     }
   }
   if (A.second > 0) {
-    const i = web.side > 0 ? 1 : 0, w = smoothstep01(A.second);
-    _handTo.subVectors(_handNow[1 - i], web.anchor).normalize().multiplyScalar(SECOND_HAND_BELOW).add(_handNow[1 - i]).sub(_handNow[i]);
-    // (by way of the front)
-    const bulge = Math.min(0.25, _handTo.length() * 0.35) * 4 * w * (1 - w);
-    _handNow[i].addScaledVector(_handTo, w).addScaledVector(_armV, bulge);
+    // The web runs down to the top of his head, and he has it at arm's length straight above it, the hand he threw it
+    // from on top: as anyone hangs from a rope, not from one shoulder with the other arm across to it
+    const top = web.side > 0 ? 0 : 1, w = smoothstep01(A.second);
+    readBone(rig, PERSON_BONES.HEAD, _armQ[0], _climbFrom);
+    _climbFrom.add(_handOff.set(0, HEAD_MIDDLE, 0).applyQuaternion(_armQ[0])).addScaledVector(_armV, GRIP_AHEAD);
+    _climbUp.subVectors(web.anchor, _climbFrom).normalize();
+    let high = Infinity;
+    for (const i of [top, 1 - top]) {
+      readBone(rig, PERSON_BONES[ARM_BONES[i][0]], _armQ[0], _armS);
+      readBone(rig, PERSON_BONES[ARM_BONES[i][1]], _armQ[0], _armE);
+      const reach = (_armS.distanceTo(_armE) + _armE.distanceTo(_handFrom[i])) * GRIP_REACH;
+      _handOff.subVectors(_climbFrom, _armS);
+      const along = _handOff.dot(_climbUp);
+      high = Math.min(high - SECOND_HAND_BELOW, -along + Math.sqrt(Math.max(0, along * along - _handOff.lengthSq() + reach * reach)));
+      _handTo.copy(_climbFrom).addScaledVector(_climbUp, high).sub(_handNow[i]);
+      // (by way of the front)
+      const bulge = Math.min(0.25, _handTo.length() * 0.35) * 4 * w * (1 - w);
+      _handNow[i].addScaledVector(_handTo, w).addScaledVector(_armV, bulge);
+    }
   }
   // (letting go of the web, they come back to their poses from where they were on it)
   if (A.busy && !busy) A.back = 1;
@@ -4096,6 +4120,11 @@ function handsOnWeb(ent, model, dt) {
     else _handNow[i].addScaledVector(_handOff.copy(off).applyQuaternion(_armTurn), A.back);
   }
   for (let i = 0; i < 2; i++) if (_handNow[i].distanceToSquared(_handFrom[i]) > 1e-8) moveHand(model, i, _handNow[i]);
+  // (and his elbows out to either side of his head)
+  if (A.second > 0) for (let i = 0; i < 2; i++) {
+    _handTo.set(i === 0 ? 1 : -1, 0, GRIP_ELBOWS).applyQuaternion(_qChestBack.copy(ent.bodyQuat));
+    turnElbow(model, i, _handTo, smoothstep01(A.second));
+  }
 }
 // Puts a hand (0 his left, 1 his right) at a point, or as near it as the arm reaches: the elbow bends as far as that
 // takes, the way it's bent already, and the arm turns at the shoulder
@@ -4124,6 +4153,23 @@ function moveHand(model, i, to) {
   rig.writeBone(upper, _armQ[0], _armS);
   rig.writeBone(fore, _armQ[1], _armE);
   hand.addVectors(_armE, _armF);
+}
+// Turns an arm about the line from its shoulder to its hand, which stay where they are, until its elbow points `out` (or
+// `share` of the way there)
+function turnElbow(model, i, out, share) {
+  const rig = model.rig, upper = PERSON_BONES[ARM_BONES[i][0]], fore = PERSON_BONES[ARM_BONES[i][1]];
+  readBone(rig, upper, _armQ[0], _armS);
+  readBone(rig, fore, _armQ[1], _armE);
+  _armLine.subVectors(model.hands[i], _armS).normalize();
+  _armU.subVectors(_armE, _armS);
+  const along = _armU.dot(_armLine);
+  _armU.addScaledVector(_armLine, -along);
+  _armF.copy(out).addScaledVector(_armLine, -out.dot(_armLine));
+  const angle = Math.atan2(_armLine.dot(_handOff.crossVectors(_armU, _armF)), _armU.dot(_armF)) * share;
+  _armTurn.setFromAxisAngle(_armLine, angle);
+  _armE.copy(_armU).applyQuaternion(_armTurn).addScaledVector(_armLine, along).add(_armS);
+  rig.writeBone(upper, _armQ[0].premultiply(_armTurn), _armS);
+  rig.writeBone(fore, _armQ[1].premultiply(_armTurn), _armE);
 }
 // A pose's turn of his whole body and its lean from the hips. The lean: his pelvis and everything above it tipped forward about the hip joints, back straight,
 // and his thighs turned back by as much, so his legs stay where the pose has them. (Bending him forward at the

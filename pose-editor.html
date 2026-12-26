@@ -288,7 +288,7 @@ const MOVES = [
     time: { label: 'Along the arc', min: -1, max: 1, fmt: (u) => (u < -0.05 ? 'going down' : u > 0.05 ? 'going up' : 'bottom') }, set: onWeb('stride'), web: 'stride' },
   { id: 'layout', label: 'Swing: both hands on the web', poses: ['swingLayoutDown', 'swingLayoutUp'], at: [-1, 1], sided: true,
     time: { label: 'Along the arc', min: -1, max: 1, fmt: (u) => (u < -0.05 ? 'going down' : u > 0.05 ? 'going up' : 'bottom') }, set: onWeb('layout'), web: 'layout',
-    note: 'Only for webs thrown close to overhead. The game closes his second hand on the web just under the first, wherever you put that arm: its shoulder and elbow here set where it comes from.' },
+    note: 'Only for webs thrown close to overhead. The game hangs him from it as from a rope: both hands on the web straight over his head, elbows out, shoulders square under it. So his arms here only set where they come from, and twisting or tilting his chest and head sideways does nothing; his legs, his back’s bend and his chin are yours to shape.' },
   // (the timeline is the two hands' turns, one after the other: each reaches, then hauls. Play a whole swing shows it
   // where the game does: down the arc, as the web is taken in)
   { id: 'climb', label: 'Swing: climbing the web, hand over hand', poses: ['swingClimbReach', 'swingClimbMid', 'swingClimbPull'], sided: true, climb: true,

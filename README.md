@@ -230,7 +230,8 @@ picked as the web is thrown: usually legs trailing down the arc and kicked forwa
 poses (going down, going up) and its own timing for the change between them (`HERO_MOVES.swing`: where along the arc
 the legs kick and the rest of him follows, and over how much of it), so the crouch can haul its web down at once while
 the others take the whole arc. Riding it with both hands is kept for webs that go up close to overhead (within
-`SWING_BOTH_TILT`), his second hand closing on the web as it catches. On any web his hands are put on the strand itself
+`SWING_BOTH_TILT`), his two hands closing on it together over his head as it
+catches, elbows out, his shoulders square and his body hanging straight in line with it. On any web his hands are put on the strand itself
 (`handsOnWeb`), climbing it too. Flung off one fast enough, he turns a somersault: tucked forwards, tucked backwards or
 stretched out with a full twist, never the same one twice running (`TRICKS`). A move can be cut short at any moment
 without a jump: his joints, his body and his hips each carry on from where they were, and a flip unwinds. Any pose can also lean him forward from the hips (`lean`): his pelvis and everything
