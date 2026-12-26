@@ -121,8 +121,9 @@ momentum for a moment when he is stopped or turned dead (`CAMERA_KICK_*`), and d
 (`CAMERA_SHOCK`). The Swing Cam lags like a hand-held one while he swings and flies between swings (slow to react to a new
 direction, then catching up). Everywhere else (on foot, drawing a slingshot, whipping round a corner, on a wall, and for
 a moment after, such as climbing over the top onto a roof or crawling round onto the next face of a building) it stays
-locked on close behind him, turning with him just a touch late. On a wall it is gentler (`cameraSoft`): crawling sideways it looks
-along the wall down the street, with him to one side and room ahead of him, and nearing the top it rises before he does. The stick is read against the camera as it was when
+locked on close behind him, turning with him just a touch late. On a wall it is gentler (`cameraSoft`): crawling sideways it comes in
+behind him close to the wall and looks along it down the street, by an angle taken from the screen's own width so that the street has
+its share of a phone held upright too (`alongWall`); it opens out again to see round a corner with him, or where there's no room behind him; and nearing the top it rises before he does. The stick is read against the camera as it was when
 you pushed it that way, so a camera that follows him round never runs him in circles: hold it to the side and he
 turns that way once and runs straight on while the camera swings in behind him; move it to steer again.
 While swinging, the Swing Cam follows the swing, the same at any height: on the web it stays low behind him (1 m

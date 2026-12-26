@@ -42,6 +42,14 @@ const WALL_CAM_FRAMING = 4 * Math.PI / 180;
 // about 16 m from him climbing, 19 m crawling down and 13 m crawling sideways
 const WALL_CAM_BELOW = 0.5;
 
+// ...and sideways, it comes in close to the wall behind him and looks along it, down the street. How far round it looks goes
+// by how wide the screen is (a phone held upright sees only 14 degrees either side), in shares of half its width: the wall
+// runs away to this far short of the middle, leaving the rest of that side to the street; and he's this far the other side
+const WALL_CAM_STREET = 0.22;
+const WALL_CAM_ASIDE = 0.5;
+const WALL_CAM_BACK = 1.15;      // how far from him, a share of the usual distance
+const WALL_CAM_OVER = 0.09;      // rad: how far above him it aims (it looks down past him at the street from there)
+
 const CAMERA_PRESETS = [
   { id: 'chase',       name: '3rd-Person Chase',         short: 'Chase',       category: 'follow', fov: 56 },
   { id: 'swing',       name: 'Swing Cam',                short: 'Swing',       category: 'follow', fov: 58 },
@@ -383,12 +391,11 @@ class CameraSystem {
         const lean = Math.min(1, Math.hypot(tilt, side));
         const climbing = entity.type === 'spider' ? Math.max(0, Math.min(1, tilt / 0.8)) * (entity.cameraFar || 0) : 0;
         if (climbing > 0) height += WALL_CAM_BELOW * climbing * (2 - 2 * height);
-        const sideX = Math.cos(totalYaw) * side, sideZ = -Math.sin(totalYaw) * side; // towards his left, scaled
         const horizDist = (Math.cos(orbitPitch) * dist + speedLag) * (1 - 0.35 * lean);
         desiredPos.set(
-          entity.position.x - Math.sin(totalYaw) * horizDist - sideX * dist * 1.25,
+          entity.position.x - Math.sin(totalYaw) * horizDist,
           Math.max(0.65, entity.position.y + height - tilt * dist * 1.25),
-          entity.position.z - Math.cos(totalYaw) * horizDist - sideZ * dist * 1.25
+          entity.position.z - Math.cos(totalYaw) * horizDist
         );
 
         const lookUpBias = entity.type === 'helicopter' ? 0.2 : (entity.type === 'car' ? 0.52 : entity.type === 'spider' ? 0.75 : 1.55);
@@ -397,10 +404,11 @@ class CameraSystem {
         const lookYaw = entity.type === 'spider' ? totalYaw : entity.heading;
         const lookAhead = 5.2 * (1 - 0.85 * lean);
         desiredLook.set(
-          entity.position.x + Math.sin(lookYaw) * lookAhead + sideX * 9,
+          entity.position.x + Math.sin(lookYaw) * lookAhead,
           entity.position.y + entity.cameraTargetOffset.y + lookUpBias + tilt * 9,
-          entity.position.z + Math.cos(lookYaw) * lookAhead + sideZ * 9
+          entity.position.z + Math.cos(lookYaw) * lookAhead
         );
+        if (side) this.alongWall(entity, totalYaw, side, dist, height, desiredPos, desiredLook);
         if (this.activePresetId === 'swing') {
           if (entity.type === 'spider') {
             const upWant = (entity.swingCam ?? 'off') === 'swing' ? (entity.swingLookUp ?? 0) : 0;
@@ -651,6 +659,32 @@ class CameraSystem {
     const look = Math.max(-1.4, Math.min(1.4, toHim + Math.sign(tilt) * WALL_CAM_FRAMING));
     const across = Math.hypot(desiredLook.x - desiredPos.x, desiredLook.z - desiredPos.z);
     desiredLook.y += (desiredPos.y + Math.tan(look) * across - desiredLook.y) * share;
+  }
+
+  /**
+   * Spider-Man crawling sideways along a wall (`side`: 0.8 to his left, -0.8 to his right, less on a slant): takes the view
+   * from square on to the wall round to looking along it the way he's going, with him to one side of the frame and the
+   * street running away on the other. Only as far round as there's room for it behind him (entity.cameraRoom)
+   */
+  alongWall(entity, yaw, side, dist, height, desiredPos, desiredLook) {
+    const p = entity.position, way = Math.sign(side), share = Math.min((Math.abs(side) / 0.8) ** 2, entity.cameraRoom ?? 1, 1);
+    const half = Math.atan(Math.tan(this.camera.fov * Math.PI / 360) * this.camera.aspect);
+    // (into the wall from straight along it: the view, and him from the camera)
+    const look = half * WALL_CAM_STREET, him = look + half * WALL_CAM_ASIDE;
+    const inX = Math.sin(yaw), inZ = Math.cos(yaw), onX = inZ * way, onZ = -inX * way;
+    const far = dist * WALL_CAM_BACK;
+    const down = Math.atan2(height - 1, far) - WALL_CAM_OVER, ahead = 20;
+    const at = this._along ??= new THREE.Vector3();
+    at.set(
+      p.x - onX * Math.cos(him) * far - inX * Math.sin(him) * far,
+      Math.max(0.65, p.y + height),
+      p.z - onZ * Math.cos(him) * far - inZ * Math.sin(him) * far
+    );
+    desiredPos.lerp(at, share);
+    at.x += (onX * Math.cos(look) + inX * Math.sin(look)) * ahead;
+    at.y -= Math.tan(down) * ahead;
+    at.z += (onZ * Math.cos(look) + inZ * Math.sin(look)) * ahead;
+    desiredLook.lerp(at, share);
   }
 
   /**

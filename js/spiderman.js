@@ -85,11 +85,14 @@ const CLING_GRIP = 4;            // 1/s: ...slowing this quickly at first...
 const CLING_TIME = 0.55;         // s: ...and as a crawl does by now
 const CLING_TURN = 6;            // 1/s: how quickly his body comes down onto the wall as he does,
 const CLING_SNAP = 11;           // ...and his arms and legs reach out for it (a crawl's own are HERO_MOVES.crawl.snap)
-const CORNER_SEE = 2.6;          // m: how far ahead along a wall he's seen to be coming to a corner of the building
+const CORNER_OPEN = 0.5;         // how much of the way round to looking along the wall the camera gives up going round one
+const CORNER_SEE = 4.5;          // m: how far ahead along a wall he's seen to be coming to a corner of the building
 const CORNER_ON = 0.6;           // m: how far short of its edge he starts to go round, and how far past it he's round
 const CORNER_GAP = 0.42;         // m: how far from the edge he goes round it, as far as he is from any wall
 const CORNER_TURN = 9;           // 1/s: how quickly he turns to the next face in an inside corner
 const VIEW_EASE = 4.5;           // 1/s: how gently the camera tilts up or down a wall, slides along it, and draws back
+const VIEW_ROUND = 3.6;          // 1/s: ...and round to look along it
+const ROOM_BACK = 14;            // m: how far behind him along a wall the camera looks for room to follow him in
 const VIEW_OVER = 1.5;           // m: nearing the top of a wall, the camera levels out over this much of it...
 const VIEW_OVER_TIME = 0.6;      // s: ...and as much more as he climbs in this
 const CAMERA_SOFT_TIME = 0.9;    // s: how long it goes on following him gently, off the wall
@@ -891,6 +894,8 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
       // how far he has yet to turn to face the wall he's on, having come onto it round an inside corner; and the outside
       // corner he's on his way round: see crawlRound)
       vs: 0, vu: 0, slide: 0, lag: 0, lagSpeed: 0,
+      // (how near one he is, 0 .. 1)
+      cornering: 0,
       round: { on: false, s: 0, edge: 0, gap: 0, length: 0, x: 0, z: 0, nx: 0, nz: 0, tx: 0, tz: 0, dir: 1 } },
     // Running along / up a wall: direction (in the wall's plane) and speed
     // (side: which way his chest turns sliding along it, +1 or -1 round the wall's normal from the way he's going)
@@ -972,11 +977,13 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     // How far he has turned the view himself (rad), stepping round a slingshot's webs, that the camera hasn't taken up yet
     cameraTurn: 0,
     cameraSide: 0,
+    // (and how much of its usual distance it has there, back along the wall behind him)
+    cameraRoom: 1,
     // How far the follow camera has pulled back for the wall (0 .. 1: on it), see cameras.js
     cameraFar: 0,
     // (how fast those three are changing; how gently the camera follows him round, 0 .. 1: on a wall; and how far it's
     // to turn ahead of him, rad: towards the face he's about to crawl round a corner onto)
-    viewSpeed: { cameraPitch: 0, cameraSide: 0, cameraFar: 0 },
+    viewSpeed: { cameraPitch: 0, cameraSide: 0, cameraFar: 0, cameraRoom: 0 },
     cameraSoft: 0,
     cameraLead: 0,
     // For the swing cam's height: above the street, how far up the swing he is, and whether he's swinging
@@ -1804,7 +1811,7 @@ function startCrawl(ent, angle = 0, vs = 0, vu = 0) {
   w.perched = false;
   w.perchTurn = 0;
   w.round.on = false;
-  w.lag = w.lagSpeed = 0;
+  w.lag = w.lagSpeed = w.cornering = 0;
   const pace = Math.hypot(vs, vu), keep = pace > CLING_SPEED ? CLING_SPEED / pace : 1;
   w.vs = vs * keep;
   w.vu = vu * keep;
@@ -1831,6 +1838,16 @@ function wallEdge(controllers, ent, tx, tz) {
   }
   const past = far + CORNER_GAP + 0.15;
   return solid(far - 0.3, CORNER_GAP + CORNER_ON + 0.5) && !solid(past, 0) && !solid(past, CORNER_GAP + CORNER_ON) ? far : Infinity;
+}
+
+// Crawling sideways (`way` 1 to his left), the camera follows him close along the wall: how much of the way back to where it
+// goes is clear (1: all of it; less where another building juts out behind him)
+function roomBehind(controllers, ent, way) {
+  const p = ent.position, w = ent.wall, bx = w.nz * way, bz = -w.nx * way;
+  for (let back = 2; back <= ROOM_BACK; back += 1.5) {
+    if (solidAt(controllers, p.x + bx * back + w.nx * (0.4 + back * 0.22), p.y + 2, p.z + bz * back + w.nz * (0.4 + back * 0.22))) return Math.max(0, (back - 2) / ROOM_BACK);
+  }
+  return 1;
 }
 
 // Crawling round an outside corner of a building, at `speed` the way he set off round it: along the last of this face,
@@ -2040,11 +2057,11 @@ function joltFrom(out, went, v, dt) {
 
 // The follow camera's framing on a wall, sprung rather than eased: it gathers way and settles, instead of setting off at its
 // fastest whenever he changes direction
-function easeView(ent, key, want, dt) {
+function easeView(ent, key, want, dt, rate = VIEW_EASE) {
   const V = ent.viewSpeed;
   for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 60) {
     const h = Math.min(left, 1 / 60);
-    V[key] = (V[key] + (want - ent[key]) * VIEW_EASE * VIEW_EASE * h) / (1 + 2 * VIEW_EASE * h);
+    V[key] = (V[key] + (want - ent[key]) * rate * rate * h) / (1 + 2 * rate * h);
     ent[key] += V[key] * h;
   }
 }
@@ -2711,11 +2728,14 @@ function updateSpiderMan(controllers, ent, dt) {
     // Coming to a corner of the building the camera starts round to its next face ahead of him, and he goes round it
     const R = w.round;
     if (!R.on && Math.hypot(side, up) > 0.5) {
-      ent.cameraLead = 0;
+      ent.cameraLead = w.cornering = 0;
       if (Math.abs(side) > 0.3) {
         const dir = Math.sign(side), tx = lx * dir, tz = lz * dir;
         const edge = wallEdge(controllers, ent, tx, tz);
-        if (edge < CORNER_SEE) ent.cameraLead = -dir * Math.PI / 2 * smoothstep01((CORNER_SEE - edge) / (CORNER_SEE - CORNER_ON));
+        if (edge < CORNER_SEE) {
+          w.cornering = smoothstep01((CORNER_SEE - edge) / (CORNER_SEE - CORNER_ON));
+          ent.cameraLead = -dir * Math.PI / 2 * w.cornering;
+        }
         if (edge <= CORNER_ON) {
           R.on = true;
           R.s = 0; R.dir = dir;
@@ -2825,6 +2845,14 @@ function updateSpiderMan(controllers, ent, dt) {
       // Out of steam: cling on, head the way he was running
       const side = r.dx * lx + r.dz * lz;
       startCrawl(ent, Math.atan2(side, r.dy), side * r.speed, r.dy * r.speed);
+      if (!vertical) {
+        // (the camera's behind him looking along the wall already, just where it's wanted: it's only told so in other words,
+        // from the way he faces now)
+        ent.cameraTurn += angleDiff(wallYaw(w), ent.heading);
+        ent.cameraSide = Math.sin(w.angle) * 0.8;
+        ent.viewSpeed.cameraSide = 0;
+        ent.heading = wallYaw(w);
+      }
     } else if (!vertical && p.y <= ground + 0.02) {
       // Ran down onto the street or a roof: keep running
       p.y = ground;
@@ -3032,6 +3060,8 @@ function updateSpiderMan(controllers, ent, dt) {
     const turned = smoothstep01(ent.wall.perchTurn);
     pitch = mix(Math.cos(ent.wall.angle) * 0.8, -0.45, turned);
     side = Math.sin(ent.wall.angle) * 0.8 * (1 - turned);
+    // (going round a corner it stands out from the wall, to see round it with him)
+    side *= 1 - CORNER_OPEN * ent.wall.cornering;
   } else if (ent.state === 'wallrun' && Math.abs(ent.wallRun.dy) > 0.7) {
     pitch = 0.8 * Math.sign(ent.wallRun.dy);
   } else if (perch.on) {
@@ -3040,7 +3070,8 @@ function updateSpiderMan(controllers, ent, dt) {
   // (nearing the top it levels out ahead of him, to be up there looking over the roof as he comes over)
   if (pitch > 0) pitch *= smoothstep01((ent.wall.top - p.y - 1.4) / (VIEW_OVER + Math.max(0, v.y) * VIEW_OVER_TIME));
   easeView(ent, 'cameraPitch', pitch, dt);
-  easeView(ent, 'cameraSide', side, dt);
+  easeView(ent, 'cameraSide', side, dt, VIEW_ROUND);
+  easeView(ent, 'cameraRoom', side ? roomBehind(controllers, ent, Math.sign(side)) : 1, dt);
   // (on a wall, the camera stands further back from him: see WALL_CAM_FARTHER in cameras.js)
   easeView(ent, 'cameraFar', ent.state === 'wall' ? 1 : 0, dt);
   // (and there, and for a moment after, it takes its time coming round after him: see cameras.js)

@@ -455,6 +455,32 @@ test('letting go of a swing, the swing cam tips up over Spider-Man by itself, th
   assert.equal(landed.camera.swingKickHold, 0, 'landing straight off the web: no tip');
 });
 
+test('crawling sideways, the camera looks along the wall down the street, on a phone held upright as on a wide screen', () => {
+  // (a wall ahead of him, heading +z; +x is his left)
+  const view = (aspect, side, room = 1) => {
+    const h = cameraHarness({
+      position: new Vector3(0, 40, 100), velocity: new Vector3(0, 0, 0), heading: 0, speed: 0, type: 'spider',
+      chaseDistance: 4.6, chaseHeight: 1.7, chaseZoom: 2.4, cameraTargetOffset: new Vector3(0, 1.3, 0),
+      state: 'wall', cameraLock: 0.5, altitude: 40, swingCam: 'off', swingUp: new Vector3(0, 1, 0),
+      cameraPitch: 0, cameraSide: side, cameraFar: 1, cameraRoom: room, cameraSoft: 1
+    });
+    h.camera.setCameraPreset('swing', true);
+    h.camera.camera.aspect = aspect;
+    for (let i = 0; i < 300; i++) h.camera.update(1 / 60, i / 60);
+    const c = h.camera.camera.position, t = h.camera.camera.target, way = Math.sign(side);
+    // (degrees into the wall from straight along it)
+    const into = (a, b) => Math.atan2(b.z - a.z, (b.x - a.x) * way) * 180 / Math.PI;
+    return { half: Math.atan(Math.tan(h.camera.camera.fov * Math.PI / 360) * aspect) * 180 / Math.PI, look: into(c, t), him: into(c, { x: 0, z: 100 }), out: 100 - c.z, down: c.y - t.y };
+  };
+  for (const aspect of [0.46, 1.78]) for (const side of [0.8, -0.8]) {
+    const v = view(aspect, side);
+    assert.ok(v.look > 0 && v.look < 0.4 * v.half, `${aspect}: the street has its share of the frame (${v.look.toFixed(1)}° into the wall, of ${v.half.toFixed(1)}° either side)`);
+    assert.ok(v.him > v.look && v.him - v.look < 0.7 * v.half, `and he's well inside it, on the other side (${(v.him - v.look).toFixed(1)}°)`);
+    assert.ok(v.out > 1 && v.down > 0, 'off the wall, looking down a little');
+  }
+  assert.ok(view(0.46, 0.8, 0).look > 60, 'with no room behind him, square on to the wall');
+});
+
 test('crawling a wall, the swing cam frames Spider-Man near the middle looking up it as looking down, and stands further back', () => {
   // On the face of a building ahead of him (heading +z), `pitch` up the wall (+) or down it (-), `height` above the
   // street, the camera pulled back for the wall by `far` (0 .. 1). Returns his angle from the middle of the view
