@@ -329,7 +329,7 @@ const MOVES = [
     ['kick', 'Trick: spin kick', 'Quick, only off a swing that was turning: he goes on round the way it was taking him.'],
     ['layout', 'Trick: big backflip', 'Off a web he isn’t following with another at once: one long backflip, stretched out.'],
     ['leap', 'Trick: leap of faith', 'Half a backflip, and he falls head down until, in the game, he zips himself out of it (here he goes on round by himself).'],
-    ['flail', 'Trick: rolling his arms', 'Caught with nothing to hold on to, he keeps his balance: legs held in one shape, arms rolling forwards through the three poses. In the game (and when you press Play) one arm follows half a turn behind the other. Dragged, the timeline shows the three poses one by one. His legs are in all three: bend them the same way in each to keep them still.'],
+    ['flail', 'Trick: rolling his arms', 'Crouched in the air, he keeps his balance: three moments of his arms rolling forwards, one up as the other’s down. In the game (and when you press Play) he goes round and round through them, starting anywhere. His legs and his lean are in all three: bend them the same way in each to keep them still.'],
     ['twist', 'Trick: twisting layout', 'Off his feet at a run, or off the slingshot, with a long way to go: over forwards, with two twists. Pushing off a wall he does the back tuck’s shapes forwards.']
   ].map(([trick, label, note]) => {
     const T = TRICKS[trick], when = {};
@@ -355,7 +355,7 @@ const POSE_LABEL = {
   swingClimbReach: 'Reaching (this hand up the web)', swingClimbMid: 'Mid-pull (elbow bent)', swingClimbPull: 'Hauled (hand at his chest)',
   crawlUp: 'Climbing & sideways', crawlDown: 'Head first down',
   zip: 'Reaching (start)', zipPull: 'Hauled through (end)', glide: 'Glide',
-  trickOff: 'Letting go', trickReach: 'Taking off', trickTuck: 'Tucked', trickStar: 'Flung open', trickArch: 'Arched', trickPencil: 'Straight, twisting', trickOpen: 'Coming out', trickFall: 'Falling, loose', trickKickIn: 'Gathered in', trickKickOut: 'Kick', trickFlailA: 'Arms up', trickFlailB: 'Down ahead', trickFlailC: 'Out and back up'
+  trickOff: 'Letting go', trickReach: 'Taking off', trickTuck: 'Tucked', trickStar: 'Flung open', trickArch: 'Arched', trickPencil: 'Straight, twisting', trickOpen: 'Coming out', trickFall: 'Falling, loose', trickKickIn: 'Gathered in', trickKickOut: 'Kick', trickFlailA: 'Moment 1', trickFlailB: 'Moment 2', trickFlailC: 'Moment 3'
 };
 // The joints as sliders: [joint, axis, label, min, max, sign] in degrees shown (sign turns the stored angle so that
 // more always means what the label says, on both sides)

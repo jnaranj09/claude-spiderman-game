@@ -1910,24 +1910,41 @@ test('after a trick he goes without for a flight or two, longer before the same 
   }
 });
 
-test('caught with nothing to hold on to, he rolls his arms forwards one after the other and keeps his legs still', () => {
-  const fall = (trickSeed) => {
-    const poses = [];
-    for (let flip = 0.2; flip < 0.8; flip += 0.02) {
-      const out = Object.fromEntries(spider.HERO_JOINTS.map((name) => [name, { x: 0, y: 0, z: 0 }]));
-      spider.flailPose(out, { trickSeed, trickSide: 1, flip, trickTime: spider.TRICKS.flail.time });
-      poses.push(Object.fromEntries(['shL', 'shR', 'hipL', 'hipR', 'knL', 'knR'].map((name) => [name, out[name].x])));
-    }
-    return poses;
+test('caught with nothing to hold on to, he rolls his arms forwards round where the first pose has them, the rest of him still', () => {
+  const at = (ent) => {
+    const out = Object.fromEntries(spider.HERO_JOINTS.map((name) => [name, { x: 0, y: 0, z: 0 }]));
+    spider.flailPose(out, { trickSide: 1, trickTime: spider.TRICKS.flail.time, ...ent });
+    return out;
   };
-  for (const poses of [fall(0.12), fall(0.45), fall(0.83)]) {
-    const spread = (name) => Math.max(...poses.map((p) => p[name])) - Math.min(...poses.map((p) => p[name]));
-    for (const name of ['shL', 'shR']) assert.ok(spread(name) > 1.5, `${name} ${spread(name)}`);
-    for (const name of ['hipL', 'hipR', 'knL', 'knR']) assert.ok(spread(name) < 0.05, `${name} ${spread(name)}`);
-    // (one up as the other's down)
-    const mid = poses.reduce((sum, p) => sum + p.shL + p.shR, 0) / poses.length / 2;
-    const opposite = poses.filter((p) => (p.shL - mid) * (p.shR - mid) < 0).length;
-    assert.ok(opposite > poses.length * 0.7, `${opposite} of ${poses.length}`);
+  // Which way an arm hangs with its shoulder turned (his left, up, ahead), from its angles however they're put
+  const arm = ({ x, y, z }) => {
+    const v = [Math.sin(z), -Math.cos(z)], u = [v[0] * Math.cos(y), v[1], -v[0] * Math.sin(y)];
+    return [u[0], u[1] * Math.cos(x) - u[2] * Math.sin(x), u[1] * Math.sin(x) + u[2] * Math.cos(x)];
+  };
+  const angle = (a, b) => Math.acos(Math.min(1, a.reduce((sum, v, i) => sum + v * b[i], 0)));
+  // (the editor's three are the poses themselves)
+  spider.FLAIL_SHOWN.forEach((flip, k) => {
+    const pose = spider.HERO_MOVES.poses[['trickFlailA', 'trickFlailB', 'trickFlailC'][k]], out = at({ flip, trickSeed: null });
+    for (const name of ['shL', 'shR']) {
+      const [x, y, z] = pose[name];
+      assert.ok(angle(arm(out[name]), arm({ x, y, z })) < 0.01, `${name} in pose ${k}`);
+    }
+    for (const name of ['lean', 'hipL', 'hipR', 'elL']) assert.ok(Math.abs(out[name].x - pose[name][0]) < 1e-6, name);
+  });
+  for (const trickSeed of [0.12, 0.45, 0.83]) {
+    const outs = [];
+    for (let flip = 0.1; flip < 0.95; flip += 0.01) outs.push(at({ flip, trickSeed }));
+    for (const name of ['shL', 'shR']) {
+      const arms = outs.map((out) => arm(out[name])), first = spider.HERO_MOVES.poses.trickFlailA[name];
+      const off = arms.map((a) => angle(a, arm({ x: first[0], y: first[1], z: first[2] })));
+      assert.ok(Math.max(...off) > 0.5 && Math.max(...off) < 1.1, `${name} up to ${Math.max(...off)} away`);
+      assert.ok(Math.min(...off) < 0.12, `${name} comes by the first pose`);
+      for (let i = 1; i < arms.length; i++) assert.ok(angle(arms[i], arms[i - 1]) < 0.12, `${name} never jumps`);
+    }
+    for (const name of ['lean', 'hipL', 'hipR', 'knL', 'knR']) {
+      const xs = outs.map((out) => out[name].x);
+      assert.ok(Math.max(...xs) - Math.min(...xs) < 0.02, `${name} stays`);
+    }
   }
 });
 
@@ -1944,6 +1961,7 @@ test('every joint of the arm-rolling poses is his to set, the lean from the hips
       poses.forEach((pose, k) => { pose[joint] = kept[k].map((v) => v + 0.3); });
       const after = shown(seed);
       poses.forEach((pose, k) => { pose[joint] = kept[k]; });
+      if (joint.startsWith('sh')) { assert.ok(Math.abs(after[joint].x - before[joint].x) > 0.1, joint); continue; }
       for (const axis of ['y', 'z']) assert.ok(Math.abs(after[joint][axis] - before[joint][axis] - 0.3) < 1e-6, `${joint} ${axis}`);
       if (!/^(el|kn)/.test(joint)) assert.ok(Math.abs(after[joint].x - before[joint].x - 0.3) < 1e-6, `${joint} x`);
     }
