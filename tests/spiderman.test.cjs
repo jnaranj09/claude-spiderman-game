@@ -1931,6 +1931,25 @@ test('caught with nothing to hold on to, he rolls his arms forwards one after th
   }
 });
 
+test('every joint of the arm-rolling poses is his to set, the lean from the hips and the turn of his whole body too', () => {
+  const poses = ['trickFlailA', 'trickFlailB', 'trickFlailC'].map((name) => spider.HERO_MOVES.poses[name]);
+  const shown = (trickSeed) => {
+    const out = Object.fromEntries(spider.HERO_JOINTS.map((name) => [name, { x: 0, y: 0, z: 0 }]));
+    spider.flailPose(out, { trickSeed, trickSide: 1, flip: 0.5, trickTime: spider.TRICKS.flail.time });
+    return out;
+  };
+  for (const seed of [null, 0.45]) {
+    for (const joint of spider.HERO_JOINTS) {
+      const before = shown(seed), kept = poses.map((pose) => pose[joint]);
+      poses.forEach((pose, k) => { pose[joint] = kept[k].map((v) => v + 0.3); });
+      const after = shown(seed);
+      poses.forEach((pose, k) => { pose[joint] = kept[k]; });
+      for (const axis of ['y', 'z']) assert.ok(Math.abs(after[joint][axis] - before[joint][axis] - 0.3) < 1e-6, `${joint} ${axis}`);
+      if (!/^(el|kn)/.test(joint)) assert.ok(Math.abs(after[joint].x - before[joint].x - 0.3) < 1e-6, `${joint} x`);
+    }
+  }
+});
+
 test('the spin kick only comes off a swing that was turning, and goes on round the same way', () => {
   assert.ok(tricksDown(0.25).every(({ trick }) => trick !== 'kick'), 'none going straight');
   const ways = { left: 0, right: 0 };

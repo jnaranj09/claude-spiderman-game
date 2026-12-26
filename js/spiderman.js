@@ -3427,7 +3427,7 @@ function trickPose(t, ent) {
 // through the same three poses (both together, once through them, where the editor shows them one by one: no seed)
 const FLAIL_PACE = 0.85; // turns a second
 const FLAIL_LIMBS = [ // [joints, how far round ahead of the first (turns)]
-  [['shL', 'elL'], 0], [['shR', 'elR'], 0.5], [['spine', 'neck'], 0], [['hipL', 'knL', 'ftL', 'hipR', 'knR', 'ftR'], 0]];
+  [['shL', 'elL'], 0], [['shR', 'elR'], 0.5], [['spine', 'neck', 'lean'], 0], [['hipL', 'knL', 'ftL', 'hipR', 'knR', 'ftR'], 0]];
 const FLAIL_POSES = ['trickFlailA', 'trickFlailB', 'trickFlailC'];
 const FLAIL_SHOWN = [0.35, 0.5, 0.65]; // (of the way through the trick: where the editor has each)
 const _flail = FLAIL_POSES.map(() => Object.fromEntries(JOINTS.map((name) => [name, { x: 0, y: 0, z: 0 }])));
