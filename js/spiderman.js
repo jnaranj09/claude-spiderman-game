@@ -38,7 +38,7 @@ const WEB_AIM_ROUND = 0.9;       // how much longer than the feel's webAim he ta
 const GRIP_SPEED = 10;           // 1/s: how fast an arm takes to the line of the web it holds, or comes off it to its pose
 const SECOND_HAND = 0.2;         // s: how long the other hand takes to join the first on the web, riding it with both...
 const SECOND_HAND_LEAD = 0.1;    // ...and how long before the strand lands it sets off
-const SECOND_HAND_BELOW = 0.055; // m: how far down the web from the first it takes hold (just under it: any further, and that arm is visibly the more bent)
+const SECOND_HAND_BELOW = 0.042; // m: how far down the web from the first it takes hold (just under it: any further, and that arm is visibly the more bent)
                                  // (where the pose keeps the arm on the web: see aimWebArms)
 const ZIP_AIM_TIME = 0.06;       // s: the same for a zip, which pulls at once: the arm points, then the strand shows
 const ARC_WEB = 60;              // m: the web length a swing prefers high up...
@@ -4049,7 +4049,8 @@ const CLIMB_AHEAD = 0.17;        // m: how far in front of his shoulders the web
 const CLIMB_CLEAR = 0.45;        // how much of the way from the web to its pose the hand that's let go moves out
 const HEAD_MIDDLE = 0.12;        // m: from the top of his neck up to the middle of his head...
 const GRIP_AHEAD = 0.05;         // ...and how far in front of that the web he holds in both hands comes down
-const GRIP_REACH = 0.94;         // how much of an arm's length up it his hands are
+const GRIP_REACH = 0.988;        // how much of an arm's length up it his hands are: hanging, his weight pulls his arms all but straight
+const GRIP_SHRUG = [0.05, 0.012]; // m: and his shoulders up towards it, the upper hand's further
 const GRIP_ELBOWS = 0.35;        // and how far forward his elbows point, for each part out to the side
 const HAND_BACK = 10;            // 1/s: how quickly a hand that lets go of such a web comes back to its pose
 const _handTo = new THREE.Vector3();
@@ -4097,9 +4098,10 @@ function handsOnWeb(ent, model, dt) {
     _climbUp.subVectors(web.anchor, _climbFrom).normalize();
     let high = Infinity;
     for (const i of [top, 1 - top]) {
+      shrug(model, i, _climbUp, w * GRIP_SHRUG[i === top ? 0 : 1]);
       readBone(rig, PERSON_BONES[ARM_BONES[i][0]], _armQ[0], _armS);
       readBone(rig, PERSON_BONES[ARM_BONES[i][1]], _armQ[0], _armE);
-      const reach = (_armS.distanceTo(_armE) + _armE.distanceTo(_handFrom[i])) * GRIP_REACH;
+      const reach = (_armS.distanceTo(_armE) + _armE.distanceTo(model.hands[i])) * GRIP_REACH;
       _handOff.subVectors(_climbFrom, _armS);
       const along = _handOff.dot(_climbUp);
       high = Math.min(high - SECOND_HAND_BELOW, -along + Math.sqrt(Math.max(0, along * along - _handOff.lengthSq() + reach * reach)));
@@ -4153,6 +4155,15 @@ function moveHand(model, i, to) {
   rig.writeBone(upper, _armQ[0], _armS);
   rig.writeBone(fore, _armQ[1], _armE);
   hand.addVectors(_armE, _armF);
+}
+// Lifts a whole arm, shoulder and all, `by` metres along `up`
+function shrug(model, i, up, by) {
+  const a = model.rig.pose;
+  for (const name of ARM_BONES[i]) {
+    const o = PERSON_BONES[name] * 8;
+    a[o + 4] += up.x * by; a[o + 5] += up.y * by; a[o + 6] += up.z * by;
+  }
+  model.hands[i].addScaledVector(up, by);
 }
 // Turns an arm about the line from its shoulder to its hand, which stay where they are, until its elbow points `out` (or
 // `share` of the way there)
