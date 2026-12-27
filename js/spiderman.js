@@ -319,38 +319,52 @@ const UP = new THREE.Vector3(0, 1, 0);
 // Textures
 // ---------------------------------------------------------------------------------------------------------------
 
-// A web splat: radial strands and rings, stuck on the wall where a web lands
-function createWebSplatTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
+// What a web leaves where it lands: a few threads pulled tight to the wall, no two the same length or as far apart, tapering
+// to nothing, and finer ones slung between them, sagging in towards the middle. No rim and no ring all the way round: a
+// web's shape comes from the gaps. `seed` makes one unlike the next
+const SPLAT_KINDS = 4;
+function createWebSplatTexture(seed) {
+  const SIZE = 512, c = document.createElement('canvas');
+  c.width = c.height = SIZE;
   const ctx = c.getContext('2d');
-  ctx.translate(128, 128);
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+  let n = 7919 * (seed + 3) ** 3; // (far enough apart to be unlike)
+  const rnd = (a, b) => { n = (n * 16807) % 2147483647; return a + (b - a) * (n / 2147483647); };
+  ctx.translate(SIZE / 2, SIZE / 2);
+  ctx.strokeStyle = ctx.fillStyle = '#fff';
   ctx.lineCap = 'round';
-  const spokes = 11;
-  const angles = [];
-  for (let i = 0; i < spokes; i++) angles.push((i / spokes) * Math.PI * 2 + Math.sin(i * 7.1) * 0.18);
-  ctx.lineWidth = 3;
-  for (const a of angles) {
-    const r = 92 + Math.sin(a * 5) * 22;
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); ctx.stroke();
-  }
-  ctx.lineWidth = 2;
-  for (let ring = 1; ring <= 4; ring++) {
-    const r = ring * 22;
+  // (a thread from one point to another, `w0` px wide at the start and `w1` at the end)
+  const thread = (x0, y0, x1, y1, w0, w1) => {
+    const l = Math.hypot(x1 - x0, y1 - y0) || 1, nx = -(y1 - y0) / l / 2, ny = (x1 - x0) / l / 2;
     ctx.beginPath();
-    angles.forEach((a, i) => {
-      const x = Math.cos(a) * r, y = Math.sin(a) * r;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    });
-    ctx.closePath();
-    ctx.stroke();
+    ctx.moveTo(x0 + nx * w0, y0 + ny * w0); ctx.lineTo(x1 + nx * w1, y1 + ny * w1);
+    ctx.lineTo(x1 - nx * w1, y1 - ny * w1); ctx.lineTo(x0 - nx * w0, y0 - ny * w0);
+    ctx.fill();
+  };
+  const COUNT = 6 + seed % 2, spokes = [];
+  for (let i = 0; i < COUNT; i++) {
+    const a = ((i + rnd(-0.3, 0.3)) / COUNT) * Math.PI * 2, r = i % 2 ? rnd(120, 165) : rnd(185, 240);
+    spokes.push({ a, r });
+    const x = Math.cos(a), y = Math.sin(a);
+    thread(0, 0, x * r, y * r, 6.5, 2);
   }
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-  ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.fill();
+  // Slung between neighbours: two turns of them, further apart outwards, one gap in each left open
+  ctx.lineWidth = 3;
+  [0.3, 0.62].forEach((out, turn) => {
+    const open = Math.floor(rnd(0, COUNT));
+    for (let i = 0; i < COUNT; i++) {
+      if (i === open) continue;
+      const p = spokes[i], q = spokes[(i + 1) % COUNT], near = Math.min(p.r, q.r);
+      const r0 = Math.min(p.r * 0.9, near * out * rnd(0.98, 1.2)), r1 = Math.min(q.r * 0.9, near * out * rnd(0.98, 1.2));
+      const x0 = Math.cos(p.a) * r0, y0 = Math.sin(p.a) * r0, x1 = Math.cos(q.a) * r1, y1 = Math.sin(q.a) * r1;
+      ctx.globalAlpha = turn ? 0.75 : 0.9;
+      ctx.beginPath(); ctx.moveTo(x0, y0);
+      ctx.quadraticCurveTo((x0 + x1) * 0.29, (y0 + y1) * 0.29, x1, y1);
+      ctx.stroke();
+    }
+  });
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4; // (walls are mostly seen along)
   return tex;
 }
 
@@ -572,12 +586,12 @@ function buildWebs(scene) {
   strand3.position.set(0, -500, 0);
   group.add(strand3);
 
-  const splatTex = createWebSplatTexture();
+  const splatTex = Array.from({ length: SPLAT_KINDS }, (_, i) => createWebSplatTexture(i));
   const splatGeo = new THREE.PlaneGeometry(1.9, 1.9);
   const splats = [];
   for (let i = 0; i < SPLATS; i++) {
     const material = new THREE.MeshBasicNodeMaterial({
-      map: splatTex, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide
+      map: splatTex[i % SPLAT_KINDS], transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide
     });
     const mesh = new THREE.Mesh(splatGeo, material);
     mesh.position.set(0, -500, 0);
