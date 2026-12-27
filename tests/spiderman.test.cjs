@@ -2365,6 +2365,38 @@ test('legs pulled in are held firm, legs let hang go with the pull, and neither 
   }
 });
 
+test('a change of pose runs out through him, and he goes on moving in one he holds; in the editor neither', () => {
+  const flying = (idle) => {
+    const ent = forces.createSpiderManState(0, 100, 0, 0);
+    ent.state = 'swing'; ent.body.idle = idle; ent.web.phase = 'attached'; ent.web.side = 1;
+    let share = 0;
+    for (let i = 0; i < 90; i++) share = forces.supple(ent, 1 / 60);
+    return { ent, share };
+  };
+  // Asked for a new pose all at once, how long till each joint's half way there
+  const { ent, share } = flying(0);
+  assert.ok(share > 0.95, `${share}`);
+  const half = (name) => {
+    forces.passedOn(ent, name, { x: 0, y: 0, z: 0 }, share, 1 / 240);
+    let t = 0;
+    while (forces.passedOn(ent, name, { x: 1, y: 0, z: 0 }, share, 1 / 240).x < 0.5 && t < 1) t += 1 / 240;
+    return t;
+  };
+  const [spine, shoulder, elbow, knee, foot] = ['spine', 'shR', 'elR', 'knR', 'ftR'].map(half);
+  assert.ok(spine === 0 && spine < shoulder && shoulder < elbow && shoulder < knee && knee < foot && foot < 0.12, `${[spine, shoulder, elbow, knee, foot]}`);
+  // Down a long arc and up again: never the same two moments running, and never far from the pose
+  const held = [];
+  for (let i = 0; i <= 40; i++) { ent.web.swingTime = i * 0.05; ent.web.arc = -1; held.push(forces.heldOn(ent, 0)); }
+  assert.ok(held[0] > 0.1 && held.at(-1) < -0.1 && held.every((k) => Math.abs(k) < 0.2), `${held}`);
+  assert.ok(held.slice(4, 30).every((k, i) => k < held[i + 3]), 'on into it all the way');
+  // Held for the editor, a pose is just the pose
+  const still = flying(1);
+  assert.equal(still.share, 0);
+  assert.equal(forces.heldOn(still.ent, 0.4), 0.4);
+  const want = { x: 1, y: 2, z: 3 };
+  assert.deepEqual({ ...forces.passedOn(still.ent, 'ftL', want, still.share, 1 / 60) }, want);
+});
+
 test('he sees the ground and a wall coming, and only what he is really about to hit', () => {
   const controllers = world([]), ent = spiderEntity(0, 12, 0, 0);
   ent.state = 'air';

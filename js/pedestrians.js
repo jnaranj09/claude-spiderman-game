@@ -2244,7 +2244,29 @@ function heroArmSkin(sk, k, body) {
   const follow = body.armRootFollow ?? HERO_BODY.armRootFollow;
   return [SHOULDER_HELPER[k], sk[1], sk[2] + (1 - sk[2]) * follow];
 }
-const HERO_BONE_COUNT = BONE_COUNT + 2;
+const HERO_BONE_COUNT = BONE_COUNT + 3;
+// ...and one more in the small of his back, between hips and chest: with the city's two alone his trunk is a block that
+// folds at one line round his waist. His skin goes over from hips to chest by way of it, all up his trunk, so he bends
+// in a curve. (Where it is, each frame, is up to whoever poses him: see layBack in spiderman.js)
+const WAIST_HELPER = BONE_COUNT + 2;
+const TRUNK = [0.99, 1.37];      // m: from where his skin's all his hips', to where it's all his chest's
+function heroTrunkSkin(geometry, indices, weights) {
+  const position = geometry.getAttribute('position');
+  const at = (i, bone) => { for (let k = 0; k < 4; k++) if (weights[i * 4 + k] > 0 && indices[i * 4 + k] === bone) return k; return -1; };
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i);
+    if (y <= TRUNK[0] || y >= TRUNK[1]) continue;
+    const c = at(i, BONE.CHEST), p = at(i, BONE.PELVIS);
+    const all = (c >= 0 ? weights[i * 4 + c] : 0) + (p >= 0 ? weights[i * 4 + p] : 0);
+    if (all <= 0) continue;
+    // (what's another bone's, a shoulder's or a thigh's, stays with it)
+    const rest = [];
+    for (let k = 0; k < 4; k++) if (k !== c && k !== p && weights[i * 4 + k] > 0) rest.push([indices[i * 4 + k], weights[i * 4 + k]]);
+    const t = (y - TRUNK[0]) / (TRUNK[1] - TRUNK[0]), up = t * t * (3 - 2 * t) * 2;
+    rest.push([up < 1 ? BONE.PELVIS : BONE.CHEST, all * Math.abs(1 - up)], [WAIST_HELPER, all * (1 - Math.abs(1 - up))]);
+    for (let k = 0; k < 4; k++) { indices[i * 4 + k] = rest[k] ? rest[k][0] : 0; weights[i * 4 + k] = rest[k] ? rest[k][1] : 0; }
+  }
+}
 const _hq = new THREE.Quaternion();
 const _hqA = new THREE.Quaternion();
 const _hqC = new THREE.Quaternion();
@@ -2359,4 +2381,4 @@ function heroBind(body = HERO_BODY) {
 const HERO_FRAME = { hipX: HIP_X, shoulder: shoulderJoint(false), // (x: the city's; the hero's is HERO_BODY.armRoot)
    armAbduction: ARM_BIND_ABDUCTION, arm: ARM.map((r) => r.slice(0, 5)) };
 
-export { BONE as PERSON_BONES, SUIT_STYLE, setSuitStyle, HERO_BODY, HERO_FRAME, HERO_BONE_COUNT, HERO_POSES, heroBind, heroHelperPoses, heroPoseWeights, correctedBody, addHeroMorphs, buildPersonGeometry, createInkOutlineMaterial, createPersonMaterial, createSpiderSuitMaterial, LENS_OUTLINE, sampleLensOutline, setLensOutline, PersonCrowd, PersonRig, PEDESTRIAN_DIVE_DURATION };
+export { BONE as PERSON_BONES, SUIT_STYLE, setSuitStyle, HERO_BODY, HERO_FRAME, HERO_BONE_COUNT, WAIST_HELPER, heroTrunkSkin, HERO_POSES, heroBind, heroHelperPoses, heroPoseWeights, correctedBody, addHeroMorphs, buildPersonGeometry, createInkOutlineMaterial, createPersonMaterial, createSpiderSuitMaterial, LENS_OUTLINE, sampleLensOutline, setLensOutline, PersonCrowd, PersonRig, PEDESTRIAN_DIVE_DURATION };

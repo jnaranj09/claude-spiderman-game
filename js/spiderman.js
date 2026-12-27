@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { ISLAND_BOUNDS, streetZ } from './city-config.js';
-import { PersonRig, buildPersonGeometry, createSpiderSuitMaterial, createInkOutlineMaterial, heroBind, heroHelperPoses, heroPoseWeights, addHeroMorphs, HERO_BONE_COUNT, PERSON_BONES } from './pedestrians.js';
+import { PersonRig, buildPersonGeometry, createSpiderSuitMaterial, createInkOutlineMaterial, heroBind, heroHelperPoses, heroPoseWeights, heroTrunkSkin, WAIST_HELPER, addHeroMorphs, HERO_BONE_COUNT, PERSON_BONES } from './pedestrians.js';
 
 // js/spiderman.js
 // Spider-Man: the city's skinned pedestrian body in a procedurally painted suit, posed by forward kinematics, and an
@@ -336,7 +336,7 @@ function createWebSplatTexture() {
 // straight, his legs staying where they are, and its y how far it turns the whole of him, legs and all, to his left.
 // See leanFromHips)
 const JOINTS = ['spine', 'neck', 'shL', 'elL', 'shR', 'elR', 'hipL', 'knL', 'ftL', 'hipR', 'knR', 'ftR', 'lean'];
-const BONES = HERO_BONE_COUNT; // the city's 15 and his two shoulder helpers
+const BONES = HERO_BONE_COUNT; // the city's 15, his two shoulder helpers and his waist's
 
 function buildSpiderManModel(scene) {
   // The person geometry carries its two-bone skinning in a 'skin' attribute (bone a, bone b, weight of b, part):
@@ -351,6 +351,7 @@ function buildSpiderManModel(scene) {
     weights[i * 4] = 1 - skin.getZ(i);
     weights[i * 4 + 1] = skin.getZ(i);
   }
+  heroTrunkSkin(geometry, indices, weights);
   geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(indices, 4));
   geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
   addHeroMorphs(geometry); // his shoulders' corrective shapes, if the body has any
@@ -381,7 +382,7 @@ function buildSpiderManModel(scene) {
   // The entity's mesh: an empty anchor the controller manager moves around (the body is skinned in world space)
   const root = new THREE.Group();
   root.name = 'PlayerSpiderMan';
-  return { root, mesh, outline, bones, rig, hands: [new THREE.Vector3(), new THREE.Vector3()] };
+  return { root, mesh, outline, bones, rig, waist: new THREE.Quaternion(), hands: [new THREE.Vector3(), new THREE.Vector3()] };
 }
 
 const _boneQ = new THREE.Quaternion();
@@ -403,6 +404,14 @@ function applyRigToBones(model) {
   for (let k = 0; k < 2; k++) {
     model.bones[15 + k].matrixWorld.compose(_helpers[k].t, _helpers[k].q, _boneS.setScalar(_helpers[k].s));
   }
+  // the small of his back, about the joint his chest turns on
+  const waist = model.waist, c = PERSON_BONES.CHEST * 8;
+  _boneQ.set(a[0], a[1], a[2], a[3]).multiply(waist);
+  _helpers[0].q.set(a[c], a[c + 1], a[c + 2], a[c + 3]);
+  _boneT.copy(model.rig.bind[PERSON_BONES.CHEST]).multiplyScalar(a[c + 7]).applyQuaternion(_helpers[0].q); // (where the joint is...)
+  _boneT.x += a[c + 4]; _boneT.y += a[c + 5]; _boneT.z += a[c + 6];
+  _boneT.sub(_boneS.copy(model.rig.bind[PERSON_BONES.CHEST]).multiplyScalar(a[c + 7]).applyQuaternion(_boneQ)); // (...and there it stays)
+  model.bones[WAIST_HELPER].matrixWorld.compose(_boneT, _boneQ, _boneS.setScalar(a[c + 7]));
   // and the corrective shapes for how far each arm is raised
   if (model.mesh.morphTargetInfluences) {
     heroPoseWeights(model.rig, model.mesh.morphTargetInfluences);
@@ -1013,6 +1022,7 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     // smoothly, each in its own time (see easeHips, and cameras.js)
     jolt: new THREE.Vector3(),
     cameraJolt: new THREE.Vector3(),
+    alive: createAlive(), // (his back, hips and head, see SUPPLE)
     body: createBodyForces(), // (and what the swing's pull does to him: see moveBody)
     hips: { state: 'ground', at: new THREE.Vector3(), off: new THREE.Vector3(), speed: new THREE.Vector3() },
     pelvisOffset: new THREE.Vector3(0, PELVIS_HEIGHT, 0),
@@ -3987,7 +3997,10 @@ const HERO_MOVES = {
   // hang in line with it (sway); how firmly he holds what he has pulled in, against going along with the pull (firm); and off
   // the web, how much of his weight shows as he lands, pushes off, sets off and
   // pulls up (weight)
-  body: { snap: 1, trail: 1, stretch: 1, sway: 1, firm: 1, weight: 1 }
+  // And what makes it a living body that all that's done to and not a doll's (see SUPPLE): how much his back and hips
+  // work under his poses, and each change of pose runs out through him from there (supple); how steadily he holds his
+  // head through it all, on where he's going (steady)
+  body: { snap: 1, trail: 1, stretch: 1, sway: 1, firm: 1, weight: 1, supple: 1, steady: 1 }
 };
 // (every pose can lean him from the hips: none does until it's given one)
 for (const name in HERO_MOVES.poses) HERO_MOVES.poses[name].lean ||= [0, 0, 0];
@@ -4360,7 +4373,8 @@ function targetPose(ent, t) {
     const W = HERO_MOVES.swing;
     const style = SWING_POSES[web.style] ? web.style : 'pump';
     const along = (at, span) => (web.phase === 'attached' ? smoothstep01((web.arc - at) / Math.max(span, 0.02) + 0.5) : 0);
-    const kick = along(W[`${style}KickAt`], W[`${style}KickSpan`]), flow = along(W[`${style}FlowAt`], W[`${style}FlowSpan`]);
+    // (and never quite still in either: see heldOn)
+    const kick = heldOn(ent, along(W[`${style}KickAt`], W[`${style}KickSpan`])), flow = heldOn(ent, along(W[`${style}FlowAt`], W[`${style}FlowSpan`]));
     // (every way he rides a web is a pair of poses: going down, going up)
     const pair = SWING_POSES[style] || SWING_POSES.pump;
     // (less of it, by as much as he's climbing the web instead: reaching with one hand, pulling on it by way of the
@@ -4410,10 +4424,12 @@ function targetPose(ent, t) {
       mixPose(t, _other, loose);
     }
     secondPose(t, ent);
+    balance(t, ent);
   } else if (ent.flip < 1) {
     trickPose(t, ent);
   } else {
     airPose(t, ent);
+    balance(t, ent);
     meetWhatsComing(t, ent);
   }
   // His head leads a turn: towards where the stick points, on foot and in the air
@@ -5387,13 +5403,15 @@ const LOAD_QUICK = 45;           // 1/s: how fast he feels a change of load...
 const LOAD_USED = 2.4;           // ...and gets used to it (what's left is what moves him)
 const LOAD_DRAWN = 1.6;          // g: the pull the swing's poses are drawn for
 const LOAD_JOLT = 4;             // m/s: the most of a sudden change of speed in one frame that's felt (a push off, a landing)
-const SNAP_TIME = 0.15;          // s: how long the jerk of a web pulling tight lasts...
-const SNAP_LOAD = 2.6;           // ...and how hard it is at its worst (g, on top of the swing's own)
+const SNAP_TIME = 0.2;           // s: how long the jerk of a web pulling tight lasts...
+const SNAP_LOAD = 1.9;           // ...and how hard it is at its worst (g, on top of the swing's own)
 const GIVE_RATE = 24;            // 1/s: how quickly his legs give to a landing and push back up out of it
 const LEAN_RATE = 19;            // 1/s: how quickly he leans on his own weight, setting off or pulling up
 const LEAN_MOST = 0.26;          // rad: the most he leans back pulling up (a little less, setting off)
 const SNAP_VIEW = 0.4;           // ...and how much of it the camera takes, against his hardest landing
-const WAVE_RATE = 30;            // 1/s: how fast the pull runs down him from one part to the next
+const WAVE_RATE = 36;            // 1/s: how fast the pull runs down him from one part to the next: he's drawn out by it, not knocked
+const PULL_RATE = 24;            // 1/s: ...and how fast it comes into him at all
+const GATHER_RATE = 36;          // 1/s: how fast he gathers himself for one that's coming: that's his own doing, so it's quicker
 const WIND_DRAG = 0.3;           // g: how hard the air pulls at a limb, at top speed...
 const WIND_GUST = 0.25;          // ...and how much more or less from one moment to the next, never two limbs alike
 // Each limb as a weight on a joint: how much a g turns it (rad/s²), how quickly muscle brings it back (1/s: loose, braced), how
@@ -5405,9 +5423,9 @@ const LIMBS = {
   spine: [24, 8, 13, 0.65, 0.25], neck: [28, 9, 14, 0.65, 0.3]
 };
 const HINGES = {
-  knL: [26, 8.5, 13, 0.8, 0.4], knR: [24, 8.5, 13, 0.8, 0.4],
-  elL: [34, 9, 14, 0.7, 0.5], elR: [34, 9, 14, 0.7, 0.5],
-  ftL: [8, 11, 15, 0.9, 0.15], ftR: [8, 11, 15, 0.9, 0.15]
+  knL: [17, 8.5, 13, 1, 0.4], knR: [16, 8.5, 13, 1, 0.4],
+  elL: [20, 9, 14, 1, 0.5], elR: [20, 9, 14, 1, 0.5],
+  ftL: [6, 11, 15, 1, 0.15], ftR: [6, 11, 15, 1, 0.15]
 };
 const FIRM_STIFF = 24;           // 1/s: how quickly muscle brings back a limb he's holding firmly
 const LONG_WEB = [22, 50];       // m: from a web this long to one this long, he gives himself over to the swing more and more
@@ -5420,6 +5438,183 @@ function firmLeg(ent, side) {
 }
 function firmArm(ent, side) {
   return Math.min(1, smoothstep01((-ent.pose[`el${side}`].x - 0.5) / 0.9) * HERO_MOVES.body.firm);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// SUPPLE: what tells a body from a doll. All of the above is done to him. A doll takes it just so: its trunk one block, its
+// head going wherever its chest throws it, every joint setting off and getting there with every other. Somebody alive
+// is the other way about, and it shows most when he's thrown about:
+// - his head's the steadiest part of him. He holds it on where he's going, near enough level, and his body turns and
+//   jolts under it; and he looks round into a turn before he's in it (steadyHead);
+// - his back's a chain, not a hinge: it bends all along (the skin: heroTrunkSkin), its middle a moment behind its
+//   ends (layBack), and his hips tuck under him as his knees come up and turn with his stride (workHips);
+// - he moves from there outwards. A change of pose starts in his hips and trunk, his arms and thighs are drawn after them,
+//   then elbows and knees, hands and feet last (passedOn).
+// - and he's never quite still. Carried a long way on one web he has only the one pose to be in: a doll would stay in it. He
+//   goes on into it: gathered a little as the web takes him, drawing further and further back the longer he falls, until
+//   the kick lets it go; and on through that one until he's weightless and it comes back (heldOn). And all of him that's
+//   free balances, each part in its own time (balance).
+// None of it changes a pose: held still, his chest, arms and legs are just where it has them. Only flying and on a web:
+// on his feet and on walls his stride has its own way of doing all this
+// ---------------------------------------------------------------------------------------------------------------
+const CORE_FIRST = { spine: 0.3, hipL: 0.12, hipR: 0.12 }; // how much quicker than the rest of him these set off
+const PASSED_ON = { shL: 0.02, shR: 0.02, knL: 0.045, knR: 0.045, elL: 0.06, elR: 0.06, ftL: 0.085, ftR: 0.085 }; // s: how long a change takes to get out to each
+const PASSED_LATER = 0.025;      // s: ...and longer, on the side away from the web: two limbs never move as one
+const FAR_JOINT = /^(el|kn|ft)/;
+const HEAD_QUICK = 11;           // 1/s: how quickly his head comes round to where he wants it
+const HEAD_LOOKS = 0.5;          // of the way from where the pose has him look to where he's going, how far he does...
+const HEAD_LEVEL = 0.35;         // ...and of its tilt, how much he takes off
+const HEAD_FAR = 0.65;           // rad: the furthest it's ever from where the pose, on his chest, has it
+const HIPS_QUICK = 9;            // 1/s: how quickly his hips go to work
+const BACK_QUICK = 13;           // 1/s: how quickly the middle of his back follows its ends
+function createAlive() {
+  return {
+    on: 0, steady: 0, time: 0,               // (how much of it there is: flying or not, and what he's doing)
+    want: {},                                // each joint's pose as it has got out to it by now
+    hips: new THREE.Vector3(), hipSpeed: new THREE.Vector3(),
+    head: new THREE.Quaternion(), headSpin: new THREE.Vector3(), headSet: false,
+    back: new THREE.Quaternion(), backSpin: new THREE.Vector3()
+  };
+}
+// How far from the one pose of a swing to the other he is, `k` (0 .. 1) by the arc alone: at each end he goes on moving
+const HELD_ON = [0.17, -0.15, 0.13]; // as he's caught, at his furthest back before the kick, and at his furthest through after it
+const HELD_TIME = 1.7;           // s: how long he takes to draw back, on the longest way down
+function heldOn(ent, k) {
+  const web = ent.web, on = ent.alive.on * Math.min(1, HERO_MOVES.body.supple) * (1 - web.climbShare);
+  if (on <= 0 || web.phase !== 'attached') return k;
+  const back = smoothstep01(Math.max(web.swingTime / HELD_TIME, web.arc + 1));
+  // (the way up: on through it while he's rising fast, and out of it as he slows)
+  const through = smoothstep01(web.arc * 1.4) * smoothstep01((ent.velocity.y - 2) / 16);
+  return k + on * ((1 - k) * mix(HELD_ON[0], HELD_ON[1], back) + k * HELD_ON[2] * through);
+}
+// [how far (rad), how often (1/s)] each part of him goes about its place, his weight never quite even
+const BALANCE = {
+  spine: [0.035, 0.42], hipL: [0.055, 0.53], hipR: [0.055, 0.47], knL: [0.08, 0.61], knR: [0.08, 0.55],
+  shL: [0.085, 0.58], shR: [0.085, 0.51], elL: [0.1, 0.66], elR: [0.1, 0.71], ftL: [0.07, 0.8], ftR: [0.07, 0.74]
+};
+function balance(t, ent) {
+  const A = ent.alive, web = ent.web, on = A.on * Math.min(1, HERO_MOVES.body.supple) * (ent.flip < 1 ? 0 : 1) * (1 - 0.7 * web.climbShare);
+  if (on <= 0) return;
+  let own = 0;
+  for (const name in BALANCE) {
+    own += 1.9;
+    // (not the arm that's on the web)
+    if (/^(sh|el)/.test(name) && web.phase !== 'none' && (web.double || web.style === SWING_BOTH_HANDS || (web.side > 0) === name.endsWith('L'))) continue;
+    const [far, often] = BALANCE[name], at = A.time * often * Math.PI * 2 + own, by = far * on;
+    const x = Math.sin(at) + 0.4 * Math.sin(at * 1.73 + own);
+    if (/^(kn|el)/.test(name)) t[name].x += by * (name.startsWith('kn') ? 1 : -1) * (0.5 + 0.5 * x);
+    else { t[name].x += by * x; if (!name.startsWith('ft')) t[name].z += by * 0.6 * Math.sin(at * 0.81 + own * 2.3); }
+  }
+}
+function supple(ent, dt) {
+  const A = ent.alive, flying = ent.body.idle <= 0.25 && (ent.state === 'swing' || ent.state === 'air' || ent.state === 'whip');
+  // (in a trick his head goes round with him, and he's as quick as the trick is)
+  const all = !flying ? 0 : ent.gliding || ent.diving ? 0.6 : 1;
+  A.time += dt;
+  A.on += (all - A.on) * (1 - Math.exp(-dt * 7));
+  A.steady += (all * (ent.flip < 1 ? 0.15 : 1) * Math.min(1, HERO_MOVES.body.steady) - A.steady) * (1 - Math.exp(-dt * 7));
+  if (A.on < 1e-3) A.on = 0;
+  if (A.steady < 1e-3) A.steady = 0;
+  return A.on * (ent.flip < 1 ? 0.5 : 1) * Math.min(1.5, HERO_MOVES.body.supple);
+}
+function passedOn(ent, name, want, share, h) {
+  const A = ent.alive, late = PASSED_ON[name];
+  if (!late) return want;
+  const w = A.want[name] ||= { x: want.x, y: want.y, z: want.z };
+  const far = ent.web.phase !== 'none' && (ent.web.side > 0) === name.endsWith('R') ? PASSED_LATER : 0;
+  const k = share > 1e-3 ? 1 - Math.exp(-h / ((late + far) * share)) : 1;
+  w.x += (want.x - w.x) * k; w.y += (want.y - w.y) * k; w.z += (want.z - w.z) * k;
+  return w;
+}
+const _hipsTurn = new THREE.Quaternion();
+const _hipsBack = new THREE.Quaternion();
+const _hipsE = { x: 0, y: 0, z: 0 };
+const _hipsAt = new THREE.Vector3();
+const _aliveQ = new THREE.Quaternion();
+// His pelvis goes with his thighs, his chest and legs staying where they are: knees up, it tucks under; a leg out behind, it
+// tips the other way; one leg forward or to the side, it turns and rises after that one. By the pose he's going to: it leads
+function workHips(ent, pelvis, dt) {
+  const A = ent.alive, T = _target, pose = ent.pose;
+  if (A.on <= 0) { A.hips.set(0, 0, 0); A.hipSpeed.set(0, 0, 0); return; }
+  const l = -T.hipL.x, r = -T.hipR.x, up = (l + r) / 2, within = (v, a, b) => Math.max(a, Math.min(b, v));
+  _hipsAt.set(within(up > 0 ? -0.26 * Math.max(0, up - 0.3) : -0.35 * up, -0.42, 0.26), within(-0.15 * (l - r), -0.3, 0.3), within(0.07 * (l - r) + 0.16 * (T.hipL.z + T.hipR.z), -0.24, 0.24));
+  for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 60) {
+    const h = Math.min(left, 1 / 60);
+    for (const axis of ['x', 'y', 'z']) {
+      A.hipSpeed[axis] = (A.hipSpeed[axis] + (_hipsAt[axis] - A.hips[axis]) * HIPS_QUICK * HIPS_QUICK * h) / (1 + 2 * 0.85 * HIPS_QUICK * h);
+      A.hips[axis] += A.hipSpeed[axis] * h;
+    }
+  }
+  if (!_forced) return; // (it's taken off again with the forces)
+  const w = A.on * HERO_MOVES.body.supple;
+  _hipsE.x = A.hips.x * w; _hipsE.y = A.hips.y * w; _hipsE.z = A.hips.z * w;
+  quatOfAngles(_hipsTurn, _hipsE);
+  _hipsBack.copy(_hipsTurn).invert();
+  _hipsAt.copy(ent.model.rig.bind[PERSON_BONES.CHEST]).sub(ent.model.rig.bind[PERSON_BONES.PELVIS]);
+  pelvis.add(_limbDir.copy(_hipsAt).applyQuaternion(ent.bodyQuat));
+  ent.bodyQuat.multiply(_hipsTurn);
+  pelvis.sub(_limbDir.copy(_hipsAt).applyQuaternion(ent.bodyQuat));
+  for (const name of ['spine', 'hipL', 'hipR']) anglesOfQuat(pose[name], quatOfAngles(_aliveQ, pose[name]).premultiply(_hipsBack));
+}
+// Where he's looking: on the way he's going, and round into a turn before it comes; for a moment at what he's throwing a web at
+const _lookAt = new THREE.Vector3();
+const _headWant = new THREE.Quaternion();
+const _headPosed = new THREE.Quaternion();
+const _headChest = new THREE.Quaternion();
+function lookWay(ent, out) {
+  const v = ent.velocity, h = Math.hypot(v.x, v.z), T = ent.turn, web = ent.web;
+  let yaw = h > 2 ? Math.atan2(v.x, v.z) : ent.heading;
+  if (ent.second.turning) yaw += angleDiff(ent.second.to, yaw) * 0.75;
+  else if (T.on || ent.state === 'whip') yaw += angleDiff(T.to, yaw) * (T.on ? 0.7 * (1 - smoothstep01((T.line - 15) / 35)) : web.whip && T.radius ? 0.6 : 0);
+  const pitch = Math.max(-0.6, Math.min(0.35, Math.atan2(v.y, Math.max(h, 4)) * 0.5));
+  out.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+  const glance = web.phase === 'none' ? 0 : 0.6 * (1 - smoothstep01((web.shotTime - 0.12) / 0.25));
+  if (glance > 0) out.addScaledVector(_limbDir.set(web.aim.x - ent.position.x, web.aim.y - ent.position.y - 1.5, web.aim.z - ent.position.z).normalize(), glance);
+  return out.normalize();
+}
+function steadyHead(ent, dt) {
+  const A = ent.alive;
+  if (A.steady <= 0 || !_forced) { A.headSet = false; return; }
+  const neck = ent.pose.neck;
+  _headChest.copy(ent.bodyQuat).multiply(quatOfAngles(_aliveQ, ent.pose.spine));
+  _headPosed.copy(_headChest).multiply(quatOfAngles(_aliveQ, neck));
+  // From where the pose has it, on round to where he's looking, and nearer level
+  const calm = ent.flip < 1 ? 0 : 1;
+  _headWant.copy(_headPosed);
+  if (calm) {
+    lookWay(ent, _lookAt);
+    _limbTorque.set(0, 0, 1).applyQuaternion(_headPosed);
+    const off = _limbTorque.angleTo(_lookAt);
+    _limbTorque.cross(_lookAt);
+    if (_limbTorque.lengthSq() > 1e-6) _headWant.premultiply(_aliveQ.setFromAxisAngle(_limbTorque.normalize(), Math.min(HEAD_FAR, off * HEAD_LOOKS)));
+    _limbDir.set(0, 0, 1).applyQuaternion(_headWant);
+    const flat = 1 - _limbDir.y * _limbDir.y;
+    if (flat > 0.15) {
+      _limbTorque.set(1, 0, 0).applyQuaternion(_headWant);
+      const above = _loadPart.set(0, 1, 0).applyQuaternion(_headWant).y;
+      const tilt = Math.atan2(_limbTorque.y, above);
+      _headWant.premultiply(_aliveQ.setFromAxisAngle(_limbDir, -Math.max(-0.8, Math.min(0.8, tilt)) * HEAD_LEVEL * Math.min(1, flat * 1.5)));
+    }
+  }
+  if (!A.headSet) { A.head.copy(_headWant); A.headSpin.set(0, 0, 0); A.headSet = true; }
+  for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 60) springTurn(A.head, A.headSpin, _headWant, calm ? HEAD_QUICK : 24, 1, Math.min(left, 1 / 60));
+  // (only as far from where his chest and the pose have it as a neck goes)
+  turnBetween(_limbTorque, _headPosed, A.head);
+  const far = _limbTorque.length();
+  const by = HEAD_FAR * Math.tanh(far / HEAD_FAR) * A.steady;
+  if (far > 1e-5) _headPosed.premultiply(_aliveQ.setFromAxisAngle(_limbTorque.multiplyScalar(1 / far), by));
+  anglesOfQuat(neck, _headPosed.premultiply(_headChest.invert()));
+}
+// The middle of his back, half way from his hips to his chest, and a moment behind them both
+function layBack(ent, model, dt) {
+  const A = ent.alive;
+  readBone(model.rig, PERSON_BONES.PELVIS, _aliveQ, _limbDir);
+  readBone(model.rig, PERSON_BONES.CHEST, _headChest, _limbDir);
+  _headWant.set(0, 0, 0, 1).slerp(_aliveQ.invert().multiply(_headChest), 0.5);
+  if (A.on <= 0) { A.back.copy(_headWant); A.backSpin.set(0, 0, 0); } else {
+    for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 60) springTurn(A.back, A.backSpin, _headWant, mix(40, BACK_QUICK, A.on), 0.8, Math.min(left, 1 / 60));
+  }
+  model.waist.copy(A.back);
 }
 const HELD_SHOULDER = [0.19, 0.48]; // m: a shoulder, out from his middle and up from his hips
 
@@ -5556,12 +5751,13 @@ function moveBody(ent, dt) {
     // Stretched out as he's pulled harder than he's used to, gathered in as his weight goes off him, or getting
     // ready for the pull that's coming
     const loose = webLoose(ent);
-    const want = !flying ? 0 : loose > 0 ? -0.55 * loose : Math.max(-0.7, Math.min(1.1, (strain - usual) * 0.42 + (hold ? Math.max(-0.3, Math.min(0.4, (B.load.length() - LOAD_DRAWN) * 0.45)) + 0.45 * long * Math.min(1, B.load.length()) : 0)));
-    B.pullSpeed = (B.pullSpeed + (want - B.pull) * 24 * 24 * h) / (1 + 2 * 0.75 * 24 * h);
+    const want = !flying ? 0 : loose > 0 ? -0.55 * loose : Math.max(-0.7, Math.min(1.1, (strain - usual) * 0.42 + (hold ? Math.max(-0.3, Math.min(0.4, (B.load.length() - LOAD_DRAWN) * 0.45)) + 0.45 * long * Math.min(1, B.load.length()) : 0))) * (1 - 0.8 * (hold ? web.climbShare : 0)); // (climbing it, his arms are busy)
+    const comes = loose > 0 ? GATHER_RATE : PULL_RATE, runs = loose > 0 ? GATHER_RATE : WAVE_RATE;
+    B.pullSpeed = (B.pullSpeed + (want - B.pull) * comes * comes * h) / (1 + 2 * 0.95 * comes * h);
     B.pull += B.pullSpeed * h;
     let before = B.pull;
     for (let i = 0; i < B.wave.length; i++) {
-      B.waveSpeed[i] = (B.waveSpeed[i] + (before - B.wave[i]) * WAVE_RATE * WAVE_RATE * h) / (1 + 2 * 0.85 * WAVE_RATE * h);
+      B.waveSpeed[i] = (B.waveSpeed[i] + (before - B.wave[i]) * runs * runs * h) / (1 + 2 * 0.95 * runs * h);
       B.wave[i] += B.waveSpeed[i] * h;
       before = B.wave[i];
     }
@@ -5661,8 +5857,9 @@ function layForces(ent, pelvis) {
     pelvis.y -= 0.3 * legs;
   }
   // On foot he leans on his own weight: into setting off, and back against pulling up, feet out ahead of him
-  if (ent.state === 'ground' && Math.abs(B.lean) > 1e-4) ent.bodyQuat.multiply(_qLimbTurn.setFromAxisAngle(_limbDir.set(1, 0, 0), B.lean));
-  for (const name of ['spine', 'neck', 'hipL', 'hipR']) turnJoint(pose[name], B.limbs[name].off, w);
+  // (jumping, he straightens out of it as he goes)
+  if ((ent.state === 'ground' || ent.state === 'air') && Math.abs(B.lean) > 1e-4) ent.bodyQuat.multiply(_qLimbTurn.setFromAxisAngle(_limbDir.set(1, 0, 0), B.lean));
+  for (const name of ['spine', 'neck', 'hipL', 'hipR']) turnJoint(pose[name], B.limbs[name].off, name === 'neck' ? w * (1 - ent.alive.steady) : w);
   // Jumping he's off the ground at once, as the button asks, but he's seen to bend and push first: for a moment his feet stay
   // where they were as his knees bend and straighten under him, then he's caught up with where he is
   _lagged = ent.pushBelow;
@@ -5773,7 +5970,8 @@ function updateSpiderManVisuals(ent, dt, active) {
   const F = HERO_MOVES.feel;
   const swinging = ent.state === 'swing';
   // (jerked into the swing's pose as the web pulls tight, and at the poses' own pace from there)
-  const jerked = swinging && ent.body.tight >= 0 ? 1 + 0.7 * ent.body.snap * HERO_MOVES.body.snap * Math.exp(-ent.body.tight / 0.16) : 1;
+  const flowing = supple(ent, dt);
+  const jerked = swinging && ent.body.tight >= 0 ? 1 + (0.7 - 0.4 * flowing) * ent.body.snap * HERO_MOVES.body.snap * Math.exp(-ent.body.tight / 0.16) : 1;
   // (the walk and run are a cycle, not a change of pose: a spring soft enough to flow from one pose to the next would
   // smooth a fast cycle away, the legs barely moving at a full run. So the cycle is followed at its own fixed
   // quickness, whatever the feel is set to)
@@ -5790,11 +5988,11 @@ function updateSpiderManVisuals(ent, dt, active) {
   for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 60) {
     const h = Math.min(left, 1 / 60);
     for (const name of JOINTS) {
-      const cur = ent.pose[name], want = _target[name], speed = ent.poseSpeed[name];
-      const stiff = swinging ? Math.max((isLegJoint(name) ? F.swingLegStiffness : F.swingStiffness) * jerked, climbSnap)
+      const cur = ent.pose[name], want = passedOn(ent, name, _target[name], (sharp || climbSnap ? 0 : zipSnap ? 0.4 : 1) * flowing, h), speed = ent.poseSpeed[name];
+      const stiff = (1 + (CORE_FIRST[name] ?? 0) * flowing) * (swinging ? Math.max((isLegJoint(name) ? F.swingLegStiffness : F.swingStiffness) * jerked, climbSnap)
         : crawling ? mix(Math.max(F.stiffness, HERO_MOVES.crawl.snap), CLING_SNAP, ent.wall.slide)
-        : zipSnap ? Math.max(F.stiffness, zipSnap) : Math.max(sharp, mix(F.stiffness, Math.max(F.stiffness, GAIT_SNAP), gait));
-      const damp = 2 * (swinging ? F.damping : crawling ? HERO_MOVES.crawl.settle : mix(sharp ? Math.max(F.damping, SHARP_SETTLE) : F.damping, GAIT_SETTLE, gait)) * stiff;
+        : zipSnap ? Math.max(F.stiffness, zipSnap) : Math.max(sharp, mix(F.stiffness, Math.max(F.stiffness, GAIT_SNAP), gait)));
+      const damp = 2 * (swinging ? F.damping : crawling ? HERO_MOVES.crawl.settle : mix(sharp ? Math.max(F.damping, SHARP_SETTLE) : F.damping, GAIT_SETTLE, gait)) * stiff * (FAR_JOINT.test(name) ? 1 + 0.7 * flowing : 1);
       if (name === 'shL' || name === 'shR') {
         const i = name === 'shL' ? 0 : 1;
         quatOfAngles(_qArmNow, cur);
@@ -5835,6 +6033,8 @@ function updateSpiderManVisuals(ent, dt, active) {
   moveBody(ent, dt);
   layForces(ent, _pelvis);
   const leaned = leanFromHips(ent);
+  workHips(ent, _pelvis, dt);
+  steadyHead(ent, dt);
   webArms(ent, dt, _pelvis);
   trailArms(ent);
   model.rig.poseFK(ent.bodyQuat, _pelvis, ent.pose, model.hands);
@@ -5847,6 +6047,7 @@ function updateSpiderManVisuals(ent, dt, active) {
   handsOnWeb(ent, model, dt);
   stepFeet(ent, model, dt);
   armsToWebs(ent, model, dt);
+  layBack(ent, model, dt);
   applyRigToBones(model);
   if (leaned) standFromHips(ent);
   takeOffForces(ent);
@@ -5967,7 +6168,7 @@ function updateSpiderManVisuals(ent, dt, active) {
 
 export {
   cadence, angleDiff, hardTurn, turnBend,
-  HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, wallZipLift, SLING_DRAW, TRICKS, FLAIL_SHOWN, flailPose, feelLoad, feelWeb, moveBody,
+  HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, wallZipLift, SLING_DRAW, TRICKS, FLAIL_SHOWN, flailPose, feelLoad, feelWeb, moveBody, supple, passedOn, heldOn,
   createSpiderManEntity, createSpiderManState, updateSpiderMan, updateSpiderManVisuals, resetSpiderMan,
   perchOnRooftop, clipCameraToBuildings, findAnchor, rayBox, footprintContains
 };

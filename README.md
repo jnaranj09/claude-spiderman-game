@@ -246,7 +246,13 @@ each a moment after the last, stretching him out while his weight drops on and i
 weights on joints, held to the pose by muscle that braces under load; and let go, everything springs back up. A steady
 pull leaves him exactly in the pose. How much a limb gives is up to his muscles, read off the pose itself (`firmLeg`, `firmArm`): legs pulled in are held firm and go round
 with him as one block; stretched out, and most of all on a long web, he gives himself over to the pull in one line. Nothing swings to
-and fro on its own. **Off the web** the same goes for his own weight (`body.weight`): he looks half a second ahead (`lookAhead`) and gets
+and fro on its own. **What makes him alive under all that** (`SUPPLE`, set by `body.supple` and `body.steady`) is that he doesn't just take it, as a
+doll would, its trunk one block, its head thrown about by its chest and every joint moving with every other. His back is
+a chain: a third bone in the small of it (`heroTrunkSkin`, `layBack`) lets it bend in a curve, and his hips tuck under him as his knees come
+up (`workHips`). A change of pose starts there and runs outwards, elbows and knees after shoulders and thighs, hands and feet last
+(`passedOn`). His head is the steadiest part of him, held near level on where he's going and round into a turn before he's in it
+(`steadyHead`). And he's never quite still: on a long way down he goes on drawing back until the kick lets it go (`heldOn`), and
+what's free of him balances (`balance`). **Off the web** the same goes for his own weight (`body.weight`): he looks half a second ahead (`lookAhead`) and gets
 his feet under him to land, or up ahead of him for a wall; his legs give to the landing and push back up; jumping, he leaves the ground
 at once, as the button asks, but is drawn bending and pushing with his feet still down for a tenth of a second (`jumpLag`; the camera waits with him); and he leans into
 setting off and back against stopping. **Landing fast** (over 22 m/s across the ground), he sticks a web from each hand to the floor behind him and they stop
