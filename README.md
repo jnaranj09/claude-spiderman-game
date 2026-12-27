@@ -103,6 +103,15 @@ a web button.
   to opposite sides cancel each other's sideways pull, which is exactly why the double web and the slingshot go dead
   straight. With no street in reach, it's an ordinary swing web. The stick pulled right back takes him round the
   corner of a block and back the way he came (`shootWhip`). The camera turns with him, close behind (see **Camera** below).
+  **From far off, on a web, it's a second web instead** (`shootSecond`, `stepSecond`): with more than about 35 m to go to
+  the middle of the new street at full speed (`redirectRoom`: the room the wide turn needs, so it grows with his speed),
+  his free hand webs the building on the inside of the turn, a little way down the new street. For a moment he's on
+  both; then the new one takes over, he lets go of the old, comes round level and swings on from it. Any closer there's
+  no room for that, and it's the corner web. So too with nothing to web there, or something in the way round.
+- **His body in a hard turn** (`hardTurn`, `turnRoll`, `turnBend`): what he's turning on pulls him sideways with several
+  times his own weight, so his hips and legs trail out level, away from the turn, while his arm goes along the web. If
+  the web runs up, his back curves between the two: a smooth, tilted L. It comes in with the sideways pull itself
+  (`ent.turnPull`, in g), so an ordinary swing looks as it did.
 - **Tap it** for a **turning zip**: the zip goes to a building that way and turns his flight up to ~45 degrees
   towards it, at a little of his speed. Two zips turn a corner.
 

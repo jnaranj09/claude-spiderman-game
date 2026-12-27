@@ -426,7 +426,8 @@ test('mid swing the web stays taut: no sudden kink from diving to climbing', () 
         worst = Math.max(worst, Math.hypot(v.x - x, v.y - y, v.z - z) * 60);
       }
     }
-    assert.ok(worst < 250, `seed ${seed}: ${worst.toFixed(0)} m/s² at worst`);
+    // (a web that catches him out of a 40 m/s fall is about 300)
+    assert.ok(worst < 330, `seed ${seed}: ${worst.toFixed(0)} m/s² at worst`);
   }
 });
 
@@ -1245,7 +1246,7 @@ const crossroads = () => [
 test('corner whip: a held web with the stick pushed into a side street whips him round the corner into it, at speed', () => {
   const controllers = world(crossroads());
   controllers.cameraYaw = 0;
-  const ent = spiderEntity(0, 20, -25, 0);
+  const ent = spiderEntity(0, 20, -12, 0);
   ent.state = 'air';
   ent.velocity.set(0, 0, 25);
   let whipped = false, minZ = Infinity, walls = 0, corner = null;
@@ -1276,20 +1277,21 @@ test('a turn asked for early, late, from the air or on a web, with the stick hal
     ent.state = 'air';
     ent.velocity.set(0, 0, 28);
     if (swinging) for (let i = 0; i < 120 && ent.position.z < from - 20; i++) step(controllers, ent, 1 / 60, { forward: 1, webLeft: true });
-    let whipped = 0, walls = 0, jump = 0, end = 0;
-    for (let i = 0; i < 60 * 4 && ent.position.x > -70; i++) {
+    let whipped = 0, second = 0, walls = 0, jump = 0, end = 0;
+    for (let i = 0; i < 60 * 4 && ent.position.x > -50; i++) {
       const v = ent.velocity.toArray();
       // (on a web, the other hand's button goes down before the first is let go)
       step(controllers, ent, 1 / 60, { forward: 0, webLeft: swinging && i < 15, webRight: true, ...stick });
       whipped += ent.state === 'whip';
+      second += ent.second.turning;
       if (ent.state !== 'air' && ent.state !== 'swing' && ent.state !== 'whip') walls++;
-      if (ent.state === 'whip') jump = Math.max(jump, Math.abs(ent.velocity.y - v[1]));
+      if (ent.state === 'whip' || ent.second.turning) jump = Math.max(jump, Math.abs(ent.velocity.y - v[1]));
       end = i;
     }
     Object.assign(controllers.keys, { forward: 0, right: 0, webLeft: false, webRight: false });
-    assert.ok(whipped > 5, `${what}: whipped round a corner`);
+    assert.ok((whipped > 5) !== (second > 5), `${what}: round the corner, on one web or with a second, not both (${whipped}, ${second} frames)`);
     assert.equal(walls, 0, `${what}: touched nothing`);
-    assert.ok(ent.position.x <= -70, `${what}: well down the side street (${ent.position.toArray().map((n) => n.toFixed(0))}, after ${(end / 60).toFixed(1)} s)`);
+    assert.ok(ent.position.x <= -50, `${what}: well down the side street (${ent.position.toArray().map((n) => n.toFixed(0))}, after ${(end / 60).toFixed(1)} s)`);
     assert.ok(jump < 4.5, `${what}: evens out as he goes into it (${jump.toFixed(1)} m/s in a frame)`);
   }
 });
@@ -1312,6 +1314,78 @@ test('a turn asked for just as a web goes out: it still catches him softly', () 
     assert.ok(jump < 5, `from z ${z}: no snap as it catches (${jump.toFixed(1)} m/s in a frame)`);
   }
 });
+test('a turn asked for on a web from far off: a second web to the building on the inside of the turn; from near, the corner web', () => {
+  const blocks = avenue().map((c) => ({ ...c, minX: c.minX < 0 ? -200 : 15, maxX: c.minX < 0 ? -15 : 200 }));
+  // (the side street is z 40 .. 60: `at`, where on his way to it he asks; `keep`: s he holds on for)
+  for (const side of [1, -1]) for (const first of [1, -1]) for (const [at, keep, far] of [[-15, 9, true], [0, 9, true], [0, 0.35, true], [30, 9, false]]) {
+    const what = `asked at ${at}, held ${keep} s, turning ${side > 0 ? 'left' : 'right'} off a web from the ${first > 0 ? 'left' : 'right'} hand`;
+    const controllers = world(blocks);
+    controllers.cameraYaw = 0;
+    const ent = spiderEntity(0, 34, at - 32, 0);
+    ent.state = 'air'; ent.nextSide = first;
+    ent.velocity.set(0, 0, 32);
+    for (let i = 0; i < 120 && ent.position.z < at; i++) step(controllers, ent, 1 / 60, { forward: 1, up: true });
+    assert.equal(ent.state, 'swing', `${what}: on a web to begin with`);
+    controllers.keys.forward = 0;
+    const other = ent.web.side > 0 ? 'webRight' : 'webLeft';
+    let both = 0, whipped = 0, anchor = null, jump = 0, slowest = Infinity, walls = 0, done = 0, asked = 0;
+    for (let i = 0; i < 60 * 4 && done < 6; i++) {
+      const v = ent.velocity.toArray(), S = ent.second;
+      asked = S.live || asked ? asked + 1 / 60 : 0;
+      // (the other hand's button goes down as the first is let go)
+      step(controllers, ent, 1 / 60, { up: false, [other]: asked < keep, left: side > 0 ? 1 : 0, right: side < 0 ? 1 : 0 });
+      whipped += ent.state === 'whip';
+      if (S.on) { both++; anchor = S.anchor.toArray(); assert.equal(ent.web.phase, 'attached', `${what}: the first web holds him meanwhile`); assert.equal(S.hand, -ent.web.side); }
+      if (S.turning) {
+        jump = Math.max(jump, Math.hypot(...ent.velocity.toArray().map((n, k) => n - v[k])));
+        slowest = Math.min(slowest, Math.hypot(ent.velocity.x, ent.velocity.z));
+      } else if (both) done++;
+      if (ent.state === 'wall' || ent.state === 'wallrun' || ent.state === 'ground') walls++;
+    }
+    Object.assign(controllers.keys, { left: 0, right: 0, webLeft: false, webRight: false });
+    assert.equal(walls, 0, `${what}: touched nothing`);
+    if (!far) { assert.equal(both, 0, `${what}: no second web`); assert.ok(whipped > 5, `${what}: the corner web`); continue; }
+    assert.equal(whipped, 0, `${what}: no corner web`);
+    assert.ok(both > 20, `${what}: on both for a while (${both} frames)`);
+    assert.ok(Math.abs(anchor[2] - 40) < 0.01 && anchor[0] * side > 20, `${what}: to the near building, inside the turn, down the new street (${anchor})`);
+    assert.ok(jump < 5, `${what}: smoothly (${jump.toFixed(1)} m/s in a frame)`);
+    assert.ok(slowest > 18, `${what}: without slowing (${slowest.toFixed(0)} m/s)`);
+    assert.ok(ent.velocity.x * side > 0.9 * Math.hypot(ent.velocity.x, ent.velocity.z), `${what}: on down it`);
+    if (keep > 1) assert.equal(ent.web.phase, 'attached', `${what}: swinging on, on the new web`);
+  }
+});
+test('a block built wall to wall, of several buildings: the second web goes from its real corner, not a seam in it', () => {
+  // (each building in two: the last 6 m of the block before the side street, z 40 .. 60, stand on their own)
+  const blocks = avenue().map((c) => ({ ...c, minX: c.minX < 0 ? -200 : 15, maxX: c.minX < 0 ? -15 : 200 }))
+    .flatMap((c) => [{ ...c, maxZ: c.maxZ - 6 }, { ...c, minZ: c.maxZ - 6 }]);
+  for (const side of [1, -1]) {
+    const controllers = world(blocks);
+    controllers.cameraYaw = 0;
+    const ent = spiderEntity(0, 34, -32, 0);
+    ent.state = 'air'; ent.velocity.set(0, 0, 32);
+    for (let i = 0; i < 120 && ent.position.z < 0; i++) step(controllers, ent, 1 / 60, { forward: 1, up: true });
+    controllers.keys.forward = 0;
+    const other = ent.web.side > 0 ? 'webRight' : 'webLeft';
+    for (let i = 0; i < 90 && !ent.second.on; i++) step(controllers, ent, 1 / 60, { up: false, [other]: true, left: side > 0 ? 1 : 0, right: side < 0 ? 1 : 0 });
+    Object.assign(controllers.keys, { left: 0, right: 0, webLeft: false, webRight: false });
+    assert.ok(ent.second.on, 'a second web');
+    assert.ok(Math.abs(ent.second.anchor.z - 40) < 0.01, `on the face along the new street (${ent.second.anchor.toArray()})`);
+  }
+});
+test('turned hard on a web, his hips and legs go out level with the pull, his back curving up to the web', () => {
+  for (const side of [1, -1]) {
+    const ent = spiderEntity(0, 40, 0, 0);
+    ent.turnPull = 12 * side;
+    assert.ok(spider.hardTurn(ent) > 0.99);
+    ent.web.phase = 'attached';
+    ent.web.aim.set(12 * side, 70, 0);
+    assert.ok(spider.turnBend(ent) * side > 0.3, 'bent up to a web above him');
+    ent.web.aim.set(30 * side, 44, 0);
+    assert.ok(Math.abs(spider.turnBend(ent)) < 0.1, 'in one line with a web straight out');
+    ent.turnPull = 1 * side;
+    assert.equal(spider.hardTurn(ent), 0, 'an ordinary swing is as it was');
+  }
+});
 test('a stick only a little off the street, or half over long after the button went down, asks for no turn; right over with the street close, it does', () => {
   const controllers = world(avenue());
   controllers.cameraYaw = 0;
@@ -1321,7 +1395,7 @@ test('a stick only a little off the street, or half over long after the button w
     ent.velocity.set(0, 0, 28);
     step(controllers, ent, late ? 0.5 : 0.05, { forward: 1, left: 0, webLeft: late });
     step(controllers, ent, 0.5, over ? { forward: 0, left: 1, webLeft: true } : late ? { forward: 0.7, left: 0.7, webLeft: true } : { forward: 0.86, left: 0.5, webLeft: true });
-    assert.equal(ent.turn.on, Boolean(over));
+    assert.equal(ent.turn.on || ent.second.turning, Boolean(over));
     if (!over) assert.notEqual(ent.state, 'whip');
     Object.assign(controllers.keys, { forward: 0, left: 0, webLeft: false });
   }
