@@ -9,12 +9,13 @@ import * as THREE from 'three/webgpu';
 // 1. Squares outside the view, or behind the buildings (skyline.js), aren't drawn. Nor are small props beyond the
 //    distance where they shrink below a pixel or two, and past LOD_DISTANCE those with a simpler shape
 //    (`mesh.userData.farGeometry`) are drawn as that.
-// 2. What casts the sun's shadows is apart, as something out of view can still cast into it: small props as meshes of
-//    their own, packed with the squares round the camera; the big static casters (facade boxes, piers, viaducts...) as
-//    position-only stand-ins cut into cells, which the shadow cascade cameras cull. Both are on layers only those
-//    cameras render.
+// 2. What casts the sun's shadows is apart, as something out of view can still cast into it: stand-ins of bare positions,
+//    everything of one shape in one mesh, on layers only the shadow cascades' cameras render. Packed with the squares
+//    whose shadows can fall into the view: first those of the near cascade, which draws no more than them.
 // 3. Whatever is left (bridges, the boroughs' buildings, landmarks) is hidden whole when it's far away and behind the
 //    buildings.
+// 4. Of the cars and people (`movers`), it tells traffic.js which can't be seen for the buildings (`hidden`), and whose
+//    shadow the near cascade needs (`nearShadow`).
 
 import { Skyline, solidBoxes, SKYLINE_STEP, SKYLINE_RINGS } from './skyline.js';
 
@@ -28,21 +29,19 @@ const CULL_MIN = 300;
 const CULL_MAX = 2000; // beyond this the props are kept at any distance
 const LOD_DISTANCE = 110; // m
 const HANDHELD_LOD_DISTANCE = 60;
-const PROXY_CELL = 500; // the far cascade spans ~400 m at street level: a cascade sees a few cells
 const CELL = 64; // m: a square of the map
 const BLOCK = 8; // squares along a side of the larger squares that far-away parts are checked by
 const FAR = 900; // m from which they are, and from which other objects may be hidden
 const TALL = 20; // m: things up to this high are checked apart from the buildings, which show over more
-const SHADOW_FAR = 300; // m the shadows reach (lighting.js)
+const LOW_THINGS = 0, TALL_THINGS = 1, ANYTHING = 2; // what's in a caster's squares
+const SHADOW_FAR = 305; // m the shadows reach, at street level (lighting.js)
+const SHADOW_ROOM = [8, 30]; // m either cascade's casters are taken in beyond what it needs, to be packed less often
 
 const _identity = new THREE.Matrix4();
 const _m = new THREE.Matrix4();
 const _wm = new THREE.Matrix4();
 const _size = new THREE.Vector3();
 const _a = new THREE.Vector3();
-const _b = new THREE.Vector3();
-const _c = new THREE.Vector3();
-
 const triangleCount = (geo) => (geo.index ? geo.index.count : geo.attributes.position.count) / 3;
 
 // Typical size of an instance: sqrt(middle x largest of its extents), so thin poles count by their length and flat
@@ -207,6 +206,7 @@ class Pool {
     this.runCount = -1;
     this.nextRuns = new Int32Array(64);
     this.nextCount = 0;
+    this.nearRuns = 0; // how many of the runs are the near cascade's (nearEnds)
     mesh.frustumCulled = false;
     const geo = new THREE.BufferGeometry();
     const old = mesh.geometry;
@@ -262,7 +262,12 @@ class Pool {
   }
 
   begin() {
-    this.nextCount = 0;
+    this.nextCount = this.nearRuns = 0;
+  }
+
+  // Those added so far are what the near cascade draws of a caster
+  nearEnds() {
+    this.nearRuns = this.nextCount;
   }
 
   // The squares from `a` up to `b` are to be drawn
@@ -270,7 +275,7 @@ class Pool {
     const from = this.starts[a], to = this.starts[b];
     if (from === to) return;
     let n = this.nextCount;
-    if (n > 0 && this.nextRuns[n - 1] === from) {
+    if (n > this.nearRuns && this.nextRuns[n - 1] === from) {
       this.nextRuns[n - 1] = to;
       return;
     }
@@ -286,7 +291,12 @@ class Pool {
 
   // Packs them, unless they're the ones already there
   end() {
-    const { nextRuns: runs, nextCount: n } = this;
+    const { nextRuns: runs, nextCount: n, nearRuns } = this;
+    if (this.mesh.userData.shadowProxy) {
+      let near = 0;
+      for (let i = 0; i < nearRuns; i += 2) near += runs[i + 1] - runs[i];
+      this.mesh.userData.nearShadow = near;
+    }
     let same = n === this.runCount;
     for (let i = 0; same && i < n; i++) same = runs[i] === this.runs[i];
     if (same) return;
@@ -345,13 +355,49 @@ const spans = (mesh) => {
   return mesh.geometry.boundingSphere.radius * mesh.matrixWorld.getMaxScaleOnAxis();
 };
 
+// The shadow stand-in for meshes of one shape: their instances, or their triangles, all in one. `keys` are the squares
+// of its pieces (see CityMap)
+function standIn(sources, shape, material) {
+  const geo = new THREE.BufferGeometry();
+  let caster;
+  if (shape) {
+    geo.setIndex(shape.index);
+    geo.setAttribute('position', shape.attributes.position);
+    caster = new THREE.InstancedMesh(geo, material, sources.reduce((n, { mesh }) => n + mesh.count, 0));
+    let i = 0;
+    for (const { mesh } of sources) {
+      for (let k = 0; k < mesh.count; k++, i++) {
+        _wm.multiplyMatrices(mesh.matrixWorld, _m.fromArray(mesh.instanceMatrix.array, k * 16)).toArray(caster.instanceMatrix.array, i * 16);
+      }
+    }
+  } else {
+    const geometries = sources.map(({ mesh }) => mesh.geometry);
+    const position = new Float32Array(geometries.reduce((n, g) => n + g.attributes.position.count * 3, 0));
+    const index = new Uint32Array(geometries.reduce((n, g) => n + triangleCount(g) * 3, 0));
+    let vertices = 0, at = 0;
+    for (const { mesh } of sources) {
+      const { index: old, attributes } = mesh.geometry;
+      const n = triangleCount(mesh.geometry) * 3;
+      for (let i = 0; i < n; i++) index[at++] = vertices + (old ? old.array[i] : i);
+      for (let i = 0; i < attributes.position.count; i++) {
+        _a.fromBufferAttribute(attributes.position, i).applyMatrix4(mesh.matrixWorld).toArray(position, vertices++ * 3);
+      }
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    geo.setIndex(new THREE.BufferAttribute(index, 1));
+    caster = new THREE.Mesh(geo, material);
+  }
+  return caster;
+}
+
 /**
- * Sets up the culling of the static city under `roots` (Object3Ds). `shadow` is the SunLightShadow whose cascade
- * cameras render the shadow stand-ins (none are made without it), for the sun at `sun.position`. With `handheld` the
- * smallest props cast no shadow in the far cascade, and turn to their simpler shapes sooner. Per-frame culling runs in
- * updateSceneCulling().
+ * Sets up the culling of the static city under `roots` (Object3Ds). `shadow` is the CityShadow whose cascade cameras
+ * render the shadow stand-ins (none are made without it), for the sun at `sun.position`. With `handheld` the smallest
+ * props cast no shadow in the far cascade, and turn to their simpler shapes sooner. `movers` are the lists of what
+ * moves about the streets: { list: [{ x, y, z }], radius, height }. Per-frame culling runs in updateSceneCulling().
+ * A mesh's `userData.drawDistance` is as far as it's drawn (m), if not up to its size.
  */
-function setupSceneCulling(scene, roots, shadow = null, { handheld = false, sun = null } = {}) {
+function setupSceneCulling(scene, roots, shadow = null, { handheld = false, sun = null, movers = [] } = {}) {
   scene.updateMatrixWorld(true);
   const proxyMaterials = new Map();
   const proxyMaterial = (side) => {
@@ -377,13 +423,12 @@ function setupSceneCulling(scene, roots, shadow = null, { handheld = false, sun 
       const pieces = o.isInstancedMesh ? o.count : triangleCount(o.geometry);
       const simple = !Array.isArray(o.material) && o.geometry.drawRange.count === Infinity;
       if (o.userData.solidBoxes) boxes.push(...boxesOf(o));
-      if (whole && simple && pieces >= (o.isInstancedMesh ? 64 : 3000) && spans(o) > 1000) sources.push({ mesh: o, wide: root.name === 'Boroughs' });
+      if (whole && simple && pieces >= (o.isInstancedMesh ? 64 : 3000) && spans(o) > (o.castShadow ? 600 : 1000)) sources.push({ mesh: o, wide: root.name === 'Boroughs' });
       else if (!o.isInstancedMesh || whole) others.push(o);
     });
   }
   const map = new CityMap(sources);
   const pools = [];
-  const casters = [];
   const poolOf = (mesh, source) => {
     if (!source.starts) {
       let last = -1, cell = 0;
@@ -404,159 +449,64 @@ function setupSceneCulling(scene, roots, shadow = null, { handheld = false, sun 
   };
   const lodDistance = handheld ? HANDHELD_LOD_DISTANCE : LOD_DISTANCE;
   const pooled = [];
+  const shapes = new Map(); // what casts shadows, by its shape: { sources, shape, material, nearOnly }
   for (const source of sources) {
     const { mesh } = source;
-    let distance = Infinity;
+    let distance = mesh.userData.drawDistance || Infinity;
     let far = null;
+    let size = Infinity;
+    const shape = mesh.userData.farGeometry;
     if (mesh.isInstancedMesh) {
-      const size = instanceSize(mesh);
+      size = instanceSize(mesh);
       // unlit (glowing) props, like signal lenses & lamp bulbs, read from much further away at night
       const glow = mesh.material.isMeshBasicNodeMaterial || mesh.material.type === 'MeshBasicNodeMaterial' ? 3 : 1;
       const cullDistance = Math.max(CULL_MIN, size * CULL_PER_METRE * glow);
-      if (cullDistance <= CULL_MAX) distance = cullDistance;
-      const shape = mesh.userData.farGeometry;
+      if (cullDistance <= CULL_MAX) distance = Math.min(distance, cullDistance);
       if (shape) far = withGeometry(mesh, shape, mesh.material);
-      if (distance < Infinity && mesh.castShadow && shadow && proxyableMaterial(mesh.material)) {
-        const caster = withGeometry(mesh, shape || mesh.geometry, proxyMaterial(mesh.material));
-        const nearOnly = handheld && size < NEAR_SHADOW_SIZE;
-        caster.name = 'ShadowProxy';
-        caster.userData.shadowProxy = true;
-        caster.castShadow = true;
-        caster.receiveShadow = false;
-        caster.layers.set(nearOnly ? NEAR_SHADOW_LAYER : SHADOW_PROXY_LAYER);
-        casters.push({ mesh: caster, source, nearOnly });
-        mesh.castShadow = false;
-      }
     }
     pooled.push({ mesh, far, source, distance });
+    if (!mesh.castShadow || !shadow) continue;
+    mesh.castShadow = false;
+
+    // 2. Its shadow stand-in, along with whatever else has its shape
+    const nearOnly = handheld && size < NEAR_SHADOW_SIZE;
+    const bare = proxyableMaterial(mesh.material);
+    const geo = mesh.isInstancedMesh ? shape || mesh.geometry : null;
+    let key = mesh.uuid;
+    if (bare) {
+      if (geo && !geo.boundingBox) geo.computeBoundingBox();
+      const look = geo ? [geo.attributes.position.count, triangleCount(geo), ...geo.boundingBox.min, ...geo.boundingBox.max].map((v) => v.toFixed(3)) : ['merged'];
+      key = [...look, mesh.material.side, mesh.material.shadowSide, nearOnly].join();
+    }
+    if (!shapes.has(key)) shapes.set(key, { sources: [], shape: geo, bare, material: mesh.material, nearOnly });
+    shapes.get(key).sources.push(source);
   }
-
-  // 2. Shadow stand-ins for the big static casters
-  const cams = [];
-  if (shadow && typeof shadow.getCamera === 'function') {
-    const count = typeof shadow.getViewportCount === 'function' ? shadow.getViewportCount() : 2;
-    for (let i = 0; i < count; i++) {
-      const cam = shadow.getCamera(i);
-      if (cam && cam.layers) cams.push(cam);
+  const casters = [...shapes.values()].map(({ sources: like, shape, bare, material, nearOnly }) => {
+    const mesh = bare ? standIn(like, shape, proxyMaterial(material)) : withGeometry(like[0].mesh, shape, material);
+    mesh.name = 'ShadowProxy';
+    mesh.userData.shadowProxy = true;
+    mesh.castShadow = true;
+    mesh.receiveShadow = false;
+    mesh.layers.set(nearOnly ? NEAR_SHADOW_LAYER : SHADOW_PROXY_LAYER);
+    if (bare) scene.add(mesh);
+    const kind = like.every(({ tall }) => tall) ? TALL_THINGS : like.some(({ tall }) => tall) ? ANYTHING : LOW_THINGS;
+    return { mesh, nearOnly, kind, source: like.length > 1 ? { keys: like.flatMap(({ keys }) => keys) } : like[0] };
+  });
+  if (casters.length) {
+    for (let i = 0; i < shadow.getViewportCount(); i++) {
+      shadow.getCamera(i).layers.enable(SHADOW_PROXY_LAYER);
+      if (i === 0) shadow.getCamera(i).layers.enable(NEAR_SHADOW_LAYER);
     }
-  }
-  if (cams.length) {
-    cams[0].layers.enable(NEAR_SHADOW_LAYER);
-    const instancedBySig = new Map(); // geometry signature + face side -> { geometry, material, cells: Map(key -> [matrices]) }
-    const triCells = new Map(); // face side -> Map(key -> number[] world positions)
-    const sideKeys = new Map();
-    const sideOf = (mat) => {
-      const k = mat.side + ',' + mat.shadowSide;
-      let s = sideKeys.get(k);
-      if (!s) sideKeys.set(k, (s = { side: mat.side, shadowSide: mat.shadowSide }));
-      return s;
-    };
-    const cellKey = (x, z) => Math.floor(x / PROXY_CELL) + ',' + Math.floor(z / PROXY_CELL);
-
-    const bigCasters = [];
-    for (const root of roots) {
-      root.traverse((o) => {
-        if (!o.castShadow || !isStaticMesh(o) || !proxyableMaterial(o.material)) return;
-        if (o.isInstancedMesh && o.count !== o.instanceMatrix.count) return;
-        const tris = triangleCount(o.geometry) * (o.isInstancedMesh ? o.count : 1);
-        if (tris < 3000) return;
-        let radius;
-        if (o.isInstancedMesh) {
-          if (!o.boundingSphere) o.computeBoundingSphere();
-          radius = o.boundingSphere.radius;
-        } else {
-          if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
-          radius = o.geometry.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis();
-        }
-        if (radius > 600) bigCasters.push(o);
-      });
-    }
-
-    for (const o of bigCasters) {
-      const side = sideOf(o.material);
-      const geo = o.geometry;
-      if (o.isInstancedMesh) {
-        const pos = geo.attributes.position;
-        if (!geo.boundingBox) geo.computeBoundingBox();
-        const bb = geo.boundingBox;
-        const sig = [pos.count, geo.index ? geo.index.count : -1, bb.min.toArray().map((v) => v.toFixed(3)), bb.max.toArray().map((v) => v.toFixed(3)), side.side, side.shadowSide].join('|');
-        let entry = instancedBySig.get(sig);
-        if (!entry) {
-          const g = new THREE.BufferGeometry();
-          g.setIndex(geo.index);
-          g.setAttribute('position', pos);
-          entry = { geometry: g, material: proxyMaterial(side), cells: new Map() };
-          instancedBySig.set(sig, entry);
-        }
-        const e = o.instanceMatrix.array;
-        for (let i = 0; i < o.count; i++) {
-          _wm.multiplyMatrices(o.matrixWorld, _m.fromArray(e, i * 16));
-          const key = cellKey(_wm.elements[12], _wm.elements[14]);
-          let list = entry.cells.get(key);
-          if (!list) entry.cells.set(key, (list = []));
-          list.push(..._wm.elements);
-        }
-      } else {
-        let bySide = triCells.get(side);
-        if (!bySide) triCells.set(side, (bySide = new Map()));
-        const pos = geo.attributes.position;
-        const idx = geo.index;
-        const start = geo.drawRange.start;
-        const end = Math.min(idx ? idx.count : pos.count, start + geo.drawRange.count);
-        for (let t = start; t + 2 < end; t += 3) {
-          const i0 = idx ? idx.getX(t) : t;
-          const i1 = idx ? idx.getX(t + 1) : t + 1;
-          const i2 = idx ? idx.getX(t + 2) : t + 2;
-          _a.fromBufferAttribute(pos, i0).applyMatrix4(o.matrixWorld);
-          _b.fromBufferAttribute(pos, i1).applyMatrix4(o.matrixWorld);
-          _c.fromBufferAttribute(pos, i2).applyMatrix4(o.matrixWorld);
-          const key = cellKey((_a.x + _b.x + _c.x) / 3, (_a.z + _b.z + _c.z) / 3);
-          let list = bySide.get(key);
-          if (!list) bySide.set(key, (list = []));
-          list.push(_a.x, _a.y, _a.z, _b.x, _b.y, _b.z, _c.x, _c.y, _c.z);
-        }
-      }
-      o.castShadow = false;
-    }
-
-    const firstProxy = new Map(); // material + kind -> the stand-in that compiles their shared pipeline
-    const addProxy = (mesh) => {
-      mesh.name = 'ShadowProxy';
-      mesh.layers.set(SHADOW_PROXY_LAYER);
-      mesh.castShadow = true;
-      mesh.receiveShadow = false;
-      mesh.frustumCulled = true;
-      mesh.userData.shadowProxy = true;
-      const kind = mesh.material.uuid + (mesh.isInstancedMesh ? ':i' : ':m');
-      if (firstProxy.has(kind)) mesh.userData.sharesPipelineWith = firstProxy.get(kind);
-      else firstProxy.set(kind, mesh);
-      scene.add(mesh);
-    };
-    for (const entry of instancedBySig.values()) {
-      for (const list of entry.cells.values()) {
-        const n = list.length / 16;
-        const mesh = new THREE.InstancedMesh(entry.geometry, entry.material, n);
-        mesh.instanceMatrix.array.set(list);
-        mesh.computeBoundingSphere();
-        addProxy(mesh);
-      }
-    }
-    for (const [side, bySide] of triCells) {
-      for (const list of bySide.values()) {
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute(list, 3));
-        g.computeBoundingSphere();
-        addProxy(new THREE.Mesh(g, proxyMaterial(side)));
-      }
-    }
-    for (const cam of cams) cam.layers.enable(SHADOW_PROXY_LAYER);
   }
 
   // Packed last, as the stand-ins above are made from the meshes as they were
   for (const { mesh, far, source, distance } of pooled) {
     pools.push({ near: poolOf(mesh, source), far: far && poolOf(far, source), distance, tall: source.tall });
   }
-  const casterPools = casters.map(({ mesh, source, nearOnly }) => ({ pool: poolOf(mesh, source), nearOnly, tall: source.tall }));
+  const casterPools = casters.map(({ mesh, source, nearOnly, kind }) => {
+    shadow.partial.push(mesh);
+    return { pool: poolOf(mesh, source), nearOnly, kind };
+  });
 
   // What the skyline is made of, by square
   const solid = solidBoxes(boxes);
@@ -576,6 +526,11 @@ function setupSceneCulling(scene, roots, shadow = null, { handheld = false, sun 
     distances: new Float32Array(map.count),
     rings: Array.from({ length: SKYLINE_RINGS }, () => []),
     inside: [], // the larger squares in the view
+    movers, moved: [], // those in the view, their bounds, and by ring
+    movedBounds: new Float32Array(6 * movers.reduce((n, { list }) => n + list.length, 0)),
+    movedRings: Array.from({ length: SKYLINE_RINGS }, () => []),
+    lit: [new LitBall(), new LitBall()], // what either cascade covers
+    castRuns: Array.from({ length: 3 }, () => ({ near: [], far: [] })), // by kind, squares as above
     planes: new Float32Array(16)
   };
   for (const source of sources) source.keys = source.order = source.sorted = null;
@@ -601,6 +556,46 @@ function farObjects(meshes) {
     const { min, max } = box.copy(mesh.isInstancedMesh ? mesh.boundingBox : mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
     return { mesh, bounds: new Float32Array([min.x, max.x, min.y, max.y, min.z, max.z]) };
   });
+}
+
+// A ball of space the sun shines on, to tell what can cast a shadow into it: whatever comes across it seen from the sun,
+// and isn't beyond it
+const _sun = new THREE.Vector3(0, 1, 0);
+const _across = new THREE.Vector3(1, 0, 0); // (level)
+const _up = new THREE.Vector3(0, 0, 1);
+class LitBall {
+  constructor() {
+    this.center = new THREE.Vector3();
+    this.sun = new THREE.Vector3();
+    this.radius = -1;
+  }
+
+  // Around the view up to `depth`, with some `room` to move before it's made anew. Whether it had to be
+  cover(camera, depth, spread, room) {
+    const middle = Math.min(1, (1 + spread * spread) / 2) * depth;
+    const radius = Math.hypot(depth - middle, depth * spread);
+    _a.copy(camera.position).addScaledVector(_forward, middle);
+    if (this.sun.equals(_sun) && this.radius < 1.4 * (radius + room) && _a.distanceTo(this.center) + radius <= this.radius) return false;
+    this.center.copy(_a);
+    this.sun.copy(_sun);
+    this.radius = radius + room;
+    this.a = _a.dot(_across);
+    this.u = _a.dot(_up);
+    this.s = _a.dot(_sun);
+    return true;
+  }
+
+  // Whether anything within bounds `i` of `b` can
+  shadedBy(b, i) {
+    const o = i * 6;
+    if (b[o] > b[o + 1]) return false;
+    const hx = (b[o + 1] - b[o]) / 2, hy = (b[o + 3] - b[o + 2]) / 2, hz = (b[o + 5] - b[o + 4]) / 2;
+    const x = b[o] + hx, y = b[o + 2] + hy, z = b[o + 4] + hz;
+    const r = this.radius;
+    return Math.abs(x * _across.x + z * _across.z - this.a) < r + hx * Math.abs(_across.x) + hz * Math.abs(_across.z) &&
+      Math.abs(x * _up.x + y * _up.y + z * _up.z - this.u) < r + hx * Math.abs(_up.x) + hy * Math.abs(_up.y) + hz * Math.abs(_up.z) &&
+      x * _sun.x + y * _sun.y + z * _sun.z - this.s > -r - hx * Math.abs(_sun.x) - hy * Math.abs(_sun.y) - hz * Math.abs(_sun.z);
+  }
 }
 
 let state = null;
@@ -646,13 +641,14 @@ function distanceTo(b, i, x, z) {
  * Per frame (after the warm-up frame, which draws a piece of everything): what `camera` can see of the city
  */
 function updateSceneCulling(camera) {
-  const { map, skyline, planes, seenLow, seenTall, distances, rings, boxesIn, objects, lowRuns, tallRuns } = state;
+  const { map, skyline, planes, seenLow, seenTall, distances, rings, boxesIn, objects, lowRuns, tallRuns, moved, movedBounds, movedRings } = state;
   camera.updateMatrixWorld();
   const { x, y, z } = camera.position;
   viewPlanes(camera, planes);
   skyline.begin(x, y, z);
   seenLow.fill(0);
   seenTall.fill(0);
+  updateCasters(camera);
   const ringOf = (distance) => Math.min(SKYLINE_RINGS - 1, Math.floor(distance / SKYLINE_STEP));
 
   state.inside.length = 0;
@@ -681,15 +677,41 @@ function updateSceneCulling(camera) {
     if (mesh.visible && distance >= FAR) rings[ringOf(distance)].push(-1 - blocks.length - k);
   }
 
+  // Cars and people, with the ground their shadows fall on
+  moved.length = 0;
+  for (const { list, radius, height } of state.movers) {
+    const shade = -Math.min(30, height / Math.max(0.05, _sun.y));
+    const sx = _sun.x * shade, sz = _sun.z * shade;
+    for (const it of list) {
+      it.hidden = false;
+      const { x: px, z: pz } = it, py = it.y || 0;
+      let out = false;
+      for (let p = 0; p < 16 && !out; p += 4) out = planes[p] * px + planes[p + 1] * py + planes[p + 2] * pz + planes[p + 3] < -22;
+      if (out) continue;
+      const i = moved.length, o = i * 6;
+      movedBounds[o] = px - radius + Math.min(0, sx);
+      movedBounds[o + 1] = px + radius + Math.max(0, sx);
+      movedBounds[o + 2] = py;
+      movedBounds[o + 3] = py + height;
+      movedBounds[o + 4] = pz - radius + Math.min(0, sz);
+      movedBounds[o + 5] = pz + radius + Math.max(0, sz);
+      it.nearShadow = state.lit[0].shadedBy(movedBounds, i);
+      moved.push(it);
+      movedRings[ringOf(distanceTo(movedBounds, i, x, z))].push(i);
+    }
+  }
+
   // Outwards from the camera: what the buildings gone by hide, and the buildings that aren't hidden themselves
   const hides = (b, i) => {
     const o = i * 6;
     return skyline.hides(b[o], b[o + 1], b[o + 4], b[o + 5], b[o + 3]);
   };
   for (let r = 0; r < SKYLINE_RINGS; r++) {
-    const ring = rings[r];
-    if (!ring.length) continue;
+    const ring = rings[r], movedRing = movedRings[r];
+    if (!ring.length && !movedRing.length) continue;
     skyline.advance(r * SKYLINE_STEP);
+    for (const i of movedRing) moved[i].hidden = hides(movedBounds, i);
+    movedRing.length = 0;
     for (const i of ring) {
       if (i >= 0) {
         if (inView(planes, low, i) && !hides(low, i)) seenLow[i] = 1;
@@ -735,41 +757,48 @@ function updateSceneCulling(camera) {
     near.end();
     if (far) far.end();
   }
-  updateCasters(camera);
 }
 
-// The props whose shadows can fall into the view: those round the part of it that each cascade covers, drawn out
-// towards the sun by as far as their shadows reach
+// What's round the parts of the view that the two cascades cover, for its shadows
 function updateCasters(camera) {
-  const { map, shadow, sun, casters } = state;
-  if (!casters.length) return;
-  const { x, y, z } = camera.position;
+  const { map, shadow, sun, casters, lit, castRuns } = state;
+  if (sun) {
+    _sun.copy(sun.position).normalize();
+    _across.set(_sun.z, 0, -_sun.x);
+    if (_across.lengthSq() < 1e-6) _across.set(1, 0, 0);
+    _up.crossVectors(_sun, _across.normalize());
+  }
   camera.getWorldDirection(_forward);
   const e = camera.projectionMatrix.elements;
   const spread = Math.hypot(1 / e[0], 1 / e[5]);
-  const slope = sun ? sun.position.y / Math.max(1e-3, Math.hypot(sun.position.x, sun.position.z)) : 1;
-  const reach = Math.min(120, 12 / Math.max(0.05, slope)) + 8;
-  for (const c of casters) c.pool.begin();
-  const nearDepth = shadow._cascadeData?.[0]?.y || 100;
-  // (a phone keeps its far cascade for a few frames, drawn wider than the view)
-  for (const [nearOnly, depth] of [[true, nearDepth], [false, SHADOW_FAR * 1.15]]) {
-    if (!casters.some((c) => c.nearOnly === nearOnly)) continue;
-    const cx = x + _forward.x * depth / 2, cy = y + _forward.y * depth / 2, cz = z + _forward.z * depth / 2;
-    const radius = depth * Math.hypot(0.5, spread) + reach;
-    const near = (b, i) => {
-      const o = i * 6;
-      const dy = Math.max(b[o + 2] - cy, cy - b[o + 3], 0), d = distanceTo(b, i, cx, cz);
-      return d * d + dy * dy < radius * radius;
-    };
-    for (let b = 0; b < map.blocks.length; b++) {
-      if (!near(map.blockLow, b) && !near(map.blockTall, b)) continue;
-      for (let i = map.blocks[b].from; i < map.blocks[b].to; i++) {
-        const isLow = near(map.low, i), isTall = near(map.tall, i);
-        if (isLow || isTall) for (const c of casters) if (c.nearOnly === nearOnly && (c.tall ? isTall : isLow)) c.pool.add(i, i + 1);
-      }
+  const [near, far] = lit;
+  // (a phone keeps its far cascade for a few frames, drawn wider than the view: FAR_MARGIN in sun-shadows.js)
+  const anew = [
+    near.cover(camera, shadow?._cascadeData?.[0]?.y || 100, spread, SHADOW_ROOM[0]),
+    far.cover(camera, (shadow?._cascadeData?.[1]?.y || SHADOW_FAR) * 1.13, spread, SHADOW_ROOM[1])
+  ];
+  if (!casters.length || !(anew[0] || anew[1])) return;
+  if (anew[1]) shadow.invalidate(); // (the far map kept was drawn with those before)
+
+  for (const runs of castRuns) runs.near.length = runs.far.length = 0;
+  for (let b = 0; b < map.blocks.length; b++) {
+    if (!far.shadedBy(map.blockLow, b) && !far.shadedBy(map.blockTall, b)) continue;
+    for (let i = map.blocks[b].from; i < map.blocks[b].to; i++) {
+      const low = far.shadedBy(map.low, i), tall = far.shadedBy(map.tall, i);
+      if (!low && !tall) continue;
+      const nearLow = low && near.shadedBy(map.low, i), nearTall = tall && near.shadedBy(map.tall, i);
+      if (low) castRuns[LOW_THINGS][nearLow ? 'near' : 'far'].push(i);
+      if (tall) castRuns[TALL_THINGS][nearTall ? 'near' : 'far'].push(i);
+      castRuns[ANYTHING][nearLow || nearTall ? 'near' : 'far'].push(i);
     }
   }
-  for (const c of casters) c.pool.end();
+  for (const { pool, nearOnly, kind } of casters) {
+    pool.begin();
+    for (const i of castRuns[kind].near) pool.add(i, i + 1);
+    pool.nearEnds();
+    if (!nearOnly) for (const i of castRuns[kind].far) pool.add(i, i + 1);
+    pool.end();
+  }
 }
 
 export { setupSceneCulling, updateSceneCulling, SHADOW_PROXY_LAYER, NEAR_SHADOW_LAYER };

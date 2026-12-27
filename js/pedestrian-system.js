@@ -17,6 +17,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
   let hasView = false;
   let pedRange = 0;
   let pedCursor = 0;
+  let frame = 0;
 
   for (const n of network.nodes) {
     n.walkers = []; // pedestrians on its crosswalks
@@ -39,6 +40,9 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       crossesStreets: i % 6 === 0, // some start near crossings; everyone can use them along their route
       x: 0,
       z: 0,
+      lag: 0, // time since it was last stepped, and whether its rig was posed for drawing then
+      posed: false,
+      drawn: false,
       ax: 0, // track: start, direction, length; position along it and walking direction
       az: 0,
       ux: 0,
@@ -157,6 +161,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       p.nextLeg = 0;
       p.goalTime = 0;
       p.restTime = clock + 25 + Math.random() * 45;
+      p.posed = false;
       p.socialTime = clock + 5 + Math.random() * 15;
       p.rig.placed = false; // stands afresh where it now is
       p.placed = true;
@@ -349,7 +354,15 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     p.socialTime = Math.max(p.socialTime, clock + 5);
   }
 
+  // Vehicles look out for who's on each crossing
   const walkedNodes = [];
+  function noteCrossing(p) {
+    if (!p.node || !((p.t > KERB && p.t < p.len - KERB) || (p.waiting && walkOn(p.side)))) return;
+    p.coord = p.side >= 2 ? p.x : p.z;
+    if (!p.node.walkers.length) walkedNodes.push(p.node);
+    p.node.walkers.push(p);
+  }
+
   function walk(p, dt) {
     const avoiding = clock < p.avoidUntil;
     const diving = clock - p.diveStart < PEDESTRIAN_DIVE_DURATION;
@@ -461,11 +474,6 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     p.dodge += clamp(p.dodgeTarget - p.dodge, -dodgeStep, dodgeStep);
     p.x = p.ax + p.ux * t + p.uz * p.dodge;
     p.z = p.az + p.uz * t - p.ux * p.dodge;
-    if (p.node && ((t > KERB && t < p.len - KERB) || (p.waiting && walkOn(p.side)))) {
-      p.coord = p.side >= 2 ? p.x : p.z;
-      if (!p.node.walkers.length) walkedNodes.push(p.node);
-      p.node.walkers.push(p);
-    }
   }
 
   function endConversation(conversation) {
@@ -523,10 +531,19 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     return t > 2 && t < p.len - 2 ? CROSSWALK_Y : SIDEWALK_Y;
   }
 
-  // Every rig's gait advances every frame; only those the camera may see (or whose shadow it may see) solve their
-  // bone transforms and are drawn, the far ones with the light LOD.
-  function renderPed(p, dt) {
-    const draw = !hasView || visible(p.x, p.z, 7);
+  // Those far off or out of sight are stepped every few frames, by the time gone by since: at a distance a person's
+  // steps are smaller than a pixel. How many frames, for `p`
+  const MAX_STEP = 0.07; // s: at low frame rates, fewer (a rig takes no more than 0.1 s at a time)
+  function framesApart(p, draw) {
+    if (!hasView || clock < p.avoidUntil || p.dodge !== 0 || p.dodgeTarget !== 0) return 1;
+    if (!draw) return 4;
+    const distance = Math.hypot(p.x - focusX, p.z - focusZ);
+    return distance < 45 ? 1 : distance < 90 ? 2 : 3;
+  }
+
+  // Every rig's gait advances with its walk; only those the camera may see (or whose shadow it may see) solve their
+  // bone transforms.
+  function posePed(p, dt, draw) {
     const partner = p.conversation && (p.conversation.a === p ? p.conversation.b : p.conversation.a);
     const sideStep = p.dodgeTarget - p.dodge;
     const diveTime = clock - p.diveStart;
@@ -535,8 +552,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       : Math.abs(sideStep) > 0.01 ? Math.atan2(p.uz * Math.sign(sideStep), -p.ux * Math.sign(sideStep))
       : Math.atan2(p.ux * p.dir, p.uz * p.dir);
     p.rig.update(dt, p.x, p.z, heading, pedGround, p, 0, draw, diving ? diveTime : -1);
-    if (!draw) return;
-    pedCrowd.add(p.rig, Math.hypot(p.x - focusX, p.z - focusZ));
+    p.posed = draw;
   }
 
   function update(dt, elapsed, x, z, jump, view, activeMode) {
@@ -561,12 +577,27 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     for (const p of peds) if (p.placed) avoidPlayer(p);
     meet(dt);
     gatherCurbs();
-    pedCrowd.begin();
+    frame++;
     for (let i = 0; i < NUM_PEDS; i++) {
       const p = peds[i];
       if (!p.placed) continue;
-      walk(p, dt);
-      renderPed(p, dt);
+      p.lag += dt;
+      p.drawn = !hasView || (!p.hidden && visible(p.x, p.z, 7)); // (`hidden` behind the buildings: scene-culling.js)
+      const wait = (frame + i) % framesApart(p, p.drawn) !== 0 && p.lag + dt < MAX_STEP && (p.posed || !p.drawn);
+      if (!wait) {
+        walk(p, p.lag);
+        posePed(p, p.lag, p.drawn);
+        p.lag = 0;
+      }
+      noteCrossing(p);
+    }
+    // Drawn with the light LOD far off, and first those whose shadows the near cascade needs (see sun-shadows.js)
+    pedCrowd.begin();
+    for (const near of [true, false]) {
+      for (const p of peds) {
+        if (p.placed && p.drawn && (p.nearShadow !== false) === near) pedCrowd.add(p.rig, Math.hypot(p.x - focusX, p.z - focusZ));
+      }
+      if (near) for (const l of pedCrowd.lods) l.mesh.userData.nearShadow = l.count;
     }
     pedCrowd.end();
   }

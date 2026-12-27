@@ -2179,19 +2179,20 @@ function buildCityBlocks(scene) {
   // ============================================================================
   // D. QUADTREE-STREAMED HIGH-DETAIL ARCHITECTURAL POOLS (LOD0 around player)
   // ============================================================================
-  const MAX_CORNICES = 7000;
-  const MAX_WATER_TOWERS = 1400;
-  const MAX_HVAC = 1600;
-  const MAX_AWNINGS = 1800;
-  const MAX_SHEDS = 300;
+  // Each is one mesh with those of the whole island, of which only the ones that can be seen are drawn (scene-culling.js)
+  const DETAIL_DISTANCE = 560; // m
+  const piecesOf = (list) => allBlocks.reduce((n, blk) => n + blk[list].length, 0);
+  const detail = (geometry, material, count, shadow = true) => {
+    const mesh = new THREE.InstancedMesh(geometry, material, count);
+    mesh.castShadow = mesh.receiveShadow = shadow;
+    mesh.userData.drawDistance = DETAIL_DISTANCE;
+    group.add(mesh);
+    return mesh;
+  };
 
   // 1. Projecting horizontal stone cornices & parapet ledges
   const corniceMat = new THREE.MeshStandardNodeMaterial({ color: 0xc8bca6, roughness: 0.78, metalness: 0.08 });
-  const corniceInst = new THREE.InstancedMesh(unitBox, corniceMat, MAX_CORNICES);
-  corniceInst.castShadow = true;
-  corniceInst.receiveShadow = true;
-  corniceInst.frustumCulled = false;
-  group.add(corniceInst);
+  const corniceInst = detail(unitBox, corniceMat, piecesOf('cornices'));
 
   // 2. 3-part rooftop cedar water towers with steel hoop bands & open 4-leg steel trestle
   const woodMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.78 });
@@ -2245,14 +2246,9 @@ function buildCityBlocks(scene) {
   trestleParts.push(riserPipe);
   const legsGeo = mergeGeometries(trestleParts, false);
 
-  const barrelInst = new THREE.InstancedMesh(barrelGeo, woodMat, MAX_WATER_TOWERS);
-  const coneInst = new THREE.InstancedMesh(coneGeo, roofCapMat, MAX_WATER_TOWERS);
-  const legsInst = new THREE.InstancedMesh(legsGeo, legMat, MAX_WATER_TOWERS);
-  barrelInst.castShadow = barrelInst.receiveShadow = true;
-  coneInst.castShadow = coneInst.receiveShadow = true;
-  legsInst.castShadow = legsInst.receiveShadow = true;
-  barrelInst.frustumCulled = coneInst.frustumCulled = legsInst.frustumCulled = false;
-  group.add(legsInst, barrelInst, coneInst);
+  const legsInst = detail(legsGeo, legMat, piecesOf('waterTowers'));
+  const barrelInst = detail(barrelGeo, woodMat, piecesOf('waterTowers'));
+  const coneInst = detail(coneGeo, roofCapMat, piecesOf('waterTowers'));
 
   // 3. Rooftop mechanical penthouses & HVAC chillers with top exhaust fans & side louvers
   const hvacMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.52, metalness: 0.45 });
@@ -2275,13 +2271,10 @@ function buildCityBlocks(scene) {
     const sideCol = mix(color(0x7c848c), color(0x282e36), max(louverSlat.mul(0.72), panelSeam.mul(0.35)));
     return mix(sideCol, topCol, isTop);
   })();
-  const hvacInst = new THREE.InstancedMesh(unitBox, hvacMat, MAX_HVAC);
-  hvacInst.castShadow = hvacInst.receiveShadow = true;
-  hvacInst.frustumCulled = false;
-  group.add(hvacInst);
+  const hvacInst = detail(unitBox, hvacMat, piecesOf('hvacUnits'));
 
   // 4. Instanced fire escapes: real steps nearby, lightweight silhouettes in the distance.
-  const fireEscapeSystem = createFireEscapes(group);
+  const fireEscapeSystem = createFireEscapes(group, allBlocks.flatMap((blk) => blk.fireEscapes), DETAIL_DISTANCE);
 
   // 5. Ground-floor retail canvas awnings & illuminated storefront fascia signs
   const awningMat = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.65 });
@@ -2292,14 +2285,8 @@ function buildCityBlocks(scene) {
     new THREE.Color(0xd9912b),
     new THREE.Color(0x2d2d32)
   ];
-  const awningInst = new THREE.InstancedMesh(unitBox, awningMat, MAX_AWNINGS);
-  awningInst.castShadow = awningInst.receiveShadow = true;
-  awningInst.frustumCulled = false;
-  // Pre-initialize instanceColor buffer so dynamic updates work cleanly
-  for (let i = 0; i < MAX_AWNINGS; i++) {
-    awningInst.setColorAt(i, awningPalette[i % awningPalette.length]);
-  }
-  group.add(awningInst);
+  const awningCount = piecesOf('awnings');
+  const awningInst = detail(unitBox, awningMat, awningCount);
 
   const signThemes = [
     { bg: '#161210', border: '#c89d54', text: 'FIFTH AVE BISTRO · EST. 1928', color: '#ffe4a8' },
@@ -2308,8 +2295,7 @@ function buildCityBlocks(scene) {
     { bg: '#280a10', border: '#ff5252', text: 'BROADWAY DELI & GRILL · 24HR', color: '#ffd180' },
     { bg: '#101318', border: '#e0e6ed', text: 'EMPIRE WATCHES · NEW YORK', color: '#f5f9ff' }
   ];
-  const MAX_SIGNS_PER_THEME = Math.ceil(MAX_AWNINGS / signThemes.length) + 32;
-  const signInsts = signThemes.map((st) => {
+  const signInsts = signThemes.map((st, theme) => {
     const c = document.createElement('canvas');
     c.width = 512;
     c.height = 96;
@@ -2328,18 +2314,12 @@ function buildCityBlocks(scene) {
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     const sMat = new THREE.MeshBasicNodeMaterial({ map: tex });
-    const sInst = new THREE.InstancedMesh(unitBox, sMat, MAX_SIGNS_PER_THEME);
-    sInst.frustumCulled = false;
-    group.add(sInst);
-    return sInst;
+    return detail(unitBox, sMat, Math.ceil((awningCount - theme) / signThemes.length), false);
   });
 
   // 6. Sidewalk construction scaffolding sheds
   const shedMat = new THREE.MeshStandardNodeMaterial({ color: 0x214f37, roughness: 0.6, metalness: 0.25 });
-  const shedInst = new THREE.InstancedMesh(unitBox, shedMat, MAX_SHEDS);
-  shedInst.castShadow = shedInst.receiveShadow = true;
-  shedInst.frustumCulled = false;
-  group.add(shedInst);
+  const shedInst = detail(unitBox, shedMat, piecesOf('scaffoldSheds'));
 
   // 7. Ground-floor storefront clustered SpotLights (awnings/fascia signs)
   const storeLightGroup = new THREE.Group();
@@ -2370,153 +2350,67 @@ function buildCityBlocks(scene) {
   const spotCandidates = [];
 
   // ============================================================================
-  // E. DYNAMIC QUADTREE STREAMING UPDATE AROUND PLAYER / CAMERA
+  // E. PLACING THE DETAILS
   // ============================================================================
-  let lastStreamX = Infinity;
-  let lastStreamZ = Infinity;
-  const STREAM_RADIUS = 560; // High-detail architectural radius around player in meters
+  const placed = new Map(); // mesh -> how many of its pieces are
+  const place = (mesh, x, y, z, w = 1, h = 1, d = 1) => {
+    const i = placed.get(mesh) || 0;
+    placed.set(mesh, i + 1);
+    dummy.position.set(x, y, z);
+    dummy.scale.set(w, h, d);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+    return i;
+  };
+  let awning = 0;
+  for (const blk of allBlocks) {
+    // every piece of a block turned into a frontage frame shares its turn (see placeInFrame)
+    dummy.rotation.set(0, blk.ry || 0, 0);
 
-  // Streaming rewrites only the active prefix; unused pool capacity need not cross the GPU queue.
-  function flagRange(attribute, count) {
-    if (count === 0) return;
-    attribute.clearUpdateRanges();
-    attribute.addUpdateRange(0, count * attribute.itemSize);
-    attribute.needsUpdate = true;
+    // 1. Stone cornices & setback ledges, hung just below their roof line (top 0.1h under it, so no two ledges or
+    //    roofs share a plane) so roofs & terraces keep their own roofing instead of a stone lid
+    for (const c of blk.cornices) place(corniceInst, c.x, c.y - c.h * 0.6, c.z, c.w, c.h, c.d);
+
+    // 2. Rooftop cedar water towers
+    for (const wt of blk.waterTowers) {
+      place(legsInst, wt.x, wt.y + 1.3, wt.z);
+      place(barrelInst, wt.x, wt.y + 4.2, wt.z);
+      place(coneInst, wt.x, wt.y + 6.7, wt.z);
+    }
+
+    // 3. Rooftop HVAC & mechanical bulkheads
+    for (const u of blk.hvacUnits) place(hvacInst, u.x, u.y + u.h * 0.5, u.z, u.w, u.h, u.d);
+
+    // 4. Retail awnings & illuminated storefront fascia signs
+    blk.shops = blk.awnings.map((a) => {
+      const theme = awning++ % signInsts.length;
+      awningInst.setColorAt(place(awningInst, a.x, a.y, a.z, a.w, 0.75, a.d), awningPalette[a.colorIdx % awningPalette.length]);
+      place(signInsts[theme], a.x, 4.68, a.z, 0.28, 0.86, a.d * 0.92);
+      return { a, themeIdx: theme, ry: blk.ry || 0 };
+    });
+
+    // 5. Sidewalk construction sheds
+    for (const s of blk.scaffoldSheds) place(shedInst, s.x, s.y + 3.6, s.z, s.w, 0.85, s.d);
   }
 
+  // What's nearest the camera, as it moves: the fire escapes shown in full, and the shops whose lights may be lit
+  let lastNearX = Infinity;
+  let lastNearZ = Infinity;
+  const NEAR_BLOCKS = 260; // m, well past STORE_MAX_DIST
+
   function update(focusX, focusZ, force = false) {
-    const dx = focusX - lastStreamX;
-    const dz = focusZ - lastStreamZ;
-    if (!force && (dx * dx + dz * dz) < 324) {
-      // Player moved less than 18m since last Quadtree stream update
-      return;
-    }
-    lastStreamX = focusX;
-    lastStreamZ = focusZ;
+    const dx = focusX - lastNearX;
+    const dz = focusZ - lastNearZ;
+    if (!force && dx * dx + dz * dz < 324) return; // 18 m
+    lastNearX = focusX;
+    lastNearZ = focusZ;
 
-    const nearbyBlocks = quadtree.queryRange(focusX, focusZ, STREAM_RADIUS);
-    // Sort closest blocks first so if any pool hits capacity, closest blocks around the player always win
-    nearbyBlocks.sort((a, b) => {
-      const da = (a.cx - focusX) * (a.cx - focusX) + (a.cz - focusZ) * (a.cz - focusZ);
-      const db = (b.cx - focusX) * (b.cx - focusX) + (b.cz - focusZ) * (b.cz - focusZ);
-      return da - db;
-    });
+    const nearbyBlocks = quadtree.queryRange(focusX, focusZ, NEAR_BLOCKS);
+    const away = (blk) => (blk.cx - focusX) * (blk.cx - focusX) + (blk.cz - focusZ) * (blk.cz - focusZ);
+    nearbyBlocks.sort((a, b) => away(a) - away(b));
     activeAwnings.length = 0;
-
-    let corniceCount = 0;
-    let wtCount = 0;
-    let hvacCount = 0;
-    fireEscapeSystem.begin();
-    let awningCount = 0;
-    let shedCount = 0;
-    const signCounts = signInsts.map(() => 0);
-
-    for (let bIdx = 0; bIdx < nearbyBlocks.length; bIdx++) {
-      const blk = nearbyBlocks[bIdx];
-      // every piece of a block turned into a frontage frame shares its turn (see placeInFrame)
-      dummy.rotation.set(0, blk.ry || 0, 0);
-      const collectNearLights = bIdx < 20;
-
-      // 1. Stone cornices & setback ledges, hung just below their roof line (top 0.1h under it, so no two ledges or
-      //    roofs share a plane) so roofs & terraces keep their own roofing instead of a stone lid
-      for (let i = 0; i < blk.cornices.length && corniceCount < MAX_CORNICES; i++) {
-        const c = blk.cornices[i];
-        dummy.position.set(c.x, c.y - c.h * 0.6, c.z);
-        dummy.scale.set(c.w, c.h, c.d);
-        dummy.updateMatrix();
-        corniceInst.setMatrixAt(corniceCount++, dummy.matrix);
-      }
-
-      // 2. Rooftop cedar water towers
-      for (let i = 0; i < blk.waterTowers.length && wtCount < MAX_WATER_TOWERS; i++) {
-        const wt = blk.waterTowers[i];
-        dummy.scale.set(1, 1, 1);
-
-        dummy.position.set(wt.x, wt.y + 1.3, wt.z);
-        dummy.updateMatrix();
-        legsInst.setMatrixAt(wtCount, dummy.matrix);
-
-        dummy.position.set(wt.x, wt.y + 4.2, wt.z);
-        dummy.updateMatrix();
-        barrelInst.setMatrixAt(wtCount, dummy.matrix);
-
-        dummy.position.set(wt.x, wt.y + 6.7, wt.z);
-        dummy.updateMatrix();
-        coneInst.setMatrixAt(wtCount, dummy.matrix);
-        wtCount++;
-      }
-
-      // 3. Rooftop HVAC & mechanical bulkheads
-      for (let i = 0; i < blk.hvacUnits.length && hvacCount < MAX_HVAC; i++) {
-        const u = blk.hvacUnits[i];
-        dummy.position.set(u.x, u.y + u.h * 0.5, u.z);
-        dummy.scale.set(u.w, u.h, u.d);
-        dummy.updateMatrix();
-        hvacInst.setMatrixAt(hvacCount++, dummy.matrix);
-      }
-
-      // 4. Wrought-iron fire escapes
-      for (const fe of blk.fireEscapes) fireEscapeSystem.add(fe, focusX, focusZ);
-
-      // 5. Retail awnings & illuminated storefront fascia signs
-      for (let i = 0; i < blk.awnings.length && awningCount < MAX_AWNINGS; i++) {
-        const a = blk.awnings[i];
-        dummy.position.set(a.x, a.y, a.z);
-        dummy.scale.set(a.w, 0.75, a.d);
-        dummy.updateMatrix();
-        awningInst.setMatrixAt(awningCount, dummy.matrix);
-        awningInst.setColorAt(awningCount, awningPalette[a.colorIdx % awningPalette.length]);
-
-        const themeIdx = awningCount % signInsts.length;
-        if (signCounts[themeIdx] < MAX_SIGNS_PER_THEME) {
-          dummy.position.set(a.x, 4.68, a.z);
-          dummy.scale.set(0.28, 0.86, a.d * 0.92);
-          dummy.updateMatrix();
-          signInsts[themeIdx].setMatrixAt(signCounts[themeIdx]++, dummy.matrix);
-        }
-        if (collectNearLights) {
-          activeAwnings.push({ a, themeIdx, ry: blk.ry || 0 });
-        }
-        awningCount++;
-      }
-
-      // 6. Sidewalk construction sheds
-      for (let i = 0; i < blk.scaffoldSheds.length && shedCount < MAX_SHEDS; i++) {
-        const s = blk.scaffoldSheds[i];
-        dummy.position.set(s.x, s.y + 3.6, s.z);
-        dummy.scale.set(s.w, 0.85, s.d);
-        dummy.updateMatrix();
-        shedInst.setMatrixAt(shedCount++, dummy.matrix);
-      }
-    }
-    dummy.rotation.set(0, 0, 0);
-
-    corniceInst.count = corniceCount;
-    flagRange(corniceInst.instanceMatrix, corniceCount);
-
-    legsInst.count = wtCount;
-    barrelInst.count = wtCount;
-    coneInst.count = wtCount;
-    flagRange(legsInst.instanceMatrix, wtCount);
-    flagRange(barrelInst.instanceMatrix, wtCount);
-    flagRange(coneInst.instanceMatrix, wtCount);
-
-    hvacInst.count = hvacCount;
-    flagRange(hvacInst.instanceMatrix, hvacCount);
-
-    fireEscapeSystem.end();
-
-    awningInst.count = awningCount;
-    flagRange(awningInst.instanceMatrix, awningCount);
-    if (awningInst.instanceColor) flagRange(awningInst.instanceColor, awningCount);
-
-    signInsts.forEach((sInst, idx) => {
-      sInst.count = signCounts[idx];
-      flagRange(sInst.instanceMatrix, signCounts[idx]);
-    });
-
-    shedInst.count = shedCount;
-    flagRange(shedInst.instanceMatrix, shedCount);
+    for (const blk of nearbyBlocks.slice(0, 20)) activeAwnings.push(...blk.shops);
+    fireEscapeSystem.update(nearbyBlocks.flatMap((blk) => blk.fireEscapes), focusX, focusZ);
   }
 
   function smoothFade(d, start, end) {
@@ -2586,7 +2480,7 @@ function buildCityBlocks(scene) {
     }
   }
 
-  // Initial Quadtree stream centered at Midtown 5th Ave & 42nd St
+  // Starting from Midtown 5th Ave & 42nd St
   update(0, 62, true);
 
   scene.add(group);

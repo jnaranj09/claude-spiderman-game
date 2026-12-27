@@ -2,11 +2,10 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   Fn, float, attribute, uv, positionGeometry, normalGeometry,
-  abs, floor, fract, mod, step, fwidth, max, min, mix, clamp
+  uniform, vec3, positionLocal, dot, select, abs, floor, fract, mod, step, fwidth, max, min, mix, clamp
 } from 'three/tsl';
 import { filteredPulse } from './tsl-materials.js';
 
-const MAX_ESCAPES = 2400;
 const MAX_NEAR_FLOORS = 256;
 const NEAR_DISTANCE = 30;
 const STOREY = 3.5;
@@ -89,7 +88,8 @@ function flagRange(attribute, count) {
   attribute.needsUpdate = true;
 }
 
-export function createFireEscapes(group) {
+// The fire escapes of the whole island (`escapes`), drawn up to `distance` (m) away: see update()
+export function createFireEscapes(group, escapes, distance) {
   const steel = { color: 0x25292c, roughness: 0.65, metalness: 0.6 };
   const nearMaterial = new THREE.MeshStandardNodeMaterial({ ...steel, side: THREE.DoubleSide, alphaToCoverage: true });
   nearMaterial.opacityNode = Fn(() => {
@@ -134,12 +134,12 @@ export function createFireEscapes(group) {
   });
 
   const farGeometry = proxyGeometry();
-  const farData = new THREE.InstancedBufferAttribute(new Float32Array(MAX_ESCAPES * 2), 2);
+  const farData = new THREE.InstancedBufferAttribute(new Float32Array(escapes.length * 4), 4);
   farGeometry.setAttribute('escapeSize', farData);
   const farMaterial = new THREE.MeshStandardNodeMaterial({ ...steel, side: THREE.DoubleSide, alphaToCoverage: true });
   farMaterial.opacityNode = Fn(() => {
     const part = attribute('escapePart', 'float');
-    const size = attribute('escapeSize', 'vec2'); // Storey and nominal escape height.
+    const size = attribute('escapeSize', 'vec4').xy; // Storey and nominal escape height.
     const scale = size.x.div(STOREY);
     const across = positionGeometry.x.add(1.7);
     // Include the raised ladder below the first landing and the scaled top guard.
@@ -187,29 +187,51 @@ export function createFireEscapes(group) {
   })().toVar();
   farMaterial.maskNode = farMaterial.opacityNode.greaterThan(0);
   farMaterial.maskShadowNode = farMaterial.opacityNode.greaterThan(0.5);
-  const far = new THREE.InstancedMesh(farGeometry, farMaterial, MAX_ESCAPES);
+  // Those within `near` (x, z & distance squared) are shown in full instead: folded away to nothing here
+  const nearArea = uniform(new THREE.Vector3());
+  farMaterial.positionNode = Fn(() => {
+    const away = attribute('escapeSize', 'vec4').zw.sub(nearArea.xy);
+    return select(dot(away, away).lessThan(nearArea.z), vec3(0, -1000, 0), positionLocal);
+  })();
+  const far = new THREE.InstancedMesh(farGeometry, farMaterial, escapes.length);
   far.name = 'FireEscapesFar';
+  far.userData.drawDistance = distance; // (scene-culling.js)
   for (const mesh of [...near, far]) {
-    mesh.count = 0;
     mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  for (const mesh of near) {
+    mesh.count = 0;
     mesh.frustumCulled = false;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    group.add(mesh);
   }
 
   const dummy = new THREE.Object3D();
-  const counts = [0, 0];
-  let total = 0, nearFloors = 0, farCount = 0;
+  escapes.forEach((fe, i) => {
+    const scale = fe.storey / STOREY;
+    dummy.rotation.set(0, (fe.ry || 0) + fe.facing, 0);
+    dummy.position.set(fe.x, fe.y - scale * 2.2, fe.z);
+    dummy.scale.set(1, fe.h - 1 + scale * 3.2, 1);
+    dummy.updateMatrix();
+    far.setMatrixAt(i, dummy.matrix);
+    farData.setXYZW(i, fe.storey, fe.h, fe.x, fe.z);
+  });
+
   return {
-    begin() {
-      total = nearFloors = farCount = counts[0] = counts[1] = 0;
-    },
-    add(fe, focusX, focusZ) {
-      if (total >= MAX_ESCAPES) return;
-      total++;
-      const dx = fe.x - focusX, dz = fe.z - focusZ;
-      dummy.rotation.set(0, (fe.ry || 0) + fe.facing, 0);
-      if (dx * dx + dz * dz < NEAR_DISTANCE * NEAR_DISTANCE && nearFloors + fe.landings <= MAX_NEAR_FLOORS) {
+    // Shows those of `around` that are nearest to (x, z) in full
+    update(around, x, z) {
+      const away = (fe) => (fe.x - x) ** 2 + (fe.z - z) ** 2;
+      const nearest = around.filter((fe) => away(fe) < NEAR_DISTANCE * NEAR_DISTANCE).sort((a, b) => away(a) - away(b));
+      let area = NEAR_DISTANCE * NEAR_DISTANCE;
+      let floors = 0;
+      const counts = [0, 0];
+      for (const fe of nearest) {
+        if (floors + fe.landings > MAX_NEAR_FLOORS) {
+          area = away(fe);
+          break;
+        }
+        floors += fe.landings;
+        dummy.rotation.set(0, (fe.ry || 0) + fe.facing, 0);
         dummy.scale.set(1, fe.storey / STOREY, 1);
         for (let i = 0; i < fe.landings; i++) {
           const parity = i % 2, n = counts[parity]++;
@@ -218,26 +240,13 @@ export function createFireEscapes(group) {
           near[parity].setMatrixAt(n, dummy.matrix);
           near[parity].geometry.getAttribute('escapeFlags').setXY(n, i < fe.landings - 1 ? 1 : 0, i === 0 ? 1 : 0);
         }
-        nearFloors += fe.landings;
-      } else {
-        const scale = fe.storey / STOREY;
-        const height = fe.h - 1 + scale * 3.2;
-        dummy.position.set(fe.x, fe.y - scale * 2.2, fe.z);
-        dummy.scale.set(1, height, 1);
-        dummy.updateMatrix();
-        far.setMatrixAt(farCount, dummy.matrix);
-        farData.setXY(farCount++, fe.storey, fe.h);
       }
-    },
-    end() {
-      for (let i = 0; i < near.length; i++) {
-        near[i].count = counts[i];
-        flagRange(near[i].instanceMatrix, counts[i]);
-        flagRange(near[i].geometry.getAttribute('escapeFlags'), counts[i]);
-      }
-      far.count = farCount;
-      flagRange(far.instanceMatrix, farCount);
-      flagRange(farData, farCount);
+      nearArea.value.set(x, z, area);
+      near.forEach((mesh, i) => {
+        mesh.count = counts[i];
+        flagRange(mesh.instanceMatrix, counts[i]);
+        flagRange(mesh.geometry.getAttribute('escapeFlags'), counts[i]);
+      });
     }
   };
 }

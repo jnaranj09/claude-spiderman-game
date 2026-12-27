@@ -65,6 +65,7 @@ import {
   LONG_ISLAND_POLYGONS,
   streetZ
 } from './city-config.js';
+import { isHandheld } from './device.js';
 
 // js/tsl-materials.js
 // Photorealistic TSL (Three.js Shading Language) procedural shaders for Three.js r186 WebGPURenderer
@@ -1706,6 +1707,31 @@ function roadWetMasks(field, drainage = 0.0) {
 }
 
 /**
+ * On a phone or tablet, which draws no screen space reflections: the lights mirrored in the street's water. Taken from
+ * the blurred picture of the bright parts of the frame before, made for the glow (glow.js), where the mirrored line of
+ * sight would meet things a few distances off: together, the streaks lights draw in a wet road. `amount` is how much
+ * of a mirror the street is, as its metalness.
+ */
+const streetLights = texture(new THREE.Texture()); // (main.js)
+const STREAK = [[4, 0.3], [10, 0.4], [26, 0.3]]; // [m off, share]
+function mirroredLights(amount) {
+  return Fn(() => {
+    const sum = vec3(0).toVar();
+    If(cityUniforms.uRoadWetness.greaterThan(0.12), () => {
+      const away = reflect(normalize(positionWorld.sub(cameraPosition)), vec3(0, 1, 0));
+      for (const [distance, share] of STREAK) {
+        const seen = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(positionWorld.add(away.mul(distance)), 1)).toVar();
+        const at = seen.xy.div(max(seen.w, 0.01)).mul(vec2(0.5, -0.5)).add(0.5).toVar();
+        const edge = min(min(at.x, float(1).sub(at.x)), min(at.y, float(1).sub(at.y)));
+        const inside = smoothstep(0.0, 0.08, edge).mul(step(0.01, seen.w));
+        sum.addAssign(streetLights.sample(at).level(0).rgb.mul(inside).mul(share));
+      }
+    });
+    return sum.mul(amount).mul(0.7);
+  })();
+}
+
+/**
  * Unified Manhattan Roadway Asphalt, Footprint-Filtered Aggregate `bumpNormal`, Scattered Manholes
  * & Post-Rain Wetness (upgraded with techniques from CityGenerator.js `createRoadMaterial`).
  * cityUniforms.uRoadWetness drives damp stains, a glossy wet film & standing puddles (roadWetMasks): bone dry at
@@ -1807,6 +1833,7 @@ function createRoadSurfaceMaterial() {
     return reflectCol.mul(max(puddle, film.mul(0.35))).mul(roadFresnel).mul(cityUniforms.uInteriorGlow).mul(0.07);
   })();
 
+  if (isHandheld()) mat.emissiveNode = mat.emissiveNode.add(mirroredLights(mat.metalnessNode));
   addFarLampLight(mat);
   return mat;
 }
@@ -1933,6 +1960,7 @@ function createSidewalkMaterial() {
     return bumpNormal(height);
   })();
 
+  if (isHandheld()) mat.emissiveNode = mirroredLights(mat.metalnessNode);
   addFarLampLight(mat);
   return mat;
 }
@@ -3092,6 +3120,7 @@ export {
   createMarbleAshlarMaterial,
   createTreeGrateMaterial,
   createRoadSurfaceMaterial,
+  streetLights,
   createRoadPaintMaterial,
   createSidewalkMaterial,
   createCurbMaterial,
