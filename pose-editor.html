@@ -313,6 +313,29 @@ const MOVES = [
       ent.turnPull = side * 9 * S.share;
     },
     note: 'Turning into a street that’s still far off: his free hand webs the building on the inside of the turn while the first web still holds him, both hold him for a moment, then he lets go of the first and comes round on the new one. Three poses, one for each. Written for the new web in his left hand (Other side swaps them). His hips and legs going out level comes on top, as in the hard turn.' },
+  { id: 'whirl', label: 'Swing: redirect with a spin', poses: ['redirectAim', 'redirectBoth', 'redirectWhirl', 'redirectOpen'], at: [0.18, 0.46, 0.8, 1.22], sided: true, view: 'back',
+    time: { label: 'Through the turn', min: 0, max: 1.7, loop: true, period: () => 1.7, fmt: (u) => `${u.toFixed(2)} s` },
+    set: (ent, u, side) => {
+      MOVES.find((m) => m.id === 'redirect').set(ent, u, side);
+      ent.second.whirl = true; ent.second.swapAt = REDIRECT_SWAPS;
+    },
+    note: 'Every third redirect, as his weight changes webs he pulls in tight, spins once round the new one, then throws himself open to stop the spin. The first two poses are the plain redirect’s: changing them here changes them there. Written for the new web in his left hand.' },
+  // (the timeline is seconds since the other button was tapped)
+  ...[['yank', 'Swing: side yank', ['redirectAim', 'sideYank', 'sideYankOut'], [0.16, 0.46, 0.9], [22, 11, 14],
+    'The other web button tapped with the stick to one side: his free hand webs something that way, he hauls himself over towards it, and lets it snap off while his first web goes on holding him. He points as he does for a redirect (one pose for both), crunches over his fist, then opens out. Written for the tap web in his left hand.'],
+  ['over', 'Swing: pull over', ['pullOverAim', 'pullOver', 'sideYankOut'], [0.16, 0.57, 1.04], [9, 24, 20],
+    'The other web button tapped with the stick ahead or centred: a second web up in front, and he hauls down on both to lift himself over something, knees to his chest. He opens out of it as he does out of a side yank (one pose for both).']]
+    .map(([move, label, poses, at, [ax, ay, az], note]) => ({
+      id: move === 'yank' ? 'sideyank' : 'pullover', label, poses, at, sided: true, view: move === 'yank' ? 'back' : undefined,
+      time: { label: 'Since the tap', min: 0, max: 1.5, loop: true, period: () => 1.5, fmt: (u) => `${u.toFixed(2)} s` },
+      set: (ent, u, side) => {
+        const S = ent.second, ease = (v) => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
+        onWeb('pump')(ent, 0, -side);
+        S.move = move; S.live = true; S.on = u < 0.5; S.hand = S.side = side;
+        S.time = S.clock = u; S.round = 1; S.share = ease((u - 0.2) / 0.12) * (1 - ease((u - 0.5) / 0.35));
+        S.anchor.set(side * ax, ay, az); S.hold.copy(S.anchor); S.normal.set(-side, 0, 0);
+      },
+      note })),
   // (the timeline is the two hands' turns, one after the other: each reaches, then hauls. Play a whole swing shows it
   // where the game does: down the arc, as the web is taken in)
   { id: 'climb', label: 'Swing: climbing the web, hand over hand', poses: ['swingClimbReach', 'swingClimbMid', 'swingClimbPull'], sided: true, climb: true,
@@ -385,6 +408,7 @@ const POSE_LABEL = {
   stand: 'Standing', crouch: 'Start (undrawn)', slingBrace: 'Braced (drawn)', perch: 'Perch', brake: 'Brake', brakeRun: 'Skid', heroLanding: 'Knee and fist', wallPerch: 'Perched', wallZip: 'Reaching', wallZipPull: 'Hauled through',
   swingPumpDown: 'Going down', swingPumpUp: 'Going up', swingTuckDown: 'Knees coming up (down)', swingTuckUp: 'Crouch, web hand low (up)', swingStrideDown: 'Mid-step (down)', swingStrideUp: 'High kick (up)', swingLayoutDown: 'Arched, legs trailing (down)', swingLayoutUp: 'One knee up (up)',
   airPush: 'Pushing off', airLand: 'Feet reaching for the ground', airWall: 'Feet up to the wall', airReach: 'Rising: reach', airFloat: 'Top: float', airArrow: 'Arrow', airSpread: 'Falling: spread', diveSwan: 'Swan (slow)', diveDart: 'Dart (fast)',
+  redirectWhirl: 'Spinning, drawn in', redirectOpen: 'Thrown open', sideYank: 'Hauled over', sideYankOut: 'Opening out', pullOverAim: 'Both arms up', pullOver: 'Knees up, over it',
   swingTurn: 'Pulled round', redirectAim: 'Throwing it', redirectBoth: 'On both webs', redirectSweep: 'Round on the new one',
   swingClimbReach: 'Reaching (this hand up the web)', swingClimbMid: 'Mid-pull (elbow bent)', swingClimbPull: 'Hauled (hand at his chest)',
   crawlUp: 'Climbing & sideways', crawlDown: 'Head first down',
@@ -821,7 +845,7 @@ function resetEnt() {
   ent.web.phase = 'none'; ent.web.climbHands = ent.web.climbStop = -1; ent.web.climbShare = 0; ent.zip.time = ent.zip.anim = -1; ent.flip = 1; ent.gliding = ent.diving = false; ent.landing = -1;
   ent.landIn = ent.wallIn = ent.pushed = Infinity; ent.pushLag = ent.pushBelow = 0;
   ent.sling.phase = 'none'; ent.sling.draw = 0; ent.perch.on = ent.perch.going = false; ent.stickYaw = null;
-  ent.turnPull = ent.turnBent = 0; ent.second.live = ent.second.on = ent.second.turning = ent.second.swapped = false; ent.second.share = ent.second.gone = 0;
+  ent.turnPull = ent.turnBent = 0; ent.second.live = ent.second.on = ent.second.turning = ent.second.swapped = ent.second.whirl = false; ent.second.move = 'turn'; ent.second.share = ent.second.gone = 0;
   ent.animState = 'air';
 }
 // A whole swing at the game's own pace, over and over: falling, the web catches, down the arc and up the far side,

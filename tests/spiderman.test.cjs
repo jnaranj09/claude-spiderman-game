@@ -1354,6 +1354,58 @@ test('a turn asked for on a web from far off: a second web to the building on th
     if (keep > 1) assert.equal(ent.web.phase, 'attached', `${what}: swinging on, on the new web`);
   }
 });
+test('the other web button tapped on a web: a tug to the side the stick points, or over; the same swing goes on', () => {
+  const blocks = avenue().map((c) => ({ ...c, minX: c.minX < 0 ? -200 : 22, maxX: c.minX < 0 ? -22 : 200 }));
+  // (what the same swing does with no tap: the stick only over while the button's down, so that it doesn't steer him)
+  const ride = (first, stick, tap, hold = 0.1, wide = 0) => {
+    const controllers = world(wide ? blocks.map((c) => ({ ...c, minX: c.minX < 0 ? -200 : wide, maxX: c.minX < 0 ? -wide : 200 })) : blocks);
+    controllers.cameraYaw = 0;
+    const ent = spiderEntity(0, 44, -100, 0);
+    ent.state = 'air'; ent.velocity.set(0, 0, 30);
+    const own = first > 0 ? 'webLeft' : 'webRight', other = first > 0 ? 'webRight' : 'webLeft', path = [];
+    for (let i = 0; i < 90 && !(ent.state === 'swing' && ent.web.arc > -0.6); i++) step(controllers, ent, 1 / 60, { forward: 0, [own]: true });
+    assert.equal(ent.state, 'swing'); assert.equal(ent.web.side, first);
+    const anchor = ent.web.anchor.toArray();
+    let jump = 0, kind = null, both = 0, last = null;
+    for (let i = 0; i < 66; i++) {
+      const down = tap && i / 60 < hold;
+      const was = ent.position.toArray();
+      step(controllers, ent, 1 / 60, { [other]: down, left: down && stick > 0 ? 1 : 0, right: down && stick < 0 ? 1 : 0 });
+      const S = ent.second, now = ent.position.toArray().map((n, k) => n - was[k]);
+      if (last) jump = Math.max(jump, 60 * Math.hypot(...now.map((n, k) => n - last[k])));
+      last = now;
+      if (S.live && S.move !== 'turn') { kind = S.move; both += S.on; if (S.on) assert.equal(S.hand, -first); }
+      assert.equal(ent.state, 'swing'); assert.deepEqual(ent.web.anchor.toArray(), anchor, 'the web he was on');
+      path.push(ent.position.toArray());
+    }
+    Object.assign(controllers.keys, { left: 0, right: 0, webLeft: false, webRight: false });
+    return { path, jump, kind, both, end: path.at(-1) };
+  };
+  for (const first of [1, -1]) {
+    const plain = ride(first, 0, false);
+    for (const side of [1, -1]) {
+      const yank = ride(first, side, true), by = (yank.end[0] - yank.path[8][0]) * side; // (asking straightens him up along the avenue first)
+      assert.equal(yank.kind, 'yank');
+      assert.ok(yank.both > 15 && yank.both < 36, `on both a moment: ${yank.both} frames`);
+      assert.ok(by > 6 && by < 13, `aside, ${by.toFixed(1)} m`);
+      assert.ok(Math.abs(yank.end[2] - plain.end[2]) < 4, 'and as far on as he would have been');
+      assert.ok(yank.jump < 6, `no snap: ${yank.jump.toFixed(1)} m/s in a frame`);
+      // (nowhere to go that way: he stays off the wall)
+      const tight = ride(first, side, true, 0.1, 9);
+      assert.ok(tight.path.every((p) => Math.abs(p[0]) < 8), 'never into the wall');
+    }
+    const over = ride(first, 0, true), high = Math.max(...over.path.map((p, i) => p[1] - plain.path[i][1]));
+    assert.equal(over.kind, 'over');
+    assert.ok(high > 7 && high < 11, `over it, ${high.toFixed(1)} m up`);
+    assert.ok(over.jump < 6, `no snap: ${over.jump.toFixed(1)} m/s in a frame`);
+    assert.equal(ride(first, 0, true, 0.4).kind, null, 'held, it is no tap');
+  }
+});
+test('a tug takes him all the way it is meant to, and over, back down again', () => {
+  const far = (move, to) => { let d = 0; for (let t = 0; t < to; t += 1e-3) d += forces.tugRate(move, t) * 1e-3; return d; };
+  assert.ok(Math.abs(far('yank', 3) - 1) < 0.02);
+  assert.ok(Math.abs(far('over', 0.62) - 1) < 0.02 && Math.abs(far('over', 3)) < 0.02);
+});
 test('a block built wall to wall, of several buildings: the second web goes from its real corner, not a seam in it', () => {
   // (each building in two: the last 6 m of the block before the side street, z 40 .. 60, stand on their own)
   const blocks = avenue().map((c) => ({ ...c, minX: c.minX < 0 ? -200 : 15, maxX: c.minX < 0 ? -15 : 200 }))

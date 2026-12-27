@@ -173,6 +173,26 @@ const REDIRECT_UP = [19, 15, 11, 8]; // m above him: where the new web sticks (t
 const REDIRECT_DEEP = [15, 21, 10, 27]; // m: ...how far down the new street...
 const REDIRECT_OVER = [11, 28];  // m: ...and what he swings on under: how far on past the turn, and how high
 const REDIRECT_SHORT = 0.62;     // how far on (and across) he gets, coming round, for each metre he flies: see redirectTurned
+const REDIRECT_WHIRL = 3;        // every so many of them, he spins once round the new web as it takes him...
+const WHIRL_TIME = 0.62;         // s: ...in this long, for the usual time round
+// The other web button tapped, not held, on a web: his free hand fires a web for a short, hard pull, and lets it snap off. The stick to
+// a side, it yanks him that way; ahead or centred, it's up in front of him and he hauls himself over. The web he's on never lets go
+const TUG_STICK = 0.5;           // rad: the stick this far off the way he's going is to the side...
+const TUG_BACK = 2.4;            // ...and this far, back: no pull that way
+const TUG_TAP = 0.13;            // s: near a corner, how long a press is given to turn out a tap before it's a turn
+const TUG_SNAP = 0.5;            // s: when he lets go of it
+const TUG_REACH = [7, 60];       // m: how near and how far what it sticks to can be
+const YANK_FAR = 9;              // m: how far to the side he's yanked...
+const YANK_CLEAR = 3.5;          // m: ...never nearer than this to what's there...
+const YANK_LEAST = 1.5;          // m: ...and not at all with less room than this
+const YANK_QUICK = 0.2;          // s: how long the pull takes to have him going, and...
+const YANK_SLOW = 3.2;           // 1/s: ...how quickly he's in his swing's own line again after it
+const OVER_HIGH = 9;             // m: how far up he hauls himself over something...
+const OVER_UP = 0.62;            // s: ...in this long...
+const OVER_DOWN = 1.15;          // s: ...and how long he takes to come down again into the same swing
+// [aside (his left: 1), up, ahead]: which ways he looks for something for it to stick to, the best first
+const YANK_WAYS = [[1, 0.45, 1.1], [1, 0.3, 0.55], [1, 0.8, 1.4], [1, 0.15, 1.1], [1, 0.3, 2.2]];
+const OVER_WAYS = [[1, 1.6, 1.75], [-1, 1.6, 1.75], [1, 1, 1.75], [-1, 1, 1.75], [1, 0.9, 3], [-1, 0.9, 3], [1, 0.45, 1.75], [-1, 0.45, 1.75]];
 const TURN_AFTER = 1.2;          // s: how long a stick still held as it was means straight down the new street
 const WHIP_REACH = 32;           // m: how far ahead that corner can be...
 const WHIP_RADIUS_MIN = 4;       // ...and how far across, in towards the turn: the radius he swings round it
@@ -1144,7 +1164,8 @@ function resetSpiderMan(ent) {
   ent.carryQuat.copy(ent.bodyQuat);
   ent.carrySpin.set(0, 0, 0);
   endTumble(ent.tumble);
-  Object.assign(ent.second, { live: false, on: false, turning: false, share: 0, gone: 0 });
+  Object.assign(ent.second, { move: 'turn', live: false, on: false, turning: false, whirl: false, share: 0, gone: 0, pressed: 0 });
+  ent.second.rate.set(0, 0, 0); ent.second.jolt.set(0, 0, 0);
   ent.turnPull = ent.swingTurn = ent.freeTime = ent.trickRest = 0;
   ent.tookOff = ent.showy = false;
   ent.flown = -1;
@@ -1623,6 +1644,7 @@ function shootTurn(controllers, ent) {
 function createSecond() {
   const at = () => new THREE.Vector3();
   return {
+    move: 'turn',      // what it's for: a turn, or a tug on it to one side ('yank') or up ('over')
     live: false,       // there's one, or the last of one to be seen
     on: false,         // it's his free hand's (and not yet the web he swings on)
     turning: false,    // he's on his way round
@@ -1631,7 +1653,11 @@ function createSecond() {
     clock: 0, straight: 0,       // s into it, not counting any it's still too soon to turn for; m he goes straight on for first
     length: 1, pace: 0, swapped: false, gone: 0, share: 0, bent: false, splat: null,
     anchor: at(), normal: at(), hold: at(), over: at(), from: at(), speed: at(), first: at(), firstNormal: at(),
-    cornerX: 0, cornerZ: 0, dirX: 0, dirZ: 1
+    cornerX: 0, cornerZ: 0, dirX: 0, dirZ: 1,
+    whirl: false, count: 0, swapAt: 0, // he spins round it this time; turns made on one; its `clock` as he let the old web go
+    far: 0, aside: at(),               // a tug: how far (m) it takes him, and which way...
+    rate: at(), jolt: at(),            // ...how fast it's doing that just now (m/s), and how much that has changed since he last felt it
+    pressed: 0, pressTime: 0, pressYaw: null // the other web button, pressed while he's on a web (which hand's), for how long, and the stick meanwhile
   };
 }
 // How far he's come round, `u` of the way along it: eased in, hardest in the middle, eased out
@@ -1668,6 +1694,7 @@ function shootSecond(controllers, ent) {
   }
   if (!found) return false;
   S.live = S.on = S.turning = true;
+  S.move = 'turn'; S.whirl = ++S.count % REDIRECT_WHIRL === 0;
   S.swapped = S.bent = false;
   S.time = S.clock = S.along = S.gone = S.share = 0;
   S.straight = straight;
@@ -1686,9 +1713,109 @@ function shootSecond(controllers, ent) {
   if (typeof ent.onWebShot === 'function') ent.onWebShot(S.anchor.distanceTo(p));
   return true;
 }
-// Lets go of it (or gives it up): it springs back to the wall
-function dropSecond(ent) {
+// A tap of the other web button (`asked`: where the stick points, or null): the tug, to that side or over. False with nothing to
+// throw it at that way, or no room to go
+const _tugHit = { t: 0, nx: 0, ny: 0, nz: 0, top: 0 };
+function shootTug(controllers, ent, asked) {
+  const S = ent.second, web = ent.web, p = ent.position, v = ent.velocity, dir = travelDirection(ent);
+  const off = asked === null ? 0 : angleDiff(asked, Math.atan2(dir.x, dir.z));
+  if (Math.abs(off) > TUG_BACK) return false;
+  const yank = Math.abs(off) > TUG_STICK, side = yank ? Math.sign(off) : -web.side;
+  const lx = dir.z * side, lz = -dir.x * side; // (to that side)
+  let far = OVER_HIGH;
+  if (yank) {
+    // As far as there's room for, all along the way he goes meanwhile
+    const pace = Math.hypot(v.x, v.z);
+    far = YANK_FAR;
+    for (let on = 0; on <= 1; on += 0.2) {
+      const x = p.x + dir.x * pace * on, z = p.z + dir.z * pace * on;
+      for (let w = 1; w < far + YANK_CLEAR; w++) if (solidAt(controllers, x + lx * w, p.y + 1, z + lz * w) || solidAt(controllers, x + lx * w, p.y - 3, z + lz * w)) far = w - YANK_CLEAR;
+    }
+    if (far < YANK_LEAST) return false;
+  }
+  let found = false;
+  const oy = p.y + 1.3;
+  for (const [aside, up, ahead] of yank ? YANK_WAYS : OVER_WAYS) {
+    let dx = lx * aside + dir.x * ahead, dy = up, dz = lz * aside + dir.z * ahead, best = TUG_REACH[1];
+    const n = Math.hypot(dx, dy, dz);
+    dx /= n; dy /= n; dz /= n;
+    for (const c of controllers.nearColliders(p.x + dx * 30, p.z + dz * 30, 34)) {
+      if (!rayBox(c, p.x, oy, p.z, dx, dy, dz, best, _tugHit)) continue;
+      best = _tugHit.t; found = true;
+      S.anchor.set(p.x + dx * best, oy + dy * best, p.z + dz * best); S.normal.set(_tugHit.nx, _tugHit.ny, _tugHit.nz);
+    }
+    if (found && best >= TUG_REACH[0]) break;
+    found = false;
+  }
+  if (!found) return false;
+  S.move = yank ? 'yank' : 'over';
+  S.live = S.on = true;
+  S.turning = S.swapped = S.bent = S.whirl = false;
+  S.time = S.clock = S.gone = S.share = 0;
+  S.round = 1; S.splat = null;
+  S.hand = -web.side; S.side = yank ? side : S.hand;
+  S.far = far;
+  S.aside.set(yank ? lx : 0, yank ? 0 : 1, yank ? lz : 0);
+  S.rate.set(0, 0, 0);
+  S.hold.copy(S.anchor);
+  ent.turn.on = false; ent.turn.over = -1; ent.turn.since = Infinity; // (a tap, so not a turn)
+  if (web.style === SWING_BOTH_HANDS) web.style = ent.lastSwingStyle = 'pump';
+  if (typeof ent.onWebShot === 'function') ent.onWebShot(S.anchor.distanceTo(p));
+  return true;
+}
+// The other web button, down on a web he goes on holding: let go of quickly it's a tug. (Till then it may still be: see tapping)
+function tapSecond(controllers, ent, now, had, held, asked, dt) {
+  const S = ent.second, fresh = now & ~had & 3, web = ent.web;
+  const on = ent.state === 'swing' && web.phase === 'attached' && !web.double && !web.whip && held;
+  if (!on) { S.pressed = 0; return; }
+  if (fresh && ent.webHeld && !S.live) { S.pressed = fresh & 1 ? 1 : 2; S.pressTime = 0; S.pressYaw = asked; return; }
+  if (!S.pressed) return;
+  S.pressTime += dt;
+  if (asked !== null) S.pressYaw = asked; // (stick and button let go together, the stick still counts)
+  if (S.pressTime >= TAP_TIME) S.pressed = 0;
+  else if (!(now & S.pressed)) { S.pressed = 0; shootTug(controllers, ent, S.pressYaw); }
+}
+// How fast the tug takes him `t` s after it's tight, for each metre it does in all. Over: up, and back down into the same swing
+function tugRate(move, t) {
+  if (t <= 0) return 0;
+  const wave = (u) => (u <= 0 || u >= 1 ? 0 : 2 * Math.sin(Math.PI * u) ** 2);
+  if (move === 'over') return wave(t / OVER_UP) / OVER_UP - wave((t - OVER_UP) / OVER_DOWN) / OVER_DOWN;
+  return smoothstep01(t / YANK_QUICK) * Math.exp(-YANK_SLOW * Math.max(0, t - YANK_QUICK)) / (YANK_QUICK / 2 + 1 / YANK_SLOW);
+}
+const _tugWas = new THREE.Vector3();
+// He's moved by it with what he swings about, the two together, so whatever it does the swing he's on goes on just as it was
+// (see where he's moved). Let go in the middle of it, he takes it with him
+function stepTug(ent) {
+  const S = ent.second, t = S.time - REDIRECT_TIGHT;
+  S.clock = S.time;
+  _tugWas.copy(S.rate);
+  S.rate.copy(S.aside).multiplyScalar(S.far * tugRate(S.move, t));
+  S.jolt.addScaledVector(S.rate, 1).addScaledVector(_tugWas, -1);
+  S.share = smoothstep01(t / 0.12) * (1 - smoothstep01((S.time - TUG_SNAP) / 0.35));
+  if (S.on && S.time >= TUG_SNAP) dropSecond(ent, true);
+}
+function tugOver(S) { return S.move === 'turn' || S.time - REDIRECT_TIGHT > (S.move === 'over' ? OVER_UP + OVER_DOWN : 1.5); }
+// How much he's up over what he's hauled himself over
+function tugOverIt(S) {
+  const t = S.live && S.move === 'over' ? S.time - REDIRECT_TIGHT : 0;
+  return smoothstep01((t - 0.1) / 0.3) * (1 - smoothstep01((t - OVER_UP - 0.3) / 0.6));
+}
+// How far round he is, spinning round the new web of a turn (0: he isn't)
+function whirled(S) {
+  if (!S.live || !S.whirl || !S.swapped) return 0;
+  const u = (S.clock - S.swapAt) / (WHIRL_TIME * S.round);
+  return u >= 1 ? 0 : -S.hand * Math.PI * 2 * smoothstep01(u);
+}
+// Lets go of it (or gives it up): it springs back to the wall. (A tug goes on moving him a while after: `on`)
+function dropSecond(ent, on = false) {
   const S = ent.second;
+  if (S.move !== 'turn' && !on) {
+    const up = Math.max(0, S.rate.y);
+    ent.velocity.x += S.rate.x; ent.velocity.z += S.rate.z; ent.velocity.y += up;
+    S.jolt.x -= S.rate.x; S.jolt.y -= S.rate.y; S.jolt.z -= S.rate.z;
+    S.rate.set(0, 0, 0);
+    S.far = 0;
+  }
   if (S.on) {
     S.on = false; S.gone = 1e-4;
     if (S.splat) S.splat.held = false;
@@ -1707,7 +1834,8 @@ function stepSecond(controllers, ent, dt) {
   if (S.gone > 0) { S.gone += dt; S.from.addScaledVector(S.speed, dt * Math.max(0, 1 - S.gone / 0.5)); }
   if (ent.state !== 'swing') { dropSecond(ent); S.share = Math.max(0, S.share - dt * 5); }
   if (before <= REDIRECT_TIGHT && S.time > REDIRECT_TIGHT && S.on) S.splat = ent.webs ? stickSplat(ent, S.anchor, S.normal, true) : null;
-  if (S.turning) {
+  if (S.move !== 'turn' && ent.state === 'swing') stepTug(ent);
+  else if (S.turning) {
     S.share = Math.min(1, S.share + (S.time > REDIRECT_TIGHT ? dt / 0.2 : 0));
     const pace = Math.max(Math.hypot(v.x, v.z), S.pace * REDIRECT_KEEP);
     if (v.y > REDIRECT_RISE) v.y += (REDIRECT_RISE - v.y) * (1 - Math.exp(-dt * WHIP_LEVEL));
@@ -1726,7 +1854,7 @@ function stepSecond(controllers, ent, dt) {
     const past = (p.x - S.cornerX) * S.normal.x + (p.z - S.cornerZ) * S.normal.z; // (m past the corner's face)
     if (S.on && S.along > REDIRECT_SWAP && (past > -0.5 || S.along > REDIRECT_SWAP + 0.2)) {
       // It has his weight now: it's the web he's on, and the first is let go
-      S.on = false; S.swapped = true; S.gone = 1e-4;
+      S.on = false; S.swapped = true; S.gone = 1e-4; S.swapAt = S.clock;
       S.first.copy(web.anchor); S.firstNormal.copy(web.normal);
       S.speed.copy(v).multiplyScalar(0.8);
       if (ent.model) S.from.copy(ent.model.hands[web.side > 0 ? 0 : 1]);
@@ -1752,8 +1880,8 @@ function stepSecond(controllers, ent, dt) {
   // Round the corner of the block from him it's caught on the corner's edge, and straightens as he comes round it
   S.bent = false;
   S.hold.copy(S.anchor);
-  if (S.on) {
-    const short = (S.cornerX - p.x) * S.normal.x + (S.cornerZ - p.z) * S.normal.z;
+  if (S.on || (S.move !== 'turn' && S.share > 0 && web.phase === 'attached')) {
+    const short = S.move !== 'turn' ? 0 : (S.cornerX - p.x) * S.normal.x + (S.cornerZ - p.z) * S.normal.z;
     if (short > 0) {
       const near = Math.hypot(S.cornerX - p.x, S.cornerZ - p.z), far = Math.hypot(S.anchor.x - S.cornerX, S.anchor.z - S.cornerZ);
       S.hold.set(S.cornerX, p.y + 1.5 + (S.anchor.y - p.y - 1.5) * near / (near + far), S.cornerZ);
@@ -1764,7 +1892,7 @@ function stepSecond(controllers, ent, dt) {
     _center.subVectors(S.hold, p).normalize();
     web.aim.copy(p).addScaledVector(_firstWay, 30 * (1 - 0.55 * S.share)).addScaledVector(_center, 30 * 0.55 * S.share);
   } else if (!S.swapped && web.phase !== 'none' && !web.double) web.aim.copy(web.anchor);
-  if (!S.turning && S.share <= 0 && (S.gone <= 0 || S.gone > 0.7)) S.live = false;
+  if (!S.turning && S.share <= 0 && (S.gone <= 0 || S.gone > 0.7) && (tugOver(S) || ent.state !== 'swing')) { S.live = false; S.rate.set(0, 0, 0); }
 }
 // Where its strand runs (or the first's, let go of): false when there's nothing to see
 function secondStrand(ent, hands, from, to) {
@@ -1784,12 +1912,16 @@ function secondStrand(ent, hands, from, to) {
 }
 // The shapes he goes through on it: [s, for the usual time round; pose], and back into the swing's own
 const REDIRECT_POSES = [[0, null], [0.12, 'redirectAim'], [0.24, 'redirectAim'], [0.42, 'redirectBoth'], [0.54, 'redirectBoth'], [0.74, 'redirectSweep'], [1.1, 'redirectSweep'], [1.5, null]];
+const WHIRL_POSES = [[0, null], [0.12, 'redirectAim'], [0.24, 'redirectAim'], [0.42, 'redirectBoth'], [0.5, 'redirectBoth'], [0.66, 'redirectWhirl'], [0.94, 'redirectWhirl'], [1.14, 'redirectOpen'], [1.3, 'redirectOpen'], [1.65, null]];
+const YANK_POSES = [[0, null], [0.12, 'redirectAim'], [0.21, 'redirectAim'], [0.36, 'sideYank'], [0.56, 'sideYank'], [0.78, 'sideYankOut'], [1, 'sideYankOut'], [1.35, null]];
+const OVER_POSES = [[0, null], [0.12, 'pullOverAim'], [0.21, 'pullOverAim'], [0.4, 'pullOver'], [0.74, 'pullOver'], [0.98, 'sideYankOut'], [1.1, 'sideYankOut'], [1.4, null]];
 const _secondA = {}, _secondB = {};
 function secondPose(t, ent) {
   const S = ent.second, P = HERO_MOVES.poses;
-  if (!S.live || (!S.on && !S.swapped)) return;
+  if (!S.live || (S.move === 'turn' && !S.on && !S.swapped)) return;
   if (!_secondA.spine) for (const name of JOINTS) { _secondA[name] = { x: 0, y: 0, z: 0 }; _secondB[name] = { x: 0, y: 0, z: 0 }; }
-  const u = S.clock <= REDIRECT_TIGHT ? S.clock : REDIRECT_TIGHT + (S.clock - REDIRECT_TIGHT) / S.round, keys = REDIRECT_POSES;
+  const u = S.clock <= REDIRECT_TIGHT ? S.clock : REDIRECT_TIGHT + (S.clock - REDIRECT_TIGHT) / S.round;
+  const keys = S.move === 'yank' ? YANK_POSES : S.move === 'over' ? OVER_POSES : S.whirl ? WHIRL_POSES : REDIRECT_POSES;
   let i = 0;
   while (i < keys.length - 2 && u > keys[i + 1][0]) i++;
   const k = smoothstep01((u - keys[i][0]) / (keys[i + 1][0] - keys[i][0])), a = keys[i][1], b = keys[i + 1][1];
@@ -2546,6 +2678,7 @@ function updateSpiderMan(controllers, ent, dt) {
   {
     const T = ent.turn, now = (btnL ? 1 : 0) | (btnR ? 2 : 0) | (keys.up ? 4 : 0);
     T.since = now & ~T.had ? 0 : T.since + dt;
+    tapSecond(controllers, ent, now, T.had, held, ent.stickYaw, dt);
     T.had = now;
     const on = planTurn(controllers, ent, wantYaw, stickMag, held, btnL && btnR && ent.state === 'air', dt);
     if (on !== null) wantYaw = ent.stickYaw = on;
@@ -2672,16 +2805,18 @@ function updateSpiderMan(controllers, ent, dt) {
   // (asked for a turn, the web for it, once the street is near enough: straight off the one he's swinging on)
   const turning = ent.turn, turnIn = turning.on ? turning.ahead / Math.max(8, Math.hypot(v.x, v.z)) : Infinity;
   // (from far enough off: with a second web, while the one he's on still holds him)
+  const tapping = ent.second.pressed > 0;
   if (turning.on && turning.far && !web.whip) {
     const room = redirectRoom(ent), pace = Math.hypot(v.x, v.z);
-    if (ent.state !== 'swing') turning.far = turning.line > room + (web.phase === 'shooting' ? 0 : 0.3 * pace);
+    if (tapping && turning.line > room - 0.06 * pace) turning.far = true; // (he sees whether it's only a tap)
+    else if (ent.state !== 'swing') turning.far = turning.line > room + (web.phase === 'shooting' ? 0 : 0.3 * pace);
     else if (web.double || pace < REDIRECT_SPEED || turning.line < room - 0.12 * pace) turning.far = false;
     else if (turning.line <= room || (web.arc > 0.3 && v.y > 0 && turning.line < room + REDIRECT_EARLY * pace)) turning.far = !shootSecond(controllers, ent) && turning.line > room - 0.08 * pace;
   }
   stepSecond(controllers, ent, dt);
-  if (turning.on && !turning.far && !web.whip && (web.phase !== 'shooting') && turnIn < TURN_AHEAD && ent.pressTime >= 0.08) {
+  if (turning.on && !turning.far && !web.whip && (web.phase !== 'shooting') && turnIn < TURN_AHEAD && !(tapping && ent.second.pressTime < TUG_TAP) && ent.pressTime >= 0.08) {
     if (!shootTurn(controllers, ent)) turning.on = false;
-  } else if (turning.on && ent.state === 'swing' && web.arc > 0.6 && v.y > 0 && !ent.second.live) {
+  } else if (turning.on && ent.state === 'swing' && web.arc > 0.6 && v.y > 0 && !ent.second.live && !tapping) {
     // (or, swung as far as this web takes him and not there yet, on to another)
     releaseWeb(controllers, ent, true);
     ent.webSpent = false;
@@ -2910,6 +3045,8 @@ function updateSpiderMan(controllers, ent, dt) {
     }
     clampSpeed(v);
     p.addScaledVector(v, dt);
+    // (tugged aside, or up, on a second web: and what he swings about with him, see stepTug)
+    if (ent.state === 'swing' && ent.second.move !== 'turn') { p.addScaledVector(ent.second.rate, dt); web.pivot.addScaledVector(ent.second.rate, dt); }
 
     // Rope: an inextensible distance constraint about the pivot, measured from the hips. Except as the web catches:
     // a rigid rope would turn his fall into the arc in a single frame (the hard kink from falling to swinging), so
@@ -3026,7 +3163,8 @@ function updateSpiderMan(controllers, ent, dt) {
     // the sideways drift would otherwise swing him about
     const along = ent.state === 'swing' ? v.x * web.dirX + v.z * web.dirZ : hs;
     if (hs > 2 && along > SWING_TURN_SPEED) {
-      const want = Math.atan2(v.x, v.z);
+      // (half round to where a tug's taking him, too)
+      const tug = ent.state === 'swing' ? 0.5 : 0, want = Math.atan2(v.x + ent.second.rate.x * tug, v.z + ent.second.rate.z * tug);
       let diff = want - ent.heading;
       diff -= Math.round(diff / (Math.PI * 2)) * Math.PI * 2;
       ent.heading += diff * (1 - Math.exp(-dt * (ent.state === 'swing' ? 5 : 8)));
@@ -3570,7 +3708,9 @@ function updateSpiderMan(controllers, ent, dt) {
   if (ent.pushed <= PUSH_OFF) ent.pushLag = Math.max(0, p.y - ent.pushFrom) * ent.pushDip * Math.min(1, HERO_MOVES.body.weight);
   ent.pushBelow = jumpLag(ent);
   lookAhead(controllers, ent);
-  feelLoad(ent, v.x - feltX, v.y - feltY, v.z - feltZ, dt);
+  const jolt = ent.second.jolt;
+  feelLoad(ent, v.x - feltX + jolt.x, v.y - feltY + jolt.y, v.z - feltZ + jolt.z, dt);
+  jolt.set(0, 0, 0);
   ent.speed = ent.state === 'wallrun' ? ent.wallRun.speed
     : Math.hypot(v.x, v.z, ent.state === 'swing' || ent.state === 'whip' || ent.state === 'air' ? v.y * 0.5 : 0);
 }
@@ -3803,6 +3943,25 @@ const HERO_MOVES = {
     // ...and the first let go: long off the new one, that arm flung wide behind, legs whipping round after him
     redirectSweep: { spine: [-0.12, 0.3, 0.22], neck: [-0.2, 0.3, -0.1], shL: [0, 0, 3.0], elL: [-0.05, 0, 0], shR: [0.65, 0, -1.35], elR: [-0.3, 0, 0],
       hipL: [-0.75, 0, -0.2], knL: [0.95, 0, 0], ftL: [0.7, 0, 0], hipR: [0.15, 0, -0.35], knR: [0.7, 0, 0], ftR: [0.75, 0, 0] },
+    // ...or, now and then, he spins once round it: drawn in tight about it, the free arm across his chest, one foot at the other knee...
+    redirectWhirl: { spine: [0.05, 0, 0], neck: [-0.25, 0.2, 0], shL: [0, 0, 3.05], elL: [-0.05, 0, 0], shR: [-0.75, 0.6, -0.1], elR: [-1.9, 0, 0],
+      hipL: [-1.35, 0.2, 0.25], knL: [2.2, 0, 0], ftL: [0.8, 0, 0], hipR: [0.05, 0, 0], knR: [0.12, 0, 0], ftR: [0.85, 0, 0] },
+    // ...and throws himself open to stop it
+    redirectOpen: { spine: [-0.25, 0.2, 0.05], neck: [-0.15, 0.1, 0], shL: [0, 0, 2.95], elL: [-0.05, 0, 0], shR: [0.2, 0, -1.65], elR: [-0.25, 0, 0],
+      hipL: [-1.35, 0, 0.35], knL: [1.55, 0, 0], ftL: [0.6, 0, 0], hipR: [0.35, 0, -0.3], knR: [0.6, 0, 0], ftR: [0.75, 0, 0] },
+    // A tug on a web to the side (here from his left hand; he points at it as for a turn, redirectAim): that hand hauled in to his ribs,
+    // crunched over towards it, knees up and tucked after it...
+    sideYank: { spine: [0.35, 0.3, 0.42], neck: [-0.35, 0.1, -0.3], shL: [0.35, 0, 0.55], elL: [-1.95, 0, 0], shR: [0, 0, -2.9], elR: [-0.1, 0, 0],
+      hipL: [-1.75, 0, 0.55], knL: [2.0, 0, 0], ftL: [0.6, 0, 0], hipR: [-1.45, 0, 0.1], knR: [2.05, 0, 0], ftR: [0.65, 0, 0] },
+    // ...and past it, opened out, that arm flung wide as the web snaps off
+    sideYankOut: { spine: [-0.15, 0.1, 0.1], neck: [-0.15, -0.15, 0], shL: [0.3, 0, 1.45], elL: [-0.2, 0, 0], shR: [0, 0, -2.95], elR: [-0.06, 0, 0],
+      hipL: [-0.5, 0, 0.35], knL: [0.9, 0, 0], ftL: [0.7, 0, 0], hipR: [0.2, 0, -0.2], knR: [0.8, 0, 0], ftR: [0.75, 0, 0] },
+    // Hauling himself up over something: both arms thrown up ahead...
+    pullOverAim: { spine: [-0.2, 0.1, 0], neck: [-0.3, 0, 0], shL: [-2.7, 0, 0.35], elL: [-0.08, 0, 0], shR: [-2.8, 0, -0.3], elR: [-0.1, 0, 0],
+      hipL: [-0.5, 0, 0.1], knL: [1.2, 0, 0], ftL: [0.65, 0, 0], hipR: [-0.2, 0, -0.1], knR: [1.1, 0, 0], ftR: [0.65, 0, 0] },
+    // ...and hauled down past his hips, knees to his chest, over it like a hurdler
+    pullOver: { spine: [0.6, 0.12, 0], neck: [-0.55, 0, 0], shL: [-0.15, 0, 0.45], elL: [-0.55, 0, 0], shR: [-0.35, 0, -0.4], elR: [-0.7, 0, 0],
+      hipL: [-2.25, 0, 0.35], knL: [0.95, 0, 0], ftL: [0.2, 0, 0], hipR: [-1.9, 0, -0.7], knR: [2.3, 0, 0], ftR: [0.5, 0, 0] },
         swingClimbReach: { spine: [-0.3, 0.2, 0.2618], neck: [-0.7156, 0, -0.2094], shL: [-2.7402, -0.576, 0.1396], elL: [-0.4363, 0, 0], shR: [-0.0349, 0.4363, -0.9599], elR: [-1.8065, 0, 0],
       hipL: [0.2, 0.1, 0.12], knL: [0.6, 0, 0], ftL: [0.8, 0, 0], hipR: [0.45, -0.1, -0.15], knR: [1, 0, 0], ftR: [0.8, 0, 0], lean: [-0.1, -0.1222, 0] },
     // ...partway through the pull (climb.midAt): that arm's elbow well bent, so his hand comes straight down the web
@@ -4481,7 +4640,7 @@ function turnBend(ent) {
 function webLean(ent) {
   const web = ent.web;
   // (held in both hands, he hangs straight down from it; two webs turning him have him right over to them)
-  if (ent.second.share > 0) return mix(HERO_MOVES.feel.webLean, 0.85, smoothstep01(ent.second.share));
+  if (ent.second.share > 0) return mix(HERO_MOVES.feel.webLean, ent.second.move === 'yank' ? 0.75 : ent.second.move === 'over' ? 0.2 : 0.85, smoothstep01(ent.second.share));
   return mix(web.style === SWING_BOTH_HANDS && !web.double ? 1 : HERO_MOVES.feel.webLean, HERO_MOVES.climb.sideLean, web.phase === 'attached' ? web.climbShare : 0);
 }
 function webLine(ent, out, share) {
@@ -4563,6 +4722,9 @@ function bodyOrientation(ent, out) {
       // webLean takes that sideways part down: at less than all of it his body keeps nearer the line of his arc
       // and his arm goes out to the web instead, see aimWebArms. Whipping round a corner he always leans fully)
       webLine(ent, _axis, ent.state === 'whip' ? 1 : webLean(ent));
+      // (swung up past where it's stuck, or hauling himself over something, it isn't what's holding him up: he comes
+      // up off its line, or he'd hang head down from a web below him)
+      if (ent.state === 'swing') toWeb *= smoothstep01((_axis.y + 0.3) / 0.5) * (1 - 0.65 * tugOverIt(ent.second));
       _by.multiplyScalar(1 - toWeb).addScaledVector(_axis, toWeb);
     }
     _by.normalize();
@@ -4688,6 +4850,8 @@ function turnBody(ent, want, rate, dt) {
     if (still) endTumble(T);
   }
   tumble(ent.bodyQuat.copy(ent.carryQuat), T);
+  const whirl = whirled(ent.second);
+  if (whirl) ent.bodyQuat.multiply(_qErr.setFromAxisAngle(_errAxis.set(0, 1, 0), whirl));
 }
 function tumbling(T) {
   return T.angle[0] !== 0 || T.angle[1] !== 0 || T.angle[2] !== 0;
@@ -5512,7 +5676,7 @@ function supple(ent, dt) {
   const all = !flying ? 0 : ent.gliding || ent.diving ? 0.6 : 1;
   A.time += dt;
   A.on += (all - A.on) * (1 - Math.exp(-dt * 7));
-  A.steady += (all * (ent.flip < 1 ? 0.15 : 1) * Math.min(1, HERO_MOVES.body.steady) - A.steady) * (1 - Math.exp(-dt * 7));
+  A.steady += (all * (ent.flip < 1 || whirled(ent.second) ? 0.15 : 1) * Math.min(1, HERO_MOVES.body.steady) - A.steady) * (1 - Math.exp(-dt * 7));
   if (A.on < 1e-3) A.on = 0;
   if (A.steady < 1e-3) A.steady = 0;
   return A.on * (ent.flip < 1 ? 0.5 : 1) * Math.min(1.5, HERO_MOVES.body.supple);
@@ -5579,7 +5743,7 @@ function steadyHead(ent, dt) {
   _headChest.copy(ent.bodyQuat).multiply(quatOfAngles(_aliveQ, ent.pose.spine));
   _headPosed.copy(_headChest).multiply(quatOfAngles(_aliveQ, neck));
   // From where the pose has it, on round to where he's looking, and nearer level
-  const calm = ent.flip < 1 ? 0 : 1;
+  const calm = ent.flip < 1 || whirled(ent.second) ? 0 : 1;
   _headWant.copy(_headPosed);
   if (calm) {
     lookWay(ent, _lookAt);
@@ -6168,7 +6332,7 @@ function updateSpiderManVisuals(ent, dt, active) {
 
 export {
   cadence, angleDiff, hardTurn, turnBend,
-  HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, wallZipLift, SLING_DRAW, TRICKS, FLAIL_SHOWN, flailPose, feelLoad, feelWeb, moveBody, supple, passedOn, heldOn,
+  HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, wallZipLift, SLING_DRAW, TRICKS, FLAIL_SHOWN, flailPose, feelLoad, feelWeb, moveBody, supple, passedOn, heldOn, tugRate,
   createSpiderManEntity, createSpiderManState, updateSpiderMan, updateSpiderManVisuals, resetSpiderMan,
   perchOnRooftop, clipCameraToBuildings, findAnchor, rayBox, footprintContains
 };

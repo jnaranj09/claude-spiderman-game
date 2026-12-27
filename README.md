@@ -28,6 +28,7 @@ the fonts are served from the copy.
 | Slingshot (on the ground or a roof) | **L** + **R**, pull the stick down, let go | Q + E, S, let go | LT + RT, stick down, let go |
 | Glide on / off (in the air) | **Glide** | G | B |
 | Whip round a corner / turning zip | stick hard to the side + hold / tap **L** or **R** | A/D + hold / tap Q or E | stick to the side + hold / tap a trigger |
+| Yank aside / pull over something (on a web) | tap the other of **L** / **R**, stick to that side / ahead or centred | tap the other of Q / E, with A/D / without | tap the other trigger, stick to that side / ahead or centred |
 | Look around | drag the screen | drag | right stick |
 
 Press and hold **L** or **R** and Spider-Man jumps and fires a web from that hand, at a building on that side of him
@@ -108,12 +109,19 @@ a web button.
   his free hand webs the building on the inside of the turn, a little way down the new street. For a moment he's on
   both; then the new one takes over, he lets go of the old, comes round level and swings on from it. Any closer there's
   no room for that, and it's the corner web. So too with nothing to web there, or something in the way round.
+  **Every third one he spins** once round the new web as it takes his weight, and throws himself open out of it (`whirled`).
 - **His body in a hard turn** (`hardTurn`, `turnRoll`, `turnBend`): what he's turning on pulls him sideways with several
   times his own weight, so his hips and legs trail out level, away from the turn, while his arm goes along the web. If
   the web runs up, his back curves between the two: a smooth, tilted L. It comes in with the sideways pull itself
   (`ent.turnPull`, in g), so an ordinary swing looks as it did.
 - **Tap it** for a **turning zip**: the zip goes to a building that way and turns his flight up to ~45 degrees
   towards it, at a little of his speed. Two zips turn a corner.
+
+**On a web, the other button tapped** (let go within a fifth of a second; held, it asks for a turn) is a short, hard pull on a second web, which he
+lets snap off again while the first goes on holding him (`tapSecond`, `shootTug`, `stepTug`). With the stick to a side it's a
+**side yank**, up to 9 m that way and never nearer a wall than 3.5 m; with it ahead or centred he **pulls himself over**: 9 m up, and down again. The
+tug moves him and the point he swings about together, so whatever it does, the swing he was on goes on just as it was. Let go
+in the middle of it and he's flung off with the speed of it. Close to a corner a press waits an eighth of a second to be sure it isn't a tap.
 
 **Slingshot:** standing anywhere (the street, a roof), press **both** web buttons together. He shoots a web from each
 hand at something ahead, one either side (a wall or a taller building; on an open roof, the roof itself). Pull the
