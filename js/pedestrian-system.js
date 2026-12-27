@@ -43,7 +43,8 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       lag: 0, // time since it was last stepped, and whether its rig was posed for drawing then
       posed: false,
       drawn: false,
-      hidden: false,
+      hidden: false, // (scene-culling.js sets these two)
+      nearShadow: true,
       ax: 0, // track: start, direction, length; position along it and walking direction
       az: 0,
       ux: 0,
@@ -163,6 +164,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       p.goalTime = 0;
       p.restTime = clock + 25 + Math.random() * 45;
       p.posed = p.hidden = false;
+      p.nearShadow = true;
       p.socialTime = clock + 5 + Math.random() * 15;
       p.rig.placed = false; // stands afresh where it now is
       p.placed = true;
@@ -579,12 +581,11 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     meet(dt);
     gatherCurbs();
     frame++;
-    pedCrowd.begin();
     for (let i = 0; i < NUM_PEDS; i++) {
       const p = peds[i];
       if (!p.placed) continue;
       p.lag += dt;
-      p.drawn = !hasView || (!p.hidden && visible(p.x, p.z, 7)); // (`hidden` behind the buildings: scene-culling.js)
+      p.drawn = !hasView || (!p.hidden && visible(p.x, p.z, 7));
       const wait = (frame + i) % framesApart(p, p.drawn) !== 0 && p.lag + dt < MAX_STEP && (p.posed || !p.drawn);
       if (!wait) {
         walk(p, p.lag);
@@ -592,7 +593,14 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
         p.lag = 0;
       }
       noteCrossing(p);
-      if (p.drawn) pedCrowd.add(p.rig, Math.hypot(p.x - focusX, p.z - focusZ)); // (the far ones with the light LOD)
+    }
+    // Drawn with the light LOD far off, and first those whose shadows the near cascade needs (see sun-shadows.js)
+    pedCrowd.begin();
+    for (const near of [true, false]) {
+      for (const p of peds) {
+        if (p.placed && p.drawn && p.nearShadow === near) pedCrowd.add(p.rig, Math.hypot(p.x - focusX, p.z - focusZ));
+      }
+      if (near && frame > 2) for (const l of pedCrowd.lods) l.mesh.userData.nearShadow = l.count;
     }
     pedCrowd.end();
   }

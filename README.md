@@ -384,6 +384,8 @@ a skyline round the camera (`js/skyline.js`), and what's behind them and below i
 simpler shapes some way off (`mesh.userData.farGeometry`). That's about a sixth of the vertices, in under half the draws.
 Cars and people behind the buildings aren't drawn either (its `movers`), and people far off or out of sight are stepped
 only every second to fourth frame, by the time gone by (`framesApart` in `js/pedestrian-system.js`).
+The near shadow map draws only the cars and people whose shadows can fall into what it covers (`nearParts` in
+`js/sun-shadows.js`).
 
 On every device the shadow maps hold no colour picture (nothing looks at it) and take one pass each, and the city isn't
 drawn while the full map covers it.

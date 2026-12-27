@@ -199,6 +199,9 @@ async function initApp() {
       { list: highwayTraffic.cars, radius: 4, height: 2.5 }
     ]
   });
+  for (const { group } of [trafficSystem, highwayTraffic]) {
+    group.traverse((o) => { if (o.isMesh && o.castShadow) lightingSystem.sunLight.shadow.partial.push(o); });
+  }
 
   // Initialize static world matrices once, including the chunks and shadow proxies created above.
   // Crowd, tree and building-detail animation changes instance/pose buffers, not Object3D transforms.

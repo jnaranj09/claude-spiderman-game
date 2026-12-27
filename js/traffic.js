@@ -1278,7 +1278,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
 
   function place(v, e, lane, s) {
     v.edge = e;
-    v.hidden = false;
+    v.hidden = false; // (scene-culling.js sets these two)
+    v.nearShadow = true;
     v.lane = lane;
     v.s = s;
     v.conn = null;
@@ -1668,12 +1669,21 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       for (const v of vehicles) if (v.edge) collideWithPlayer(v);
     }
     collideTraffic();
-    for (const v of vehicles) {
-      if (!v.edge) continue;
-      if (v.bus) renderBus(v);
-      else renderCar(v);
-    }
     const hideEmpty = ++updates > 2;
+    // First those whose shadows the near cascade needs, so that it draws only them (see sun-shadows.js)
+    for (const near of [true, false]) {
+      for (const v of vehicles) {
+        if (!v.edge || v.nearShadow !== near) continue;
+        if (v.bus) renderBus(v);
+        else renderCar(v);
+      }
+      if (!near || !hideEmpty) continue;
+      for (const m of bodyMeshes) m.userData.nearShadow = m.count;
+      carWheelLeftInst.userData.nearShadow = carWheelRightInst.userData.nearShadow = wheelCars * 2;
+      busWheelLeftInst.userData.nearShadow = busWheelRightInst.userData.nearShadow = visibleBuses * 2;
+      policeLightbarInst.userData.nearShadow = policeDrawn;
+      busBodyInst.userData.nearShadow = visibleBuses;
+    }
     for (const m of bodyMeshes) {
       const n = m.count;
       m.visible = n > 0 || !hideEmpty;
@@ -1795,7 +1805,7 @@ function createHighwayTraffic(scene, lanes) {
       // (float32 values, so update() can tell whether an instance slot's paint changes by comparing with the buffer)
       const car = {
         lane, kind, u, v: lane.speed, acc: 0, seg: 0,
-        placed: false, x: 0, y: -1000, z: 0, yaw: 0,
+        placed: false, x: 0, y: -1000, z: 0, yaw: 0, nearShadow: true,
         col: [Math.fround(col.r), Math.fround(col.g), Math.fround(col.b)]
       };
       lane.cars.push(car);
@@ -1884,6 +1894,7 @@ function createHighwayTraffic(scene, lanes) {
   const fwd = new THREE.Vector3();
   const dirtyPaint = new Set();
   const dirtyState = new Set();
+  const ordered = cars.slice(); // as drawn: first those whose shadows the near cascade needs (see sun-shadows.js)
   let updates = 0;
   // Flags the first n items of an attribute for upload (static usage: once per frame, not once per render pass)
   function flagRange(attr, n) {
@@ -1970,7 +1981,11 @@ function createHighwayTraffic(scene, lanes) {
     const pxAt1m = (2 * Math.tan(((camera.fov || 55) * Math.PI) / 360)) / Math.max(360, window.innerHeight || 800);
     flareCount = 0;
     hwyLitCount = 0;
-    for (const c of cars) {
+    const hideEmpty = ++updates > 2;
+    if (hideEmpty) for (const kind of KINDS) for (const mesh of meshes[kind]) mesh.userData.nearShadow = 0;
+    let place = 0;
+    for (const near of [true, false]) for (const c of cars) if (c.nearShadow === near) ordered[place++] = c;
+    for (const c of ordered) {
       const lane = c.lane;
       const cum = lane.cum;
       while (c.seg < cum.length - 2 && cum[c.seg + 1] < c.u) c.seg++;
@@ -2009,6 +2024,7 @@ function createHighwayTraffic(scene, lanes) {
       m4.compose(pos.set(x, y, z), q, ONE);
       const mesh = meshes[c.kind][lod];
       const slot = mesh.count++;
+      if (hideEmpty && c.nearShadow) mesh.userData.nearShadow = mesh.count;
       m4.toArray(mesh.instanceMatrix.array, slot * 16);
       // Paint & brake lights change only when a slot changes hands or a car brakes: flagged for upload just then
       const attrs = mesh.geometry.attributes;
@@ -2063,7 +2079,6 @@ function createHighwayTraffic(scene, lanes) {
     // Upload just the instances in use (the buffers hold every car of the kind), and nothing for empty meshes, which
     // are hidden too (an empty instanced mesh still costs a render object update in every pass). They stay visible
     // for the first couple of frames so that the shader precompile & warm-up frame (main.js) see all of them.
-    const hideEmpty = ++updates > 2;
     for (const kind of KINDS) {
       for (const mesh of meshes[kind]) {
         const n = mesh.count;

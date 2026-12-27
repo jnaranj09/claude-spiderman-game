@@ -12,6 +12,8 @@ import { SunShadowNode } from 'three/addons/lights/SunShadowNode.js';
 // 1. Each cascade has a depth map of its own and no colour, cleared and drawn in a single pass.
 // 2. The far cascade can be kept for a few frames (`farFrames`). It's drawn a little wider than the view needs, and
 //    again as soon as the view leaves what was drawn, however soon that is: no turn is fast enough to see its edge.
+// 3. The near cascade draws only as much of a mesh as its shadows need (`partial` meshes, the first `userData.nearShadow`
+//    of their instances): traffic.js puts the cars and people near enough first.
 
 const FAR = 1;
 const FAR_MARGIN = 1.12; // how much wider the kept cascade is drawn than the view needs
@@ -25,6 +27,24 @@ const _toLight = new THREE.Quaternion();
 const _offset = new THREE.Vector3();
 const _center = new THREE.Vector3();
 
+// Cuts instanced meshes down to what the near cascade needs of them. Returns what puts them back
+function nearParts(meshes) {
+  const cut = [];
+  for (const mesh of meshes) {
+    const near = mesh.userData.nearShadow; // (none until the shaders are compiled: all of it)
+    if (near === undefined || !mesh.visible || near >= mesh.count) continue;
+    cut.push([mesh, mesh.count]);
+    if (near > 0) mesh.count = near;
+    else mesh.visible = false;
+  }
+  return () => {
+    for (const [mesh, count] of cut) {
+      mesh.visible = true;
+      mesh.count = count;
+    }
+  };
+}
+
 class CityShadow extends SunLightShadow {
   constructor() {
     super();
@@ -34,6 +54,7 @@ class CityShadow extends SunLightShadow {
     this._drawn = null; // what the far map covers: { position, quaternion, radius, bottom }
     this._age = 0;
     this._drawnAt = 0;
+    this.partial = []; // meshes the near cascade draws only a part of (nearParts)
     this.drawFar = true; // whether this frame draws the far cascade
   }
 
@@ -160,7 +181,9 @@ class CityShadowNode extends SunShadowNode {
       const viewport = shadow.getViewport(i);
       map.viewport.set(map.width * viewport.x, map.height * (1 - viewport.y - viewport.w), map.width * viewport.z, map.height * viewport.w);
       renderer.setRenderTarget(map);
+      const restore = i === FAR ? null : nearParts(shadow.partial);
       renderer.render(scene, shadow.getCamera(i));
+      restore?.();
     });
     renderer.autoClear = autoClear;
     scene.name = sceneName;

@@ -75,6 +75,23 @@ test('the player is found in a highway lane as soon as they get to it, however f
     else assert.equal(playerInLane(lane, player(x, 250)), null, `${x} m`);
 });
 
+test('the near shadow cascade draws no more of a mesh than its first part, which is put back after', () => {
+  const shadows = readFileSync(join(__dirname, '../js/sun-shadows.js'), 'utf8');
+  const nearParts = vm.runInNewContext(`(${shadows.match(/function nearParts\([^]*?\n\}/)[0]})`);
+  const cars = { visible: true, count: 40, userData: { nearShadow: 6 } };
+  const far = { visible: true, count: 9, userData: { nearShadow: 0 } };
+  const all = { visible: true, count: 5, userData: { nearShadow: 5 } };
+  const compiling = { visible: true, count: 1, userData: {} }; // (its shaders: drawn whole)
+  const empty = { visible: false, count: 0, userData: { nearShadow: 0 } };
+  const meshes = [cars, far, all, compiling, empty];
+  const state = () => meshes.map((m) => [m.visible, m.count]);
+  const before = state();
+  const restore = nearParts(meshes);
+  assert.deepEqual(state(), [[true, 6], [false, 9], [true, 5], [true, 1], [false, 0]]);
+  restore();
+  assert.deepEqual(state(), before);
+});
+
 function sparkHarness(updates = 3) {
   const sparks = Array.from({ length: 120 }, () => ({ life: 0 }));
   const writes = [];
