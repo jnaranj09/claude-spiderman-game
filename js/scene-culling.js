@@ -15,6 +15,7 @@ import * as THREE from 'three/webgpu';
 //    cameras render.
 // 3. Whatever is left (bridges, the boroughs' buildings, landmarks) is hidden whole when it's far away and behind the
 //    buildings.
+// 4. Of the cars and people (`movers`), it tells traffic.js which can't be seen for the buildings (`hidden`).
 
 import { Skyline, solidBoxes, SKYLINE_STEP, SKYLINE_RINGS } from './skyline.js';
 
@@ -348,10 +349,10 @@ const spans = (mesh) => {
 /**
  * Sets up the culling of the static city under `roots` (Object3Ds). `shadow` is the SunLightShadow whose cascade
  * cameras render the shadow stand-ins (none are made without it), for the sun at `sun.position`. With `handheld` the
- * smallest props cast no shadow in the far cascade, and turn to their simpler shapes sooner. Per-frame culling runs in
- * updateSceneCulling().
+ * smallest props cast no shadow in the far cascade, and turn to their simpler shapes sooner. `movers` are the lists of what
+ * moves about, [{ list, radius, height }] with x, z and maybe y. Per-frame culling runs in updateSceneCulling().
  */
-function setupSceneCulling(scene, roots, shadow = null, { handheld = false, sun = null } = {}) {
+function setupSceneCulling(scene, roots, shadow = null, { handheld = false, sun = null, movers = [] } = {}) {
   scene.updateMatrixWorld(true);
   const proxyMaterials = new Map();
   const proxyMaterial = (side) => {
@@ -576,6 +577,9 @@ function setupSceneCulling(scene, roots, shadow = null, { handheld = false, sun 
     distances: new Float32Array(map.count),
     rings: Array.from({ length: SKYLINE_RINGS }, () => []),
     inside: [], // the larger squares in the view
+    movers, moved: [], // those in the view, their bounds, and by ring
+    movedBounds: new Float32Array(6 * movers.reduce((n, { list }) => n + list.length, 0)),
+    movedRings: Array.from({ length: SKYLINE_RINGS }, () => []),
     planes: new Float32Array(16)
   };
   for (const source of sources) source.keys = source.order = source.sorted = null;
@@ -607,6 +611,7 @@ let state = null;
 
 const _view = new THREE.Matrix4();
 const _forward = new THREE.Vector3();
+const _sun = new THREE.Vector3(0, 1, 0);
 
 // The view's four sides, as planes facing in
 function viewPlanes(camera, planes) {
@@ -646,7 +651,7 @@ function distanceTo(b, i, x, z) {
  * Per frame (after the warm-up frame, which draws a piece of everything): what `camera` can see of the city
  */
 function updateSceneCulling(camera) {
-  const { map, skyline, planes, seenLow, seenTall, distances, rings, boxesIn, objects, lowRuns, tallRuns } = state;
+  const { map, skyline, planes, seenLow, seenTall, distances, rings, boxesIn, objects, lowRuns, tallRuns, moved, movedBounds, movedRings } = state;
   camera.updateMatrixWorld();
   const { x, y, z } = camera.position;
   viewPlanes(camera, planes);
@@ -681,15 +686,41 @@ function updateSceneCulling(camera) {
     if (mesh.visible && distance >= FAR) rings[ringOf(distance)].push(-1 - blocks.length - k);
   }
 
+  // Cars and people, with the ground their shadows fall on
+  if (state.sun) _sun.copy(state.sun.position).normalize();
+  moved.length = 0;
+  for (const { list, radius, height } of state.movers) {
+    const shade = -Math.min(30, height / Math.max(0.05, _sun.y));
+    const sx = _sun.x * shade, sz = _sun.z * shade;
+    for (const it of list) {
+      it.hidden = false;
+      const { x: px, z: pz } = it, py = it.y || 0;
+      let out = false;
+      for (let p = 0; p < 16 && !out; p += 4) out = planes[p] * px + planes[p + 1] * py + planes[p + 2] * pz + planes[p + 3] < -22;
+      if (out) continue;
+      const i = moved.length, o = i * 6;
+      movedBounds[o] = px - radius + Math.min(0, sx);
+      movedBounds[o + 1] = px + radius + Math.max(0, sx);
+      movedBounds[o + 2] = py;
+      movedBounds[o + 3] = py + height;
+      movedBounds[o + 4] = pz - radius + Math.min(0, sz);
+      movedBounds[o + 5] = pz + radius + Math.max(0, sz);
+      moved.push(it);
+      movedRings[ringOf(distanceTo(movedBounds, i, x, z))].push(i);
+    }
+  }
+
   // Outwards from the camera: what the buildings gone by hide, and the buildings that aren't hidden themselves
   const hides = (b, i) => {
     const o = i * 6;
     return skyline.hides(b[o], b[o + 1], b[o + 4], b[o + 5], b[o + 3]);
   };
   for (let r = 0; r < SKYLINE_RINGS; r++) {
-    const ring = rings[r];
-    if (!ring.length) continue;
+    const ring = rings[r], movedRing = movedRings[r];
+    if (!ring.length && !movedRing.length) continue;
     skyline.advance(r * SKYLINE_STEP);
+    for (const i of movedRing) moved[i].hidden = hides(movedBounds, i);
+    movedRing.length = 0;
     for (const i of ring) {
       if (i >= 0) {
         if (inView(planes, low, i) && !hides(low, i)) seenLow[i] = 1;

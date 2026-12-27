@@ -189,7 +189,16 @@ async function initApp() {
   const cullingRoots = ['ManhattanCityGrid', 'ManhattanCityBlocks', 'ManhattanStreetDetails', 'ManhattanLandmarks', 'Boroughs']
     .map((name) => scene.getObjectByName(name))
     .filter(Boolean);
-  setupSceneCulling(scene, cullingRoots, lightingSystem.sunLight.shadow, { handheld, sun: lightingSystem.sunLight });
+  setupSceneCulling(scene, cullingRoots, lightingSystem.sunLight.shadow, {
+    handheld,
+    sun: lightingSystem.sunLight,
+    movers: [
+      { list: trafficSystem.cars, radius: 3.2, height: 2.2 },
+      { list: trafficSystem.buses, radius: 7, height: 3.8 },
+      { list: trafficSystem.peds, radius: 1.3, height: 2.3 },
+      { list: highwayTraffic.cars, radius: 4, height: 2.5 }
+    ]
+  });
 
   // Initialize static world matrices once, including the chunks and shadow proxies created above.
   // Crowd, tree and building-detail animation changes instance/pose buffers, not Object3D transforms.
@@ -753,6 +762,7 @@ async function initApp() {
       }
     }
     streetDetails.signalClock.value = elapsed;
+    if (warmedUp) updateSceneCulling(cameraSystem.camera); // the warm-up frame draws a piece of everything
     trafficSystem.update(
       dt,
       elapsed,
@@ -773,7 +783,6 @@ async function initApp() {
     lightingSystem.update(cameraSystem.currentPos);
     mapSystem.update();
     audioSystem.update(dt, elapsed, cameraSystem.camera, lightingSystem.activePresetId === 'midnight');
-    if (warmedUp) updateSceneCulling(cameraSystem.camera); // the warm-up frame draws a piece of everything
     // Traffic collisions can move the player after controller updates; finalize moving hierarchies here.
     for (const root of dynamicRoots) root.updateMatrixWorld();
 
