@@ -150,6 +150,7 @@ const TURN_WIDTH = 6;            // m: the narrowest gap that's a street
 const TURN_AHEAD = 0.42;         // s: how long before he starts to turn he throws the web...
 const TURN_SWING = 0.55;         // s: ...and with longer than this to go, he swings on first
 const TURN_STRAIGHTEN = 2.5;     // rad/s: how quickly he's back in line with the avenue, if he was drifting off it
+const TURN_SLIDE = 6;            // 1/s: how quickly the web he's on is brought in line with the avenue
 const TURN_CLEAR = 3.5;          // m: what he leaves between himself and the far side of the street
 const TURN_RADII = [18, 15, 12, 10, 8]; // m: how wide he goes round: the widest of these that fits
 const TURN_LOW = 14;             // m: lower than this he comes up a little as he goes round
@@ -899,7 +900,7 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     pressTime: 0,
     // A turn he's been asked for: the side (1 his left), the street he's on and the one he's turning into (yaw), the corner
     // and the middle of the circle he'll go round it on; and, after it, how long the stick still means that new street
-    turn: { on: false, side: 1, yaw: 0, to: 0, x: 0, z: 0, width: 0, cx: 0, cz: 0, radius: 0, stick: 0, after: 0, over: 0, since: Infinity, had: 0 },
+    turn: { on: false, side: 1, yaw: 0, to: 0, x: 0, z: 0, width: 0, cx: 0, cz: 0, radius: 0, stick: 0, after: 0, over: 0, fresh: false, slide: false, since: Infinity, had: 0 },
     webCooldown: 0,
     webRetry: 0,
     groundTime: 0,
@@ -1520,19 +1521,30 @@ function planTurn(controllers, ent, wantYaw, stickMag, held, pair, dt) {
     if (!pressed && T.over < TURN_OVER[1]) return null;
     T.side = Math.sign(off); T.yaw = yaw; T.stick = ent.stickAngle;
     T.on = findTurn(controllers, ent.position, yaw, T.side, Math.hypot(v.x, v.z), T) && (pressed || T.ahead < TURN_OVER[2]);
-    // (a web already carrying him across the avenue takes him straight on down it instead)
-    const web = ent.web, p = ent.position;
-    if (T.on && web.phase !== 'none') {
-      const lx = Math.cos(yaw), lz = -Math.sin(yaw), across = (web.pivot.x - p.x) * lx + (web.pivot.z - p.z) * lz;
-      web.pivot.x -= lx * across; web.pivot.z -= lz * across;
-      web.chosen = false;
-      if (web.phase === 'attached') { web.length = Math.max(6, _center.set(p.x, p.y + 1, p.z).distanceTo(web.pivot)); web.targetLength = Math.min(web.targetLength, web.length); }
-    }
+    T.fresh = ent.web.swingTime < 0.3;
+    T.slide = ent.web.phase !== 'none';
   } else {
     const off = angleDiff(wantYaw, T.yaw);
     T.on = off * T.side > TURN_ANGLE * 0.6 && (ent.web.whip || findTurn(controllers, ent.position, T.yaw, T.side, Infinity, T));
   }
   if (!T.on) return null;
+  // (a web already carrying him across the avenue takes him straight on down it instead: what he swings about slides over
+  // in line with him, and, if the web's only just gone out, ahead of him, the web let out or taken in as it does. Eased,
+  // once it's holding him: moved all at once, it would snap him over with it)
+  const web = ent.web, p = ent.position;
+  if (web.phase === 'none') T.slide = false; // (his next one's thrown that way anyway)
+  if (T.slide && !web.whip && !web.double) {
+    const fx = Math.sin(T.yaw), fz = Math.cos(T.yaw), holding = web.phase === 'attached', k = holding ? 1 - Math.exp(-dt * TURN_SLIDE) : 1;
+    _center.set(p.x, p.y + 1, p.z);
+    const was = _center.distanceTo(web.pivot), bx = web.pivot.x - p.x, bz = web.pivot.z - p.z;
+    const ahead = bx * fx + bz * fz, across = bx * fz - bz * fx;
+    const on = T.fresh && (!holding || !web.caught) ? Math.max(0, web.pivot.y - p.y - ahead) : 0;
+    web.pivot.x += (fx * on - fz * across) * k; web.pivot.z += (fz * on + fx * across) * k;
+    const now = _center.distanceTo(web.pivot) - was;
+    if (holding) { web.length = Math.max(6, web.length + now); web.targetLength = Math.max(6, web.targetLength + now); }
+    if (T.fresh) { web.dirX = fx; web.dirZ = fz; }
+    web.chosen = false;
+  }
   // (drifting over to that side already, he straightens up first: he'd be on the wall before the corner)
   const drift = angleDiff(Math.atan2(v.x, v.z), T.yaw) * T.side;
   if (!ent.web.whip && drift > 0.05) steerVelocity(ent, -T.side * Math.min(1, drift * 4) * TURN_STRAIGHTEN / AIR_TURN_RATE, dt);

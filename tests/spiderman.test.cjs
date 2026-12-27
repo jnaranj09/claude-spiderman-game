@@ -1293,6 +1293,25 @@ test('a turn asked for early, late, from the air or on a web, with the stick hal
     assert.ok(jump < 4.5, `${what}: evens out as he goes into it (${jump.toFixed(1)} m/s in a frame)`);
   }
 });
+test('a turn asked for just as a web goes out: it still catches him softly', () => {
+  const blocks = avenue().map((c) => ({ ...c, minX: c.minX < 0 ? -200 : 15, maxX: c.minX < 0 ? -15 : 200 }));
+  for (const z of [48, 52, 56]) {
+    const controllers = world(blocks);
+    controllers.cameraYaw = 0;
+    const ent = spiderEntity(0, 32, z, 0);
+    ent.state = 'air';
+    ent.velocity.set(0, 0, 28);
+    let jump = 0, swung = false;
+    for (let i = 0; i < 40; i++) {
+      const v = ent.velocity.toArray();
+      step(controllers, ent, 1 / 60, { forward: 0, webRight: true, right: 1 });
+      swung ||= ent.state === 'swing';
+      if (ent.state === 'swing') jump = Math.max(jump, Math.hypot(...ent.velocity.toArray().map((n, k) => n - v[k])));
+    }
+    assert.ok(swung, `from z ${z}: on a web`);
+    assert.ok(jump < 5, `from z ${z}: no snap as it catches (${jump.toFixed(1)} m/s in a frame)`);
+  }
+});
 test('a stick only a little off the street, or half over long after the button went down, asks for no turn; right over with the street close, it does', () => {
   const controllers = world(avenue());
   controllers.cameraYaw = 0;
