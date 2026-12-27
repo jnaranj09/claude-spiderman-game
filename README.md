@@ -91,16 +91,18 @@ and how fast it fades (`HERO_MOVES.wallZip`) are in the moves editor too (Wall z
 
 **Fast turns:** push the stick well off the way he's going (into a side street, or back the way he came) and press
 a web button.
-- **Hold it** to **whip round the corner** on that side: the web goes to the edge of the block he's coming up to (or
-  has just passed), where the street opens up beyond it, and he swings round it level, like a tetherball round a
-  pole, at the radius he was across from it, keeping all his speed (the web only pulls in towards the corner, square
-  to his motion, so it turns him without slowing him). He lets go once he's heading where the stick pointed as he
-  threw the web (pull the stick right back for a U-turn) and is flung on into the new street. The camera turns
-  round the corner close behind him (see **Camera** below), and his body stretches out along the web, feet first away
-  from the corner, as the turn flings him out. Why one web and not
-  two: what turns you is a pull towards the inside of the turn, and two webs to opposite sides cancel each other's
-  sideways pull, which is exactly why the double web and the slingshot go dead straight. With no corner in reach
-  (mid-block), it's an ordinary swing web.
+- **Hold it** to **whip round the corner** into the next street on that side. He remembers being asked (`planTurn`): as
+  long as the button's held and the stick stays that way he keeps to the avenue, straightening up if he was drifting,
+  and swings on if the street is still far off (up to 85 m). When it comes he throws a web to the near edge of the
+  block, straight off the one he's swinging on if he's on one, and swings round it level, keeping all his speed. The
+  stick only has to be ~40 degrees off the avenue. It can be asked for from the air, from a web with the other web
+  button, or, with the street close, just by pushing the stick right over on the web he's holding. The way round is
+  worked out from the buildings (`findTurn`): the lines down the new street that are open, and the widest circle into
+  the middle of it that touches nothing. Flung out of it he goes straight on down the new street, and swings on if the
+  button's still held. Why one web and not two: what turns you is a pull towards the inside of the turn, and two webs
+  to opposite sides cancel each other's sideways pull, which is exactly why the double web and the slingshot go dead
+  straight. With no street in reach, it's an ordinary swing web. The stick pulled right back takes him round the
+  corner of a block and back the way he came (`shootWhip`). The camera turns with him, close behind (see **Camera** below).
 - **Tap it** for a **turning zip**: the zip goes to a building that way and turns his flight up to ~45 degrees
   towards it, at a little of his speed. Two zips turn a corner.
 

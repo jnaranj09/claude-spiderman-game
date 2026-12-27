@@ -138,11 +138,28 @@ const GLIDE_STALL = 14;          // m/s: near this the wings can't hold the nose
 const GLIDE_PITCH_RATE = 1.6;    // rad/s: how fast the path follows the nose (slower near a stall)
 const GLIDE_TURN = 1.6;          // rad/s banking round
 const SWING_LONG_PUSH = 0.6;     // extra share of the push down the arc on a long web (none at 15 m, all of it from 45 m)
-const WHIP_ANGLE = 1.0;          // rad: a held web with the stick this far off his line of travel whips round a corner
+const WHIP_ANGLE = 2.5;          // rad: a held web with the stick this far off his line of travel (right back) takes him round a corner and back the way he came
+// Asked for a turn (a web button with the stick to the side), he remembers it until the side street comes, for as long as
+// the button's held and the stick stays that way: he keeps to the avenue meanwhile, swinging on if it's still far off
+const TURN_ANGLE = 0.7;          // rad: the stick this far off the street he's going down asks for the next one on that side
+const TURN_PRESS = 0.3;          // s: a button pressed this lately counts with a stick pushed over after it
+const TURN_OVER = [1.1, 0.12, 42]; // on a web with its button already down: a stick this far over (rad), for this long (s), with the street this near (m), asks too
+const TURN_REACH = [60, 85];     // m: how far ahead that street can be: as far as he gets in...
+const TURN_TIME = 1.8;           // s: ...this long, at least and at most (an avenue's blocks are about 80 m long)
+const TURN_WIDTH = 6;            // m: the narrowest gap that's a street
+const TURN_AHEAD = 0.42;         // s: how long before he starts to turn he throws the web...
+const TURN_SWING = 0.55;         // s: ...and with longer than this to go, he swings on first
+const TURN_STRAIGHTEN = 2.5;     // rad/s: how quickly he's back in line with the avenue, if he was drifting off it
+const TURN_CLEAR = 3.5;          // m: what he leaves between himself and the far side of the street
+const TURN_RADII = [18, 15, 12, 10, 8]; // m: how wide he goes round: the widest of these that fits
+const TURN_LOW = 14;             // m: lower than this he comes up a little as he goes round
+const TURN_ON = 0.28;            // s: how long he flies on out of it before his next web, if the button's still held
+const TURN_AFTER = 1.2;          // s: how long a stick still held as it was means straight down the new street
 const WHIP_REACH = 32;           // m: how far ahead that corner can be...
 const WHIP_RADIUS_MIN = 4;       // ...and how far across, in towards the turn: the radius he swings round it
 const WHIP_RADIUS_MAX = 28;
 const WHIP_GRAVITY = 0.3;        // share of gravity he feels whipping round (the web's a little above him)
+const WHIP_LEVEL = 9;            // 1/s: how quickly he stops falling, or rising, as he goes into it
 const WHIP_MIN_SPEED = 16;       // m/s: the least he goes round a corner at
 const WHIP_DONE = 0.2;           // rad: lets go once he's heading this close to where the stick points
 const CAMERA_LOCK = 0.8;         // s: the follow camera stays locked on after a whip, a vault onto a roof, a corner
@@ -880,6 +897,9 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     courseX: Math.sin(heading), // his line of travel, smoothed
     courseZ: Math.cos(heading),
     pressTime: 0,
+    // A turn he's been asked for: the side (1 his left), the street he's on and the one he's turning into (yaw), the corner
+    // and the middle of the circle he'll go round it on; and, after it, how long the stick still means that new street
+    turn: { on: false, side: 1, yaw: 0, to: 0, x: 0, z: 0, width: 0, cx: 0, cz: 0, radius: 0, stick: 0, after: 0, over: 0, since: Infinity, had: 0 },
     webCooldown: 0,
     webRetry: 0,
     groundTime: 0,
@@ -1415,6 +1435,132 @@ function findCorner(controllers, cx, cy, cz, fx, fz, side, out) {
   return best;
 }
 
+// The next street on one side (1 his left) of the one he's going down (`yaw`): fills out `turn` with its near corner, how
+// wide it is, which way it runs, and the circle that takes him round into the middle of it
+function findTurn(controllers, p, yaw, side, speed, turn) {
+  const reach = Math.max(TURN_REACH[0], Math.min(TURN_REACH[1], speed * TURN_TIME));
+  const fx = Math.sin(yaw), fz = Math.cos(yaw), ix = fz * side, iz = -fx * side, y = p.y + 1;
+  const found = [];
+  for (const c of controllers.nearColliders(p.x + fx * reach * 0.45, p.z + fz * reach * 0.45, reach * 0.55 + 20)) {
+    if (c.maxY < 6 || (c.minY ?? 0) > y) continue;
+    const f = boxFrame(c);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const ax = sx * f.cs, az = -sx * f.sn, bx = sz * f.sn, bz = sz * f.cs;
+        const ox = ax + bx, oz = az + bz;
+        if (ox * fx + oz * fz < 0.4 || ox * ix + oz * iz > -0.4) continue; // (the block behind and inside)
+        const x = f.cx + ax * f.hx + bx * f.hz, z = f.cz + az * f.hx + bz * f.hz;
+        const ahead = (x - p.x) * fx + (z - p.z) * fz, across = (x - p.x) * ix + (z - p.z) * iz;
+        if (ahead < -20 || ahead > reach || across < 2 || across > 34) continue;
+        // (which way the new street runs: along whichever of the block's faces goes in)
+        const a = ax * ix + az * iz, b = bx * ix + bz * iz, on = Math.abs(a) > Math.abs(b) ? [ax, az, a] : [bx, bz, b];
+        found.push({ x, z, ahead, across, height: c.maxY, dx: on[0] * Math.sign(on[2]), dz: on[1] * Math.sign(on[2]) });
+      }
+    }
+  }
+  found.sort((a, b) => a.ahead - b.ahead);
+  for (const k of found) {
+    // How wide it is: the lines straight in from the avenue and a good way down it that are open
+    let from = -1, width = 0;
+    for (let w = 1; w < 30; w += 1.2) {
+      let open = true;
+      for (let deep = 6 - k.across; deep < 40 && open; deep += 6) open = !solidAt(controllers, k.x + fx * w + k.dx * deep, y, k.z + fz * w + k.dz * deep);
+      if (open && from < 0) from = w - 1;
+      if (from >= 0) { if (!open) break; width = w - from; }
+      else if (w > 9) break;
+    }
+    if (width < TURN_WIDTH) continue;
+    // Round into the middle of it, or, seen late, as near the far side as leaves him clear of it: as wide as he can go
+    // without touching anything
+    const edge = Math.min(TURN_CLEAR, width / 2), middle = k.ahead + from + width / 2, last = k.ahead + from + width - edge;
+    let r = 0, in_ = 0;
+    for (const radius of TURN_RADII) {
+      if (radius > Math.max(8, k.across + 2)) continue;
+      for (const line of [middle, (middle + last) / 2, last]) {
+        if (line < radius || (r = radius) === 0) { r = 0; continue; }
+        for (let a = 0.15; a < 1.6 && r; a += 0.2) {
+          const along = line - radius + Math.sin(a) * radius, over = radius - Math.cos(a) * radius;
+          if (solidAt(controllers, p.x + fx * along + ix * over, y, p.z + fz * along + iz * over)) r = 0;
+        }
+        if (r) { in_ = line; break; }
+      }
+      if (r) break;
+    }
+    if (!r) continue;
+    turn.x = k.x; turn.z = k.z; turn.width = from + width; turn.radius = r;
+    turn.cx = p.x + fx * (in_ - r) + ix * r; turn.cz = p.z + fz * (in_ - r) + iz * r;
+    turn.ahead = in_ - r;
+    turn.to = Math.atan2(k.dx, k.dz);
+    return true;
+  }
+  return false;
+}
+// What the stick and the buttons make of that: starts it, keeps it up to date and gives it up. Returns the way he's to
+// steer while it's on (and for a moment after it), or null for wherever the stick says
+function planTurn(controllers, ent, wantYaw, stickMag, held, pair, dt) {
+  const T = ent.turn, v = ent.velocity;
+  if (T.after > 0) {
+    T.after -= dt;
+    if (stickMag > 0.3 && Math.abs(angleDiff(ent.stickAngle, T.stick)) < 0.35) return T.to;
+    T.after = 0;
+  }
+  const flying = ent.state === 'air' || ent.state === 'swing';
+  if (ent.state === 'whip') return null; // (on his way round)
+  if (!flying || !held || wantYaw === null || stickMag < 0.4) { T.on = false; return null; }
+  if (!T.on) {
+    if (pair || ent.web.whip || Math.hypot(v.x, v.z) < 8) return null;
+    // (off the street he's on, not the way he's drifting across it)
+    let yaw = Math.atan2(ent.courseX, ent.courseZ);
+    const grid = Math.round(yaw / (Math.PI / 2)) * (Math.PI / 2);
+    if (Math.abs(angleDiff(grid, yaw)) < COURSE_SNAP) yaw = grid;
+    const off = angleDiff(wantYaw, yaw);
+    T.over = Math.abs(off) > TURN_OVER[0] && stickMag > 0.8 ? T.over + dt : 0;
+    if (Math.abs(off) < TURN_ANGLE || Math.abs(off) > WHIP_ANGLE) return null;
+    const pressed = T.since <= TURN_PRESS || (!ent.webSpent && ent.state === 'air');
+    if (!pressed && T.over < TURN_OVER[1]) return null;
+    T.side = Math.sign(off); T.yaw = yaw; T.stick = ent.stickAngle;
+    T.on = findTurn(controllers, ent.position, yaw, T.side, Math.hypot(v.x, v.z), T) && (pressed || T.ahead < TURN_OVER[2]);
+    // (a web already carrying him across the avenue takes him straight on down it instead)
+    const web = ent.web, p = ent.position;
+    if (T.on && web.phase !== 'none') {
+      const lx = Math.cos(yaw), lz = -Math.sin(yaw), across = (web.pivot.x - p.x) * lx + (web.pivot.z - p.z) * lz;
+      web.pivot.x -= lx * across; web.pivot.z -= lz * across;
+      web.chosen = false;
+      if (web.phase === 'attached') { web.length = Math.max(6, _center.set(p.x, p.y + 1, p.z).distanceTo(web.pivot)); web.targetLength = Math.min(web.targetLength, web.length); }
+    }
+  } else {
+    const off = angleDiff(wantYaw, T.yaw);
+    T.on = off * T.side > TURN_ANGLE * 0.6 && (ent.web.whip || findTurn(controllers, ent.position, T.yaw, T.side, Infinity, T));
+  }
+  if (!T.on) return null;
+  // (drifting over to that side already, he straightens up first: he'd be on the wall before the corner)
+  const drift = angleDiff(Math.atan2(v.x, v.z), T.yaw) * T.side;
+  if (!ent.web.whip && drift > 0.05) steerVelocity(ent, -T.side * Math.min(1, drift * 4) * TURN_STRAIGHTEN / AIR_TURN_RATE, dt);
+  return T.yaw;
+}
+// Throws the web that takes him round: to the near corner, or, too low for that, to whatever stands high enough by the
+// mouth of the street, and lets go of the one he's on
+function shootTurn(controllers, ent) {
+  const T = ent.turn, p = ent.position, y = p.y + 5;
+  const fx = Math.sin(T.yaw), fz = Math.cos(T.yaw), dx = Math.sin(T.to), dz = Math.cos(T.to);
+  const spots = [[0, 0]];
+  for (const deep of [0, 12, 26, 40]) spots.push([T.width, deep], [0, deep]);
+  for (const [w, deep] of spots) {
+    // (just inside its face)
+    const out = w ? 1 : -1, x = T.x + fx * (w + out * (w ? 1.6 : 0.6)) + dx * (deep + 0.6), z = T.z + fz * (w + out * (w ? 1.6 : 0.6)) + dz * (deep + 0.6);
+    if (!solidAt(controllers, x, y, z)) continue;
+    const web = ent.web;
+    if (web.phase !== 'none') releaseWeb(controllers, ent, false);
+    _cornerOut.x = x - fx * out * 0.6 - dx * 0.6; _cornerOut.y = y; _cornerOut.z = z - fz * out * 0.6 - dz * 0.6;
+    const nx = -fx * out - (deep ? 0 : dx), nz = -fz * out - (deep ? 0 : dz), n = Math.hypot(nx, nz);
+    _cornerOut.nx = nx / n; _cornerOut.nz = nz / n;
+    _cornerOut.px = T.cx; _cornerOut.pz = T.cz;
+    startWhip(ent, _cornerOut, T.side, T.to, { x: fx, z: fz });
+    return true;
+  }
+  return false;
+}
+
 const _cornerOut = { x: 0, y: 0, z: 0, px: 0, pz: 0, nx: 0, nz: 0 };
 
 // A web to the corner on the inside of a turn (see findCorner), to whip round it until he heads `yaw`
@@ -1423,6 +1569,11 @@ function shootWhip(controllers, ent, side, yaw) {
   const dir = travelDirection(ent);
   const corner = findCorner(controllers, p.x, p.y + 1.0, p.z, dir.x, dir.z, side, _cornerOut);
   if (!corner) return false;
+  startWhip(ent, corner, side, yaw, dir);
+  return true;
+}
+function startWhip(ent, corner, side, yaw, dir) {
+  const p = ent.position;
   const web = ent.web;
   web.side = side;
   ent.nextSide = -side;
@@ -1449,7 +1600,6 @@ function shootWhip(controllers, ent, side, yaw) {
   web.aim.copy(web.anchor);
   web.pivot.set(corner.px, corner.y, corner.pz);
   web.distance = web.anchor.distanceTo(_center.set(p.x, p.y + 1.3, p.z));
-  return true;
 }
 
 function attachWhip(ent) {
@@ -2146,6 +2296,14 @@ function updateSpiderMan(controllers, ent, dt) {
   else if (held) ent.pressTime += dt;
   // (the hands pressed in the moment before the web flies count: the second of a double needn't be exact)
   if (held && !ent.webSpent) { ent.wantL ||= btnL; ent.wantR ||= btnR; }
+  // A turn into the next street: he keeps to the one he's on until it comes, whatever the stick is doing to ask for it
+  {
+    const T = ent.turn, now = (btnL ? 1 : 0) | (btnR ? 2 : 0) | (keys.up ? 4 : 0);
+    T.since = now & ~T.had ? 0 : T.since + dt;
+    T.had = now;
+    const on = planTurn(controllers, ent, wantYaw, stickMag, held, btnL && btnR && ent.state === 'air', dt);
+    if (on !== null) wantYaw = ent.stickYaw = on;
+  }
   const request = ent.wantL && ent.wantR ? 2 : ent.wantL ? 1 : ent.wantR ? -1 : 0;
   ent.webHeld = held;
   ent.webCooldown = Math.max(0, ent.webCooldown - dt);
@@ -2264,17 +2422,27 @@ function updateSpiderMan(controllers, ent, dt) {
     ent.groundTime = 0;
     ent.sling.wait = 0;
   }
+  // (asked for a turn, the web for it, once the street is near enough: straight off the one he's swinging on)
+  const turning = ent.turn, turnIn = turning.on ? turning.ahead / Math.max(8, Math.hypot(v.x, v.z)) : Infinity;
+  if (turning.on && !web.whip && (web.phase !== 'shooting') && turnIn < TURN_AHEAD && ent.pressTime >= 0.08) {
+    if (!shootTurn(controllers, ent)) turning.on = false;
+  } else if (turning.on && ent.state === 'swing' && web.arc > 0.6 && v.y > 0) {
+    // (or, swung as far as this web takes him and not there yet, on to another)
+    releaseWeb(controllers, ent, true);
+    ent.webSpent = false;
+    ent.flip = 1;
+  }
   // In the air a held button fires the swing web (after a moment, so that a tap stays a zip): one per press
-  if (ent.state === 'air' && held && !ent.webSpent && ent.pressTime >= 0.08 && web.phase === 'none'
+  if (ent.state === 'air' && held && !ent.webSpent && ent.pressTime >= 0.08 && web.phase === 'none' && (!turning.on || turnIn > TURN_SWING)
     && ent.webCooldown <= 0 && ent.webRetry <= 0) {
-    // The stick pushed hard off his line of travel (towards a side street, or back the way he came): a web to the
-    // corner of the block on that side, to whip round it. With no corner in reach, an ordinary swing web
+    // The stick pulled right back: a web to the corner of the block, to whip round it and go back the way he came
+    // (into a side street: see planTurn). With no corner in reach, an ordinary swing web
     const travel = travelDirection(ent);
     const off = wantYaw === null ? 0 : angleDiff(wantYaw, Math.atan2(travel.x, travel.z));
-    const whip = stickMag > 0.5 && Math.abs(off) > WHIP_ANGLE && Math.hypot(v.x, v.z) > 8;
+    const whip = !turning.on && stickMag > 0.5 && Math.abs(off) > WHIP_ANGLE && Math.hypot(v.x, v.z) > 8;
     // (the stick pulled right back, for a U-turn: round a corner on either side)
     if (!whip || !(shootWhip(controllers, ent, Math.sign(off), wantYaw)
-      || (Math.abs(off) > 2.6 && shootWhip(controllers, ent, -Math.sign(off), wantYaw)))) shootWeb(controllers, ent, request);
+      || (Math.abs(off) > 2.6 && shootWhip(controllers, ent, -Math.sign(off), wantYaw)))) shootWeb(controllers, ent, turning.on || turning.after > 0 ? 0 : request);
   }
 
   // --- Movement per state ------------------------------------------------------------------------------------
@@ -2638,7 +2806,11 @@ function updateSpiderMan(controllers, ent, dt) {
     web.swingTime += dt;
     const speed = Math.max(Math.hypot(v.x, v.z), WHIP_MIN_SPEED);
     const before = Math.atan2(v.x, v.z);
-    v.y = Math.max(v.y - GRAVITY * WHIP_GRAVITY * dt, -6);
+    v.y -= GRAVITY * WHIP_GRAVITY * dt;
+    // (fallen onto it, or swung up onto it, he evens out)
+    const least = p.y - controllers.getGroundHeight(p.x, p.z, 'person') < TURN_LOW ? 3 : -6;
+    if (v.y < least) v.y += (least - v.y) * (1 - Math.exp(-dt * WHIP_LEVEL));
+    else if (v.y > 4) v.y += (4 - v.y) * (1 - Math.exp(-dt * WHIP_LEVEL));
     p.addScaledVector(v, dt);
     const dx = p.x - web.pivot.x, dz = p.z - web.pivot.z;
     const d = Math.hypot(dx, dz);
@@ -2668,7 +2840,13 @@ function updateSpiderMan(controllers, ent, dt) {
       p.y = ground;
       v.y = Math.max(0, v.y);
     }
-    if (Math.abs(angleDiff(yaw, web.whipYaw)) < WHIP_DONE || web.whipTurned > 3.5 || web.swingTime > 3) releaseWeb(controllers, ent, true);
+    if (Math.abs(angleDiff(yaw, web.whipYaw)) < WHIP_DONE || web.whipTurned > 3.5 || web.swingTime > 3) {
+      const asked = ent.turn.on;
+      ent.turn.on = false;
+      releaseWeb(controllers, ent, true);
+      // (still held, the button swings him on down the new street)
+      if (asked) { ent.turn.after = TURN_AFTER; ent.webSpent = false; ent.webCooldown = TURN_ON; ent.flip = 1; }
+    }
   } else if (ent.state === 'wall') {
     // Crawling: only while the stick is held (up climbs head first, down goes down head first, the sides go
     // sideways); let go of the stick and he holds still
