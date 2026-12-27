@@ -971,7 +971,7 @@ test('the stick is relative to the camera: pushing up from in front turns him ro
   controllers.cameraYaw = Math.PI;      // the camera is in front of him, looking back at him (towards -Z)
   step(controllers, ent, 1, { forward: 1 });
   assert.ok(Math.abs(Math.abs(ent.heading) - Math.PI) < 0.05, `turned round (heading ${ent.heading.toFixed(2)})`);
-  assert.ok(ent.position.z < -5, 'and ran away from the camera');
+  assert.ok(ent.position.z < -4, 'and ran away from the camera');
   // Stick right with the camera behind him: he turns to the camera's right (-X) and runs that way
   const side = spiderEntity(0, 0, 0, 0);
   controllers.cameraYaw = 0;
@@ -1606,6 +1606,38 @@ test('on foot, a stick held to the side turns him once and runs him straight on,
   assert.ok(ent.position.x < -25, `ran on that way (x=${ent.position.x.toFixed(1)})`);
 });
 
+test('on foot, a thumb easing over and back steers him smoothly, and straight up again means straight on', () => {
+  // (a camera close behind him, and the thumb's angle, degrees to the right, by the time)
+  const run = (thumb, seconds, push = 1) => {
+    const controllers = world([]), ent = spiderEntity(0, 0, 0, 0), path = [];
+    let camera = 0, pan = 0, fastest = 0, jump = 0;
+    controllers.cameraYaw = 0;
+    for (let i = 0; i < seconds * 60; i++) {
+      const a = thumb(i / 60) * Math.PI / 180, before = ent.heading, sent = ent.stickYaw;
+      controllers.cameraYaw = camera;
+      step(controllers, ent, 1 / 60, { right: push * Math.max(0, Math.sin(a)), left: push * Math.max(0, -Math.sin(a)), forward: push * Math.max(0, Math.cos(a)), backward: push * Math.max(0, -Math.cos(a)) });
+      if (i) { fastest = Math.max(fastest, Math.abs(angleDelta(ent.heading, before)) * 60); jump = Math.max(jump, Math.abs(angleDelta(ent.stickYaw, sent))); }
+      pan += (14 * 14 * angleDelta(ent.heading, camera) - 2 * 14 * pan) / 60;
+      camera += pan / 60;
+      path.push(-ent.heading * 180 / Math.PI);
+    }
+    return { path, end: path.at(-1), fastest, jump };
+  };
+  // Leaned over slowly to 45 degrees and held there: that's how far he turns, once
+  const lean = run((t) => Math.min(45, 30 * Math.max(0, t - 0.5)), 4);
+  assert.ok(Math.abs(lean.end - 45) < 6, `turned ${lean.end.toFixed(0)} degrees`);
+  // Over and back up: he goes on the way he'd got to
+  const back = run((t) => (t < 0.5 ? 0 : t < 1 ? 80 * (t - 0.5) : t < 1.7 ? 40 : Math.max(0, 40 - 80 * (t - 1.7))), 4);
+  assert.ok(Math.abs(back.end - 40) < 10 && Math.max(...back.path) < 44, `straightened up at ${back.end.toFixed(0)} degrees, never past ${Math.max(...back.path).toFixed(0)}`);
+  for (const r of [lean, back]) assert.ok(r.jump < 0.06 && r.fastest < 2, `no sudden turn: ${r.fastest.toFixed(1)} rad/s, sent ${r.jump.toFixed(2)} rad off in a frame`);
+  // Barely pushed, a trembling thumb doesn't have him twitching
+  const shaky = run((t) => 12 * Math.sin(t * 40), 2, 0.3);
+  assert.ok(shaky.fastest < 0.5, `${shaky.fastest.toFixed(2)} rad/s`);
+  // Flicked right over, once the camera's round: that way on the screen
+  const flick = run((t) => (t < 1.5 ? 90 : 180), 3.5);
+  assert.ok(Math.abs(angleDelta(flick.end * Math.PI / 180, 270 * Math.PI / 180)) < 0.1, `${flick.end.toFixed(0)} degrees`);
+});
+
 function angleDelta(a, b) {
   let d = a - b;
   d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2;
@@ -1912,8 +1944,10 @@ test('a double click of the stick near a roof\'s edge perches him on it, looking
   assert.ok(Math.abs(angleDelta(ent.heading, 0)) < 0.05, 'facing out over it');
   assert.ok(ent.cameraPitch < -0.3, 'the camera looks down over it with him');
   assert.equal(ent.velocity.length(), 0);
-  step(controllers, ent, 0.3, { backward: 1 });
+  let nearest = 0;
+  for (let i = 0; i < 36; i++) { step(controllers, ent, 1 / 60, { backward: 1 }); nearest = Math.max(nearest, ent.position.z); }
   assert.equal(ent.perch.on, false);
+  assert.ok(nearest < 1.9 && ent.state === 'ground', `turning on the spot, not over the edge (z=${nearest.toFixed(2)})`);
   assert.ok(ent.position.z < 1.6, 'and walks off');
   controllers.keys.backward = 0;
 

@@ -130,6 +130,7 @@ async function initApp() {
   controllerManager.lampSites = streetDetails.lampSites || [];
   const cameraSystem = new CameraSystem(renderer.domElement, controllerManager);
   const touchControls = new TouchControls(controllerManager);
+  cameraSystem.isReserved = (x, y) => touchControls.nearStick(x, y);
   const soundButton = document.getElementById('btn-sound');
   const audioSystem = new CityAudioSystem({ controllerManager, trafficSystem, highwayTraffic, streetDetails }, {
     onStateChange: updateSoundButton

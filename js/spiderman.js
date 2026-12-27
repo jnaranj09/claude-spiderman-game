@@ -29,7 +29,14 @@ const HEAVY = GRAVITY / 22;
 const KICK = Math.sqrt(HEAVY);
 const MAX_SPEED = 48;            // m/s
 const RUN_SPEED = 18;           // m/s, on foot (the strides get longer, not quicker: see cadence)
-const GROUND_TURN_RATE = 10;     // rad/s turning to face the stick on the ground (an about-face in ~0.3 s)
+const GROUND_TURN_RATE = 12;     // rad/s: the fastest he turns to face the stick on the ground, standing or walking...
+const RUN_TURN_RATE = 5.5;       // ...and at a run, when he has all his speed to bring round
+const GROUND_TURN_EASE = [4.5, 8]; // 1/s: how he eases into where the stick points, barely pushed and pushed right over...
+const GROUND_TURN_START = 24;    // 1/s: ...and how quickly a turn gets going
+// How the stick is read against a camera that follows him round, on foot (see steerOnFoot)
+const STICK_STILL = [0.05, 0.3]; // rad: a thumb isn't quite still: less than this is no move, pushed right over; and more on top the nearer the middle
+const STICK_BACK = 0.4;          // rad: coming back towards straight up, how much of a move it takes to be read against the camera as it is now...
+const STICK_FLICK = [4, 12];     // rad/s: ...as it is in no more than a flick, a thumb moving this fast
 const AIR_TURN_RATE = 1.5;       // rad/s while swinging or falling
 const WEB_SPEED = 260;           // m/s: how fast the web travels to its anchor
 const WEB_RANGE = 115;           // m
@@ -946,6 +953,8 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     stickYaw: null,  // where the stick points (camera-relative), while it's pushed
     stickRef: null,  // the camera's direction the stick is read against (see the update), and the stick's own angle
     stickAngle: 0,   // when it was pushed that way
+    stickSpeed: 0,   // (how fast the thumb is moving it round, rad/s, and how fast he is turning to it on foot: see steerOnFoot)
+    turnRate: 0,
     courseX: Math.sin(heading), // his line of travel, smoothed
     courseZ: Math.cos(heading),
     pressTime: 0,
@@ -1159,6 +1168,7 @@ function resetSpiderMan(ent) {
   ent.webCooldown = 0;
   ent.crouch = 0;
   ent.flip = 1;
+  ent.turnRate = 0;
   ent.stickRef = null; // (a stick still held is read afresh, against the view he arrives in)
   ent.bodyQuat.setFromAxisAngle(UP, ent.heading);
   ent.carryQuat.copy(ent.bodyQuat);
@@ -2618,6 +2628,29 @@ function lookAhead(controllers, ent) {
   }
 }
 
+// The stick on foot, against a camera that comes round behind him as he turns. Held still it's read against the camera as it was
+// when it was pushed (`stickRef`), or he'd run in circles. But he can't go by that for good: once the camera's round, straight up
+// has to mean straight on again. Taking the camera's new direction all at once, at some point in the thumb's travel, throws him round
+// by all it has turned meanwhile. So it's handed over bit by bit, with the thumb's own moves, never on its own:
+// - leaning it further over turns him by just that much more;
+// - easing it back up hands him over to the camera as it comes, so he straightens up and runs on the way he's going;
+// - a flick to somewhere else means that way on the screen, now
+function steerOnFoot(controllers, ent, angle, mag, dt) {
+  const camera = Number.isFinite(controllers.cameraYaw) ? controllers.cameraYaw : ent.heading;
+  if (ent.stickRef === null) { ent.stickRef = camera; ent.stickAngle = angle; ent.stickSpeed = 0; return; }
+  const still = STICK_STILL[0] + STICK_STILL[1] * (1 - mag) * (1 - mag), off = angleDiff(angle, ent.stickAngle);
+  const move = Math.sign(off) * Math.max(0, Math.abs(off) - still), by = Math.abs(move);
+  // (a key, or a stick let snap over, does it all in one frame)
+  ent.stickSpeed = by > 0.5 ? STICK_FLICK[1] : ent.stickSpeed + (by / dt - ent.stickSpeed) * (1 - Math.exp(-dt / 0.05));
+  if (!by) return;
+  const flick = smoothstep01((ent.stickSpeed - STICK_FLICK[0]) / (STICK_FLICK[1] - STICK_FLICK[0]));
+  const was = angleDiff(ent.stickAngle, 0);
+  ent.stickAngle = by > 0.5 ? angle : was + move;
+  const back = Math.abs(angleDiff(ent.stickAngle, 0)) < Math.abs(was);
+  const over = back || flick > 0 ? 1 - Math.exp(-by / mix(STICK_BACK, 0.1, flick)) : 0;
+  ent.stickRef += angleDiff(camera, ent.stickRef) * over * (back ? 1 : flick);
+}
+
 function updateSpiderMan(controllers, ent, dt) {
   if (dt <= 0) return;
   const keys = controllers.keys;
@@ -2636,14 +2669,16 @@ function updateSpiderMan(controllers, ent, dt) {
   const stickMag = Math.min(1, Math.hypot(turn, fwdIn - backIn));
   let wantYaw = null;
   if (stickMag > 0.12) {
-    const stickAngle = Math.atan2(-turn, fwdIn - backIn);
-    if (ent.stickRef === null || Math.abs(angleDiff(stickAngle, ent.stickAngle)) > 0.35) {
+    let stickAngle = Math.atan2(-turn, fwdIn - backIn);
+    if (ent.state === 'ground') { steerOnFoot(controllers, ent, stickAngle, stickMag, dt); stickAngle = ent.stickAngle; }
+    else if (ent.stickRef === null || Math.abs(angleDiff(stickAngle, ent.stickAngle)) > 0.35) {
       ent.stickRef = Number.isFinite(controllers.cameraYaw) ? controllers.cameraYaw : ent.heading;
       ent.stickAngle = stickAngle;
     }
     const camYaw = ent.stickRef;
     const c = Math.cos(camYaw), sn = Math.sin(camYaw);
-    const sx = -turn, sy = fwdIn - backIn; // stick right, stick up
+    const onFoot = ent.state === 'ground';
+    const sx = onFoot ? Math.sin(stickAngle) : -turn, sy = onFoot ? Math.cos(stickAngle) : fwdIn - backIn; // stick right, stick up
     wantYaw = Math.atan2(sn * sy - c * sx, c * sy + sn * sx);
   } else {
     ent.stickRef = null;
@@ -2842,11 +2877,10 @@ function updateSpiderMan(controllers, ent, dt) {
   const headedBefore = ent.heading;
   const swungBefore = ent.state === 'swing' || ent.state === 'whip';
   if (ent.state === 'ground') {
-    // Turn to face where the stick points (quickly: a full about-face takes a third of a second), easing off the
-    // pace while turning round
+    // Turn to face where the stick points (a full about-face takes about half a second), easing off the pace while turning round
     const brake = ent.brake;
     const braking = brake.time >= 0;
-    let target = 0;
+    let target = 0, turned = false;
     if (perch.going) {
       // Over to the roof's edge he's about to perch on (the stick waits), then round to face out from it
       const tx = perch.x - p.x, tz = perch.z - p.z;
@@ -2869,10 +2903,19 @@ function updateSpiderMan(controllers, ent, dt) {
     } else if (wantYaw !== null) {
       const diff = angleDiff(wantYaw, ent.heading);
       // (held by his webs he slides on the way he landed; running on out of a skid he already turns to where he's going)
-      if (!braking) ent.heading += Math.sign(diff) * Math.min(Math.abs(diff), GROUND_TURN_RATE * dt);
-      else if (brake.hand) ent.heading += Math.sign(diff) * Math.min(Math.abs(diff), GROUND_TURN_RATE * 0.3 * dt);
-      target = RUN_SPEED * stickMag * (Math.abs(diff) < 1.2 ? 1 : 0.3);
+      if (!braking) {
+        // (into the turn and out of it smoothly: a small change of course is a small push, not a snap)
+        const most = mix(GROUND_TURN_RATE, RUN_TURN_RATE, Math.min(1, Math.hypot(v.x, v.z) / RUN_SPEED));
+        const ask = Math.max(-most, Math.min(most, diff * mix(GROUND_TURN_EASE[0], GROUND_TURN_EASE[1], stickMag)));
+        ent.turnRate += (ask - ent.turnRate) * (1 - Math.exp(-dt * GROUND_TURN_START));
+        ent.heading += ent.turnRate * dt;
+        turned = true;
+      } else if (brake.hand) ent.heading += Math.sign(diff) * Math.min(Math.abs(diff), GROUND_TURN_RATE * 0.3 * dt);
+      // (easing off the pace while he's turned well away from it; standing, he turns on the spot first)
+      const slowest = 0.3 * Math.min(1, Math.hypot(v.x, v.z) / JOG_SPEED);
+      target = RUN_SPEED * stickMag * mix(1, slowest, smoothstep01((Math.abs(diff) - 1.2) / 0.9));
     }
+    if (!turned) ent.turnRate = 0;
     const fx = Math.sin(ent.heading), fz = Math.cos(ent.heading);
     let along = brake.hand && braking ? Math.hypot(v.x, v.z) : v.x * fx + v.z * fz;
     if (perch.going || perch.on) {

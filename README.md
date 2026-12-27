@@ -144,7 +144,10 @@ locked on close behind him, turning with him just a touch late. On a wall it is 
 behind him close to the wall and looks along it down the street, by an angle taken from the screen's own width so that the street has
 its share of a phone held upright too (`alongWall`); it opens out again to see round a corner with him, or where there's no room behind him; and nearing the top it rises before he does. The stick is read against the camera as it was when
 you pushed it that way, so a camera that follows him round never runs him in circles: hold it to the side and he
-turns that way once and runs straight on while the camera swings in behind him; move it to steer again.
+turns that way once and runs straight on while the camera swings in behind him; move it to steer again. On foot it goes over to the
+camera's new direction bit by bit, with your thumb's own moves (`steerOnFoot`): lean it further and he turns by just that much more, ease it back up and he
+straightens up and runs on the way he's going, flick it and he goes that way on the screen. He eases into each turn and out of it, more slowly the faster he runs
+and the less the stick's pushed (`GROUND_TURN_*`, `RUN_TURN_RATE`); from a standstill he turns on the spot.
 While swinging, the Swing Cam follows the swing, the same at any height: on the web it stays low behind him (1 m
 below his feet), and up the far side it looks up with him towards the sky ahead, the way your head follows your body
 up at the end of a swing. As he lets go it rises above him (5 m) and looks down on him, ready for the next swing,
@@ -164,6 +167,9 @@ where it can't go below the street, it looks up at him less steeply rather than 
 
 The game's version is shown very small at the top of the screen (`js/version.js`, one number that goes up by one with
 every change pushed: `node tools/stamp-version.mjs` sets it, and a test fails if a change goes without).
+
+**Dragging the view** never starts near the touch stick: a thumb landing just beside it takes hold of the stick, and one a little further off, or out in
+its corner of the screen, does nothing (`nearStick` in `js/touch-controls.js`).
 
 **Camera view lock:** dragging the view (or the right stick) turns the camera round him or tilts it up or down;
 shortly after you let go it drifts back behind him at the usual tilt. The padlock button at the top right (next to

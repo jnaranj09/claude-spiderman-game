@@ -1,6 +1,9 @@
 // Touch input stays separate from the keyboard, so releasing a finger never releases a held key.
 const DEAD_ZONE = 0.15;
 const MAX_RADIUS = 44;
+// How far (px) round the stick a touch isn't the camera's: a thumb there missed it. (And all the way out to the corner it's in. A touch
+// right beside it takes hold of it: see #touch-stick::before in style.css)
+const STICK_KEEP = 56;
 // A thumb this close (px) to the inner edge of a web button, where the two meet, presses both: a double web
 const WEB_SEAM = 20;
 
@@ -148,6 +151,13 @@ class TouchControls {
     this.controller.setTouchInput('right', Math.max(0, x * strength));
     this.controller.setTouchInput('forward', Math.max(0, -y * strength));
     this.controller.setTouchInput('backward', Math.max(0, y * strength));
+  }
+
+  // Whether a touch there is the stick's, or a thumb's that missed it, and so not for turning the camera
+  nearStick(x, y) {
+    if (!this.root || this.root.hidden || !this.stick) return false;
+    const rect = this.stick.getBoundingClientRect();
+    return x < rect.left + rect.width + STICK_KEEP && y > rect.top - STICK_KEEP;
   }
 
   releaseCapture(element, pointerId) {

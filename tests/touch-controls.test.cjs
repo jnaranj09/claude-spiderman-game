@@ -85,6 +85,14 @@ test('stick preserves analog strength and normalizes diagonal input with a radia
   assert.equal(stick.hasPointerCapture(1), true);
 });
 
+test('the ground round the stick, out to its corner, is the stick\'s and not the camera\'s; not without a stick on screen', () => {
+  const { controls, root } = harness(); // (the stick: 0 .. 128 each way)
+  for (const [x, y] of [[64, 64], [170, 64], [64, -40], [-30, 300]]) assert.equal(controls.nearStick(x, y), true, `${x}, ${y}`);
+  for (const [x, y] of [[200, 64], [64, -80], [400, 300]]) assert.equal(controls.nearStick(x, y), false, `${x}, ${y}`);
+  root.hidden = true;
+  assert.equal(controls.nearStick(64, 64), false);
+});
+
 test('stick and multiple held button pointers release independently', () => {
   const { stick, buttons, input } = harness({ mode: 'helicopter' });
   stick.dispatch('pointerdown', { clientY: 20 });

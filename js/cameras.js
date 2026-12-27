@@ -132,6 +132,8 @@ class CameraSystem {
 
     canvas.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || pointers.size >= 2) return;
+      // (a thumb that lands beside the stick meant the stick)
+      if (e.pointerType === 'touch' && this.isReserved?.(e.clientX, e.clientY)) { e.preventDefault(); return; }
       // Only two touch pointers may share a gesture; mouse and pen drags stay independent.
       if (pointers.size && (e.pointerType !== 'touch' || pointers.values().next().value.type !== 'touch')) return;
       e.preventDefault();

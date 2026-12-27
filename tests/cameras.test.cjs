@@ -103,6 +103,25 @@ test('UI touches neither move nor release an active canvas orbit', () => {
   assert.equal(h.camera.isDragging, false);
 });
 
+test('a thumb landing beside the stick never turns the view; the mouse there still does', () => {
+  const h = cameraHarness();
+  h.camera.isReserved = (x) => x < 200;
+  h.pointer(h.canvas, 'pointerdown', 1, 150);
+  h.pointer(h.canvas, 'pointermove', 1, 260);
+  assert.equal(h.camera.isDragging, false);
+  close(h.camera.orbitYawOffset, 0);
+  // (nor does it make a pinch of the other thumb's drag)
+  h.pointer(h.canvas, 'pointerdown', 2, 300);
+  h.pointer(h.canvas, 'pointermove', 1, 100);
+  h.pointer(h.canvas, 'pointermove', 2, 310);
+  close(h.camera.orbitYawOffset, -0.065);
+  close(h.camera.zoomMultiplier, 1);
+  h.pointer(h.canvas, 'pointerup', 2, 310);
+  h.pointer(h.canvas, 'pointerdown', 3, 150, 0, 'mouse');
+  h.pointer(h.canvas, 'pointermove', 3, 160, 0, 'mouse');
+  close(h.camera.orbitYawOffset, -0.13);
+});
+
 test('two canvas touches pinch without orbiting and one remaining touch resumes smoothly', () => {
   const h = cameraHarness();
   h.pointer(h.canvas, 'pointerdown', 1, 0);

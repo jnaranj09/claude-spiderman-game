@@ -1337,6 +1337,14 @@ body[data-mode='helicopter'] .gauge-alt {
   touch-action: none;
 }
 
+/* A thumb that lands just beside the stick takes hold of it all the same (its ring's no bigger to look at) */
+#touch-stick::before {
+  content: '';
+  position: absolute;
+  inset: -30px;
+  border-radius: 50%;
+}
+
 .touch-stick-axis::before,
 .touch-stick-axis::after {
   content: '';
