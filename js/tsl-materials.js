@@ -1128,6 +1128,7 @@ function createFacadeBoxes(material, boxes) {
   geometry.setAttribute('faces', faces);
 
   const mesh = new THREE.InstancedMesh(geometry, material, boxes.length);
+  mesh.userData.solidBoxes = true; // these hide what's behind them (scene-culling.js)
   const matrix = new THREE.Matrix4();
   const pos = new THREE.Vector3();
   const quat = new THREE.Quaternion();

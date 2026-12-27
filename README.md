@@ -378,6 +378,11 @@ A phone has no fan, so on touch screens the game does less where that doesn't sh
   signals and other small props cast shadows only into the near one (`NEAR_SHADOW_SIZE` in `js/scene-culling.js`);
 - the panels are plain tinted glass, without the blur worked out afresh from the city behind them every frame.
 
+On every device only the part of the city that can be seen is drawn (`js/scene-culling.js`). The map is split into 64 m
+squares, and those outside the view or behind the buildings are left out each frame: the buildings' own boxes make up
+a skyline round the camera (`js/skyline.js`), and what's behind them and below it is hidden. Lamp posts and signals turn to
+simpler shapes some way off (`mesh.userData.farGeometry`). That's about a sixth of the vertices, in under half the draws.
+
 On every device the shadow maps hold no colour picture (nothing looks at it) and take one pass each, and the city isn't
 drawn while the full map covers it.
 

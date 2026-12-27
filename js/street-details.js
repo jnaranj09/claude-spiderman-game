@@ -153,28 +153,38 @@ function buildStreetDetails(scene) {
   const LENS_R = 0.145;
   const LENS_Y = [0.36, 0, -0.36];
   const bothFaces = (geo) => [geo, geo.clone().rotateY(Math.PI)];
-  const signalHousingGeo = mergeGeometries([
+  // (the round parts of these props have fewer sides in their far shapes, `...Far`, drawn where they're a few pixels
+  // wide: see scene-culling.js)
+  const signalHousing = (sides) => mergeGeometries([
     new THREE.BoxGeometry(HEAD_W, HEAD_H, HEAD_D),
     new THREE.BoxGeometry(0.07, 0.2, 0.07).translate(0, HEAD_H / 2 + 0.1, 0),
     ...LENS_Y.flatMap((ly) => bothFaces(
-      new THREE.CylinderGeometry(LENS_R + 0.03, LENS_R + 0.03, 0.24, 14, 1, true, Math.PI / 2, Math.PI)
+      new THREE.CylinderGeometry(LENS_R + 0.03, LENS_R + 0.03, 0.24, sides, 1, true, Math.PI / 2, Math.PI)
         .rotateX(Math.PI / 2).translate(0, ly, HEAD_D / 2 + 0.12)
     ))
   ].map((g) => g.toNonIndexed()));
-  const signalLensGeo = mergeGeometries(LENS_Y.flatMap((ly) => bothFaces(new THREE.CircleGeometry(LENS_R, 18).translate(0, ly, HEAD_D / 2 + 0.004))));
+  const signalHousingGeo = signalHousing(14);
+  const signalHousingFar = signalHousing(4);
+  const signalLens = (sides) => mergeGeometries(LENS_Y.flatMap((ly) => bothFaces(new THREE.CircleGeometry(LENS_R, sides).translate(0, ly, HEAD_D / 2 + 0.004))));
+  const signalLensGeo = signalLens(18);
+  const signalLensFar = signalLens(7);
   // Pedestrian signal: housing with the WALK / hand face lit on both sides (+-z, toward the crosswalk's far end)
   const walkHousingGeo = new THREE.BoxGeometry(0.34, 0.4, 0.24);
   const walkPanelGeo = mergeGeometries(bothFaces(new THREE.PlaneGeometry(0.27, 0.31).translate(0, 0, 0.125)));
   // Cobra-head luminaire on the end of the arm: flattened grey housing, flat lens underneath
   const lampHousingGeo = new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.7, 0.2, 0.3);
+  const lampHousingFar = new THREE.SphereGeometry(1, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.7, 0.2, 0.3);
   const lampLensGeo = new THREE.CircleGeometry(1, 16).rotateX(Math.PI / 2).scale(0.6, 1, 0.24).translate(0, -0.005, 0);
   // Classic NYC cast-iron pedestrian post-top globe lightpole (fluted base + shaft + decorative capital + opal globe)
-  const pedLampPostGeo = mergeGeometries([
-    new THREE.CylinderGeometry(0.11, 0.16, 0.85, 10).translate(0, 0.425, 0),
-    new THREE.CylinderGeometry(0.065, 0.085, 2.75, 10).translate(0, 2.22, 0),
-    new THREE.CylinderGeometry(0.14, 0.07, 0.16, 10).translate(0, 3.62, 0)
+  const pedLampPost = (sides, open) => mergeGeometries([
+    new THREE.CylinderGeometry(0.11, 0.16, 0.85, sides, 1, open).translate(0, 0.425, 0),
+    new THREE.CylinderGeometry(0.065, 0.085, 2.75, sides, 1, open).translate(0, 2.22, 0),
+    new THREE.CylinderGeometry(0.14, 0.07, 0.16, sides, 1, open).translate(0, 3.62, 0)
   ].map((g) => g.toNonIndexed()));
+  const pedLampPostGeo = pedLampPost(10, false);
+  const pedLampPostFar = pedLampPost(5, true);
   const pedGlobeGeo = new THREE.SphereGeometry(0.23, 12, 10).translate(0, 3.84, 0);
+  const pedGlobeFar = new THREE.SphereGeometry(0.235, 7, 5).translate(0, 3.84, 0);
 
   // =========================================================================
   // 1. NYC CANTILEVERED TRAFFIC SIGNALS, STREET BLADES & WALK SIGNALS
@@ -490,9 +500,10 @@ function buildStreetDetails(scene) {
     }
   }
 
-  function addMatrixArrayInstanced(geo, mat, matrices, castShadow = true) {
+  function addMatrixArrayInstanced(geo, mat, matrices, castShadow = true, farGeometry = null) {
     if (matrices.length === 0) return;
     const inst = new THREE.InstancedMesh(geo, mat, matrices.length);
+    if (farGeometry) inst.userData.farGeometry = farGeometry;
     if (castShadow && !mat.isMeshBasicNodeMaterial && mat.type !== 'MeshBasicNodeMaterial' && !mat.transparent) {
       inst.castShadow = true;
       inst.receiveShadow = true;
@@ -504,18 +515,18 @@ function buildStreetDetails(scene) {
     group.add(inst);
   }
 
-  addMatrixArrayInstanced(unitCyl, poleMetalMat, poleMatrices);
+  addMatrixArrayInstanced(unitCyl, poleMetalMat, poleMatrices, true, new THREE.CylinderGeometry(1, 1, 1, 5));
   addMatrixArrayInstanced(unitBox, poleMetalMat, armMatrices);
-  addMatrixArrayInstanced(signalHousingGeo, signalHousingMat, yellowBoxMatrices);
-  addMatrixArrayInstanced(signalLensGeo, aveSignalLensMat, aveLensMatrices, false);
-  addMatrixArrayInstanced(signalLensGeo, streetSignalLensMat, streetLensMatrices, false);
+  addMatrixArrayInstanced(signalHousingGeo, signalHousingMat, yellowBoxMatrices, true, signalHousingFar);
+  addMatrixArrayInstanced(signalLensGeo, aveSignalLensMat, aveLensMatrices, false, signalLensFar);
+  addMatrixArrayInstanced(signalLensGeo, streetSignalLensMat, streetLensMatrices, false, signalLensFar);
   addMatrixArrayInstanced(unitBox, streetBladeMat, streetBladeMatrices);
   addMatrixArrayInstanced(walkHousingGeo, signalHousingMat, walkBoxMatrices);
   addMatrixArrayInstanced(walkPanelGeo, walkSignalGlow, walkBoxMatrices, false);
-  addMatrixArrayInstanced(lampHousingGeo, poleMetalMat, lampHeadMatrices);
+  addMatrixArrayInstanced(lampHousingGeo, poleMetalMat, lampHeadMatrices, true, lampHousingFar);
   addMatrixArrayInstanced(lampLensGeo, lampBulbGlow, lampHeadMatrices, false);
-  addMatrixArrayInstanced(pedLampPostGeo, poleMetalMat, pedPostMatrices);
-  addMatrixArrayInstanced(pedGlobeGeo, pedGlobeGlow, pedPostMatrices, false);
+  addMatrixArrayInstanced(pedLampPostGeo, poleMetalMat, pedPostMatrices, true, pedLampPostFar);
+  addMatrixArrayInstanced(pedGlobeGeo, pedGlobeGlow, pedPostMatrices, false, pedGlobeFar);
 
   // =========================================================================
   // 2B. VOLUMETRIC GOLDEN-HOUR CANYON SUN SHAFTS (GOD RAYS)

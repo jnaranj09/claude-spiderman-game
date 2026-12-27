@@ -185,12 +185,11 @@ async function initApp() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) savePlayerState(); });
   markInit('controllers');
 
-  // Island-wide static geometry: chunk & distance-cull the small props, shadow stand-ins for the big casters
-  // (scene-culling.js)
+  // Island-wide static geometry: only what can be seen is drawn (scene-culling.js)
   const cullingRoots = ['ManhattanCityGrid', 'ManhattanCityBlocks', 'ManhattanStreetDetails', 'ManhattanLandmarks', 'Boroughs']
     .map((name) => scene.getObjectByName(name))
     .filter(Boolean);
-  setupSceneCulling(scene, cullingRoots, lightingSystem.sunLight.shadow, { nearShadows: handheld, viewCamera: cameraSystem.camera });
+  setupSceneCulling(scene, cullingRoots, lightingSystem.sunLight.shadow, { handheld, sun: lightingSystem.sunLight });
 
   // Initialize static world matrices once, including the chunks and shadow proxies created above.
   // Crowd, tree and building-detail animation changes instance/pose buffers, not Object3D transforms.
@@ -774,7 +773,7 @@ async function initApp() {
     lightingSystem.update(cameraSystem.currentPos);
     mapSystem.update();
     audioSystem.update(dt, elapsed, cameraSystem.camera, lightingSystem.activePresetId === 'midnight');
-    if (warmedUp) updateSceneCulling(cameraSystem.camera.position); // the warm-up frame draws every chunk
+    if (warmedUp) updateSceneCulling(cameraSystem.camera); // the warm-up frame draws a piece of everything
     // Traffic collisions can move the player after controller updates; finalize moving hierarchies here.
     for (const root of dynamicRoots) root.updateMatrixWorld();
 
@@ -798,6 +797,7 @@ async function initApp() {
       renderPipeline.render();
       for (const o of culled) o.frustumCulled = true;
       markInit('warmup');
+      updateSceneCulling(cameraSystem.camera);
     }
     // (the full map covers the city: nothing of it shows)
     if (!mapSystem.isFullMapOpen || !warmedUp) renderPipeline.render();
