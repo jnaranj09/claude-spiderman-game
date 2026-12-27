@@ -17,7 +17,6 @@ import {
   screenSize
 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
-import { GlowNode } from './glow.js';
 
 // Scene-linear color grading and lens bloom, composed in the existing final render pass.
 
@@ -30,8 +29,7 @@ const LOOKS = {
   midnight: { exposure: 1.2, contrast: 1.08, saturation: 1.22, balance: [0.985, 1.00, 1.035], bloom: 0.42, threshold: 0.85 }
 };
 
-// `reflections` are added to the scene's colour, if there are any. With `handheld` the glow is made more cheaply (glow.js)
-function createPostProcessing(renderer, sceneColor, reflections = null, { handheld = false } = {}) {
+function createPostProcessing(renderer, sceneColor, reflections) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   // Exposure is applied before bloom so its threshold follows the image's exposed brightness.
   // RenderPipeline performs ACES and the output color-space conversion exactly once, after this graph.
@@ -41,21 +39,15 @@ function createPostProcessing(renderer, sceneColor, reflections = null, { handhe
   const contrast = uniform(1.0);
   const saturation = uniform(1.0);
   const balance = uniform(new THREE.Vector3(1, 1, 1));
-  const expose = (rgb) => max(rgb, vec3(0)).mul(exposure).mul(balance);
-  const exposed = expose(reflections ? sceneColor.rgb.add(reflections.rgb) : sceneColor.rgb);
+  const exposed = max(sceneColor.rgb.add(reflections.rgb), vec3(0)).mul(exposure).mul(balance);
 
   // Limit only bloom's peak radiance, scaling RGB together to retain neon and lamp colors.
   // The original HDR image keeps its full range for the tone mapper's highlight shoulder.
-  const limited = (rgb) => rgb.mul(float(8.0).div(max(max(max(rgb.r, rgb.g), rgb.b), 8.0)));
-  let bloomPass;
-  if (handheld) {
-    const small = renderer.backend.isWebGPUBackend === true && renderer.hasFeature('rg11b10ufloat-renderable');
-    bloomPass = new GlowNode(sceneColor, (rgb) => limited(expose(rgb)), { small });
-  } else {
-    bloomPass = bloom(vec4(limited(exposed), 1.0), 0.24, 0.40, 1.20);
-    bloomPass.smoothWidth.value = 0.30;
-    bloomPass.setResolutionScale(0.5);
-  }
+  const peak = max(max(exposed.r, exposed.g), exposed.b);
+  const bloomInput = vec4(exposed.mul(float(8.0).div(max(peak, 8.0))), 1.0);
+  const bloomPass = bloom(bloomInput, 0.24, 0.40, 1.20);
+  bloomPass.smoothWidth.value = 0.30;
+  bloomPass.setResolutionScale(0.5);
 
   const outputNode = Fn(() => {
     const color = exposed.add(bloomPass.rgb).toVar();
@@ -91,7 +83,7 @@ function createPostProcessing(renderer, sceneColor, reflections = null, { handhe
   }
 
   applyPreset('golden');
-  return { outputNode, applyPreset, lights: bloomPass.lights || null };
+  return { outputNode, applyPreset };
 }
 
 export { createPostProcessing };

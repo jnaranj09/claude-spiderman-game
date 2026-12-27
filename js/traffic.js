@@ -1374,23 +1374,6 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     array[o + 2] = blinkOn && v.blink > 0 ? 1 : 0;
   }
 
-  // Vehicles near enough for their lamps to light the street, even from behind a corner
-  function noteLights(v, sinY, cosY, braking) {
-    const dxCam = v.x - camX;
-    const dzCam = v.z - camZ;
-    const distSq = dxCam * dxCam + dzCam * dzCam + camY * camY;
-    if (distSq >= MAX_LIGHT_DIST_SQ) return;
-    const forwardDot = dxCam * camFwdX + dzCam * camFwdZ;
-    const effDist = Math.sqrt(distSq) + Math.max(0, 5.0 - forwardDot) * 3.2;
-    if (effDist >= MAX_LIGHT_DIST) return;
-    v._camDistSq = distSq;
-    v._effDist = effDist;
-    v._sinY = sinY;
-    v._cosY = cosY;
-    v._braking = braking;
-    litVehicles[litVehicleCount++] = v;
-  }
-
   function renderCar(c) {
     const rotY = c.yaw + c.yawOffset;
     const sinY = Math.sin(rotY);
@@ -1400,9 +1383,6 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     const rawStep = forwardDist / spec.wheelRadius;
     c.wheelSpin = (c.wheelSpin + Math.sign(rawStep) * Math.min(Math.abs(rawStep), 0.48)) % (Math.PI * 2);
     if (hasView && !visible(c.x, c.z, 18)) return;
-    const b0 = c.acc < -0.8 || c.speed < 0.3 ? 1 : 0;
-    noteLights(c, sinY, cosY, b0);
-    if (c.hidden) return; // behind the buildings (scene-culling.js)
 
     const near = Math.hypot(c.x - focusX, c.z - focusZ) < CAR_PROXY_DISTANCE;
     const bodyInst = near ? bodies[c.bodyType].near : bodies[c.bodyType].far;
@@ -1427,6 +1407,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     const state = attrs.carState.array;
     const o4 = slot * 4;
     const blinkOn = c.blink !== 0 && (clock + c.blinkPhase) % 0.8 <= 0.4;
+    const b0 = c.acc < -0.8 || c.speed < 0.3 ? 1 : 0;
     const b1 = blinkOn && c.blink < 0 ? 1 : 0;
     const b2 = blinkOn && c.blink > 0 ? 1 : 0;
     const b3 = c.isPolice ? 1 : 0;
@@ -1446,6 +1427,23 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     dummy.updateMatrix();
     carShadowInst.setMatrixAt(visIdx, dummy.matrix);
 
+    const dxCam = c.x - camX;
+    const dzCam = c.z - camZ;
+    const distSq = dxCam * dxCam + dzCam * dzCam + camY * camY;
+    if (distSq < MAX_LIGHT_DIST_SQ) {
+      const d = Math.sqrt(distSq);
+      const forwardDot = dxCam * camFwdX + dzCam * camFwdZ;
+      const effDist = d + Math.max(0, 5.0 - forwardDot) * 3.2;
+      if (effDist < MAX_LIGHT_DIST) {
+        c._camDistSq = distSq;
+        c._effDist = effDist;
+        c._sinY = sinY;
+        c._cosY = cosY;
+        c._braking = b0;
+        litVehicles[litVehicleCount++] = c;
+      }
+    }
+
     if (near) {
       placeWheels(c, wheelCars++, rotY, c.roll, spec.wheelRadius, spec.wheelX, spec.wheelZ, carWheelLeftInst, carWheelRightInst);
     }
@@ -1459,8 +1457,6 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     const rawStep = forwardDist / BUS_SPEC.wheelRadius;
     b.wheelSpin = (b.wheelSpin + Math.sign(rawStep) * Math.min(Math.abs(rawStep), 0.48)) % (Math.PI * 2);
     if (hasView && !visible(b.x, b.z, 22)) return;
-    noteLights(b, sinY, cosY, b.acc < -0.8 || b.speed < 0.3 ? 1 : 0);
-    if (b.hidden) return;
 
     const i = visibleBuses++;
     dummy.position.set(b.x, 0.018, b.z);
@@ -1477,6 +1473,23 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     busBodyInst.setMatrixAt(i, dummy.matrix);
     busHeaderInst.setMatrixAt(i, dummy.matrix);
     writeLampState(b, busStates.array, i * 4);
+
+    const dxCam = b.x - camX;
+    const dzCam = b.z - camZ;
+    const distSq = dxCam * dxCam + dzCam * dzCam + camY * camY;
+    if (distSq < MAX_LIGHT_DIST_SQ) {
+      const d = Math.sqrt(distSq);
+      const forwardDot = dxCam * camFwdX + dzCam * camFwdZ;
+      const effDist = d + Math.max(0, 5.0 - forwardDot) * 3.2;
+      if (effDist < MAX_LIGHT_DIST) {
+        b._camDistSq = distSq;
+        b._effDist = effDist;
+        b._sinY = sinY;
+        b._cosY = cosY;
+        b._braking = b.acc < -0.8 || b.speed < 0.3 ? 1 : 0;
+        litVehicles[litVehicleCount++] = b;
+      }
+    }
 
     placeWheels(b, i, rotY, 0, BUS_SPEC.wheelRadius, BUS_SPEC.wheelX, BUS_SPEC.wheelZ, busWheelLeftInst, busWheelRightInst, BUS_SPEC.wheelRadius);
   }
@@ -1667,19 +1680,10 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       for (const v of vehicles) if (v.edge) collideWithPlayer(v);
     }
     collideTraffic();
-    // First those whose shadows the near cascade needs, so that it draws only them (see sun-shadows.js)
-    for (const near of [true, false]) {
-      for (const v of vehicles) {
-        if (!v.edge || (v.nearShadow !== false) !== near) continue;
-        if (v.bus) renderBus(v);
-        else renderCar(v);
-      }
-      if (!near) continue;
-      for (const m of bodyMeshes) m.userData.nearShadow = m.count;
-      carWheelLeftInst.userData.nearShadow = carWheelRightInst.userData.nearShadow = wheelCars * 2;
-      busWheelLeftInst.userData.nearShadow = busWheelRightInst.userData.nearShadow = visibleBuses * 2;
-      policeLightbarInst.userData.nearShadow = policeDrawn;
-      busBodyInst.userData.nearShadow = visibleBuses;
+    for (const v of vehicles) {
+      if (!v.edge) continue;
+      if (v.bus) renderBus(v);
+      else renderCar(v);
     }
     const hideEmpty = ++updates > 2;
     for (const m of bodyMeshes) {
@@ -1780,7 +1784,7 @@ function createHighwayTraffic(scene, lanes) {
   let seed = 20240917;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
-  // Lanes: arc length and heading at every centre-line vertex, cars every 24-74 m
+  // Lanes: arc length and heading at every centre-line vertex, bounds for the player test, cars every 24-74 m
   const cars = [];
   const counts = { taxi: 0, sedan: 0, suv: 0 };
   for (const lane of lanes) {
@@ -1793,8 +1797,8 @@ function createHighwayTraffic(scene, lanes) {
       const b = P[Math.min(P.length - 1, i + 1)];
       return Math.atan2(b.x - a.x, b.z - a.z);
     });
-    lane.clear = -1; // see playerInLane
-    lane.fromX = lane.fromZ = 0;
+    lane.box = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const p of P) lane.box = [Math.min(lane.box[0], p.x), Math.max(lane.box[1], p.x), Math.min(lane.box[2], p.z), Math.max(lane.box[3], p.z)];
     lane.cars = [];
     for (let u = rand() * 30; u < lane.len - 12; u += 24 + rand() * 50) {
       const h = rand();
@@ -1903,10 +1907,9 @@ function createHighwayTraffic(scene, lanes) {
   // The player's arc position and speed along `lane` if they are in it (within 2 m of the centre line and near
   // its road height, not on its underground stretches), else null
   function playerInLane(lane, pl) {
-    // Having once been found to be `clear` metres from the lane, they can't be in it before they've gone that far
-    if (Math.hypot(pl.x - lane.fromX, pl.z - lane.fromZ) < lane.clear) return null;
+    const [x0, x1, z0, z1] = lane.box;
+    if (pl.x < x0 - 3 || pl.x > x1 + 3 || pl.z < z0 - 3 || pl.z > z1 + 3) return null;
     const P = lane.pts;
-    let nearest = Infinity; // distance squared
     for (let i = 0; i + 1 < P.length; i++) {
       if (P[i].y < -1 && P[i + 1].y < -1) continue;
       const ax = P[i].x, az = P[i].z;
@@ -1915,8 +1918,6 @@ function createHighwayTraffic(scene, lanes) {
       if (horizontalLengthSq === 0) continue;
       const L = lane.cum[i + 1] - lane.cum[i];
       const t = ((pl.x - ax) * sx + (pl.z - az) * sz) / horizontalLengthSq;
-      const to = Math.min(1, Math.max(0, t));
-      nearest = Math.min(nearest, (ax + sx * to - pl.x) ** 2 + (az + sz * to - pl.z) ** 2);
       if (t < 0 || t > 1) continue;
       const y = P[i].y + (P[i + 1].y - P[i].y) * t;
       if (Math.abs(pl.y - y) >= 2.6) continue;
@@ -1925,9 +1926,6 @@ function createHighwayTraffic(scene, lanes) {
         return { u: lane.cum[i] + t * L, v: Math.max(0, ((pl.vx * sx + pl.vz * sz) / horizontalLengthSq) * L) };
       }
     }
-    lane.clear = Math.sqrt(nearest) - 3;
-    lane.fromX = pl.x;
-    lane.fromZ = pl.z;
     return null;
   }
 
@@ -1978,100 +1976,94 @@ function createHighwayTraffic(scene, lanes) {
     const pxAt1m = (2 * Math.tan(((camera.fov || 55) * Math.PI) / 360)) / Math.max(360, window.innerHeight || 800);
     flareCount = 0;
     hwyLitCount = 0;
-    // (first those whose shadows the near cascade needs, as in the city)
-    for (const near of [true, false]) {
-      for (const c of cars) {
-        if ((c.nearShadow !== false) !== near) continue;
-        const lane = c.lane;
-        const cum = lane.cum;
-        while (c.seg < cum.length - 2 && cum[c.seg + 1] < c.u) c.seg++;
-        const i = c.seg;
-        const segLen = cum[i + 1] - cum[i];
-        const t = Math.min(1, Math.max(0, (c.u - cum[i]) / segLen));
-        const a = lane.pts[i];
-        const b = lane.pts[i + 1];
-        const x = a.x + (b.x - a.x) * t;
-        const z = a.z + (b.z - a.z) * t;
-        const toEnd = lane.len - c.u;
-        const dip = c.u < toEnd ? c.u : toEnd;
-        const y = a.y + (b.y - a.y) * t - 2.4 * (1 - ease(dip));
-        let dYaw = lane.yaw[i + 1] - lane.yaw[i];
-        if (dYaw > Math.PI) dYaw -= Math.PI * 2;
-        else if (dYaw < -Math.PI) dYaw += Math.PI * 2;
-        const yaw = lane.yaw[i] + dYaw * t;
-        // Keep the current world pose available to audio, including cars behind the camera.
-        c.x = x;
-        c.y = y;
-        c.z = z;
-        c.yaw = yaw;
-        c.placed = true;
-        const dx = x - cam.x;
-        const dz = z - cam.z;
-        const dy = y - cam.y;
-        const d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 > HWY_FAR_CULL * HWY_FAR_CULL) continue;
-        const lod = d2 < HWY_NEAR_LOD * HWY_NEAR_LOD ? 0 : d2 < HWY_MID_LOD * HWY_MID_LOD ? 1 : 2;
-        if (lod > 0 && dx * fwd.x + dz * fwd.z < -40) continue;
-        if (c.hidden && d2 > HWY_LIGHT_DIST_SQ) continue; // behind the buildings (scene-culling.js)
-        if (y < -3.6) continue; // in the Battery Park Underpass, out of sight behind the portals' screens
-        const slope = (b.y - a.y) / segLen + 2.4 * easeSlope(dip) * (c.u < toEnd ? 1 : -1);
-        euler.set(-Math.atan(slope), yaw, 0);
-        q.setFromEuler(euler);
-        m4.compose(pos.set(x, y, z), q, ONE);
-        const mesh = meshes[c.kind][lod];
-        const slot = mesh.count++;
-        m4.toArray(mesh.instanceMatrix.array, slot * 16);
-        // Paint & brake lights change only when a slot changes hands or a car brakes: flagged for upload just then
-        const attrs = mesh.geometry.attributes;
-        const paint = attrs.paintColor.array;
-        const o3 = slot * 3;
-        if (paint[o3] !== c.col[0] || paint[o3 + 1] !== c.col[1] || paint[o3 + 2] !== c.col[2]) {
-          paint.set(c.col, o3);
-          dirtyPaint.add(mesh);
-        }
-        const brake = c.acc < -1.2 ? 1 : 0; // brake lights
-        if (attrs.carState.array[slot * 4] !== brake) {
-          attrs.carState.array[slot * 4] = brake;
-          dirtyState.add(mesh);
-        }
+    for (const c of cars) {
+      const lane = c.lane;
+      const cum = lane.cum;
+      while (c.seg < cum.length - 2 && cum[c.seg + 1] < c.u) c.seg++;
+      const i = c.seg;
+      const segLen = cum[i + 1] - cum[i];
+      const t = Math.min(1, Math.max(0, (c.u - cum[i]) / segLen));
+      const a = lane.pts[i];
+      const b = lane.pts[i + 1];
+      const x = a.x + (b.x - a.x) * t;
+      const z = a.z + (b.z - a.z) * t;
+      const toEnd = lane.len - c.u;
+      const dip = c.u < toEnd ? c.u : toEnd;
+      const y = a.y + (b.y - a.y) * t - 2.4 * (1 - ease(dip));
+      let dYaw = lane.yaw[i + 1] - lane.yaw[i];
+      if (dYaw > Math.PI) dYaw -= Math.PI * 2;
+      else if (dYaw < -Math.PI) dYaw += Math.PI * 2;
+      const yaw = lane.yaw[i] + dYaw * t;
+      // Keep the current world pose available to audio, including cars behind the camera.
+      c.x = x;
+      c.y = y;
+      c.z = z;
+      c.yaw = yaw;
+      c.placed = true;
+      const dx = x - cam.x;
+      const dz = z - cam.z;
+      const dy = y - cam.y;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > HWY_FAR_CULL * HWY_FAR_CULL) continue;
+      const lod = d2 < HWY_NEAR_LOD * HWY_NEAR_LOD ? 0 : d2 < HWY_MID_LOD * HWY_MID_LOD ? 1 : 2;
+      if (lod > 0 && dx * fwd.x + dz * fwd.z < -40) continue;
+      if (y < -3.6) continue; // in the Battery Park Underpass, out of sight behind the portals' screens
+      const slope = (b.y - a.y) / segLen + 2.4 * easeSlope(dip) * (c.u < toEnd ? 1 : -1);
+      euler.set(-Math.atan(slope), yaw, 0);
+      q.setFromEuler(euler);
+      m4.compose(pos.set(x, y, z), q, ONE);
+      const mesh = meshes[c.kind][lod];
+      const slot = mesh.count++;
+      m4.toArray(mesh.instanceMatrix.array, slot * 16);
+      // Paint & brake lights change only when a slot changes hands or a car brakes: flagged for upload just then
+      const attrs = mesh.geometry.attributes;
+      const paint = attrs.paintColor.array;
+      const o3 = slot * 3;
+      if (paint[o3] !== c.col[0] || paint[o3 + 1] !== c.col[1] || paint[o3 + 2] !== c.col[2]) {
+        paint.set(c.col, o3);
+        dirtyPaint.add(mesh);
+      }
+      const brake = c.acc < -1.2 ? 1 : 0; // brake lights
+      if (attrs.carState.array[slot * 4] !== brake) {
+        attrs.carState.array[slot * 4] = brake;
+        dirtyState.add(mesh);
+      }
 
-        if (d2 < HWY_LIGHT_DIST_SQ && dip > 1) {
-          const d = Math.sqrt(d2);
-          const forwardDot = dx * fwd.x + dz * fwd.z;
-          const effDist = d + Math.max(0, 5.0 - forwardDot) * 3.2;
-          if (effDist < HWY_LIGHT_DIST) {
-            c._d2 = d2;
-            c._effDist = effDist;
-            c._mesh = mesh;
-            c._slot = slot;
-            c._brake = brake;
-            hwyLitCars[hwyLitCount++] = c;
-          }
-        }
-
-        // Flares (from 40 m out, full by 120 m): sprites just off the lamp faces, white at the front and red at the back,
-        // brightest seen head-on / from behind, dimmed by haze
-        if (!flaresOn || d2 < 1600 || dip < 1) continue;
+      if (d2 < HWY_LIGHT_DIST_SQ && dip > 1) {
         const d = Math.sqrt(d2);
-        const sy = Math.sin(yaw);
-        const cy = Math.cos(yaw);
-        const facing = -(dx * sy + dz * cy) / d;
-        const k = (Math.min(1, (d - 40) / 80) / (1 + (d / 2000) ** 2)) * ease(dip);
-        const size = Math.max(0.6, d * pxAt1m * 3);
-        const spec = BODY_SPECS[c.kind];
-        for (let e = 0; e < 2; e++) {
-          const front = e === 0;
-          const w = k * (0.3 + 0.7 * flareFacing(front ? facing : -facing));
-          const lz = front ? spec.zFront + 0.3 : spec.zRear - 0.3;
-          const ly = y + (front ? spec.lamps[0] : spec.lamps[1]);
-          for (let s = -1; s <= 1; s += 2) {
-            const lx = s * spec.lampX[front ? 0 : 1];
-            if (front) addFlare(x + lx * cy + lz * sy, ly, z - lx * sy + lz * cy, size, 4.4 * w, 4.1 * w, 3.6 * w);
-            else addFlare(x + lx * cy + lz * sy, ly, z - lx * sy + lz * cy, size, 3.4 * w, 0.16 * w, 0.1 * w);
-          }
+        const forwardDot = dx * fwd.x + dz * fwd.z;
+        const effDist = d + Math.max(0, 5.0 - forwardDot) * 3.2;
+        if (effDist < HWY_LIGHT_DIST) {
+          c._d2 = d2;
+          c._effDist = effDist;
+          c._mesh = mesh;
+          c._slot = slot;
+          c._brake = brake;
+          hwyLitCars[hwyLitCount++] = c;
         }
       }
-      if (near) for (const kind of KINDS) meshes[kind][0].userData.nearShadow = meshes[kind][0].count;
+
+      // Flares (from 40 m out, full by 120 m): sprites just off the lamp faces, white at the front and red at the back,
+      // brightest seen head-on / from behind, dimmed by haze
+      if (!flaresOn || d2 < 1600 || dip < 1) continue;
+      const d = Math.sqrt(d2);
+      const sy = Math.sin(yaw);
+      const cy = Math.cos(yaw);
+      const facing = -(dx * sy + dz * cy) / d;
+      const k = (Math.min(1, (d - 40) / 80) / (1 + (d / 2000) ** 2)) * ease(dip);
+      const size = Math.max(0.6, d * pxAt1m * 3);
+      const spec = BODY_SPECS[c.kind];
+      for (let e = 0; e < 2; e++) {
+        const front = e === 0;
+        const w = k * (0.3 + 0.7 * flareFacing(front ? facing : -facing));
+        const lz = front ? spec.zFront + 0.3 : spec.zRear - 0.3;
+        const ly = y + (front ? spec.lamps[0] : spec.lamps[1]);
+        for (let s = -1; s <= 1; s += 2) {
+          const lx = s * spec.lampX[front ? 0 : 1];
+          if (front) addFlare(x + lx * cy + lz * sy, ly, z - lx * sy + lz * cy, size, 4.4 * w, 4.1 * w, 3.6 * w);
+          else addFlare(x + lx * cy + lz * sy, ly, z - lx * sy + lz * cy, size, 3.4 * w, 0.16 * w, 0.1 * w);
+        }
+      }
     }
     // Upload just the instances in use (the buffers hold every car of the kind), and nothing for empty meshes, which
     // are hidden too (an empty instanced mesh still costs a render object update in every pass). They stay visible

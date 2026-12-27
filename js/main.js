@@ -2,7 +2,6 @@ import * as THREE from 'three/webgpu';
 import { pass, mrt, output, normalView, positionView, metalness, roughness, vec2, smoothstep } from 'three/tsl';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { createPostProcessing } from './post-processing.js';
-import { streetLights } from './tsl-materials.js';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { getLocationLabel, isTypingInField, ROADS, NYC_LANDMARKS, TELEPORT_LOCATIONS } from './city-config.js';
 import { buildCityGrid } from './city-grid.js';
@@ -187,22 +186,10 @@ async function initApp() {
   markInit('controllers');
 
   // Island-wide static geometry: only what can be seen is drawn (scene-culling.js)
-  const cullingRoots = ['ManhattanCityGrid', 'ManhattanCityBlocks', 'ManhattanStreetDetails', 'ManhattanLandmarks', 'Boroughs', 'RoadMarkings']
+  const cullingRoots = ['ManhattanCityGrid', 'ManhattanCityBlocks', 'ManhattanStreetDetails', 'ManhattanLandmarks', 'Boroughs']
     .map((name) => scene.getObjectByName(name))
     .filter(Boolean);
-  setupSceneCulling(scene, cullingRoots, lightingSystem.sunLight.shadow, {
-    handheld,
-    sun: lightingSystem.sunLight,
-    movers: [
-      { list: trafficSystem.cars, radius: 3.2, height: 2.2 },
-      { list: trafficSystem.buses, radius: 7, height: 3.8 },
-      { list: trafficSystem.peds, radius: 1.3, height: 2.3 },
-      { list: highwayTraffic.cars, radius: 4, height: 2.5 }
-    ]
-  });
-  for (const { group } of [trafficSystem, highwayTraffic]) {
-    group.traverse((o) => { if (o.castShadow && o.isMesh) lightingSystem.sunLight.shadow.partial.push(o); });
-  }
+  setupSceneCulling(scene, cullingRoots, lightingSystem.sunLight.shadow, { handheld, sun: lightingSystem.sunLight });
 
   // Initialize static world matrices once, including the chunks and shadow proxies created above.
   // Crowd, tree and building-detail animation changes instance/pose buffers, not Object3D transforms.
@@ -234,52 +221,43 @@ async function initApp() {
   const scenePass = pass(scene, cameraSystem.camera);
   // The multisampled colour attachments (output, normal, metalRough) only need resolving, never storing: discarding
   // them spares the GPU writing 3 x 4 samples per pixel to memory every frame (transient, memoryless attachments where
-  // the browser supports them). The multisampled depth stays stored where SSR reads it.
+  // the browser supports them). The multisampled depth stays stored: SSR reads it.
   scenePass.renderTarget.storeMultisampledColorBuffer = false;
-  // On a phone or tablet there are none: they take a screenful of normals and one of metalness to draw along with the
-  // colour, four samples a pixel each, and passes of their own, for streaks in the wet road a few pixels wide.
+  const ssrFade = smoothstep(360.0, 180.0, positionView.z.negate());
+  const maxSSRRoughness = 0.75;
+  const sceneMRT = mrt({
+    output: output,
+    normal: normalView,
+    metalRough: vec2(roughness.lessThan(maxSSRRoughness).select(metalness.mul(ssrFade), 0), roughness)
+  });
+  sceneMRT.setBlendMode('normal', new THREE.BlendMode(THREE.MaterialBlending));
+  sceneMRT.setBlendMode('metalRough', new THREE.BlendMode(THREE.MaterialBlending));
+  scenePass.setMRT(sceneMRT);
+
   const scenePassColor = scenePass.getTextureNode('output');
-  let sceneMRT = null;
-  let reflections = null;
-  if (handheld) {
-    scenePass.renderTarget.storeMultisampledDepthBuffer = false; // nothing reads it
-  } else {
-    const ssrFade = smoothstep(360.0, 180.0, positionView.z.negate());
-    const maxSSRRoughness = 0.75;
-    sceneMRT = mrt({
-      output: output,
-      normal: normalView,
-      metalRough: vec2(roughness.lessThan(maxSSRRoughness).select(metalness.mul(ssrFade), 0), roughness)
-    });
-    sceneMRT.setBlendMode('normal', new THREE.BlendMode(THREE.MaterialBlending));
-    sceneMRT.setBlendMode('metalRough', new THREE.BlendMode(THREE.MaterialBlending));
-    scenePass.setMRT(sceneMRT);
+  const scenePassDepth = scenePass.getTextureNode('depth');
+  const scenePassNormal = scenePass.getTextureNode('normal');
+  const scenePassMetalRough = scenePass.getTextureNode('metalRough');
 
-    const scenePassDepth = scenePass.getTextureNode('depth');
-    const scenePassNormal = scenePass.getTextureNode('normal');
-    const scenePassMetalRough = scenePass.getTextureNode('metalRough');
+  const ssrPass = ssr(scenePassColor, scenePassDepth, scenePassNormal, {
+    metalnessNode: scenePassMetalRough.r,
+    roughnessNode: scenePassMetalRough.g,
+    camera: cameraSystem.camera
+  });
+  ssrPass.resolutionScale = 0.5;
+  ssrPass.blurQuality = 1;
+  ssrPass.maxDistance.value = 42;
+  ssrPass.thickness.value = 0.85;
+  // Fewer coarse steps, then refine detected hits to keep reflection edges precise.
+  ssrPass.quality.value = 0.25;
+  ssrPass.binaryRefine = true;
+  ssrPass.intensity.value = 0.50;
+  ssrPass.screenEdgeFadeBlack = true;
 
-    const ssrPass = ssr(scenePassColor, scenePassDepth, scenePassNormal, {
-      metalnessNode: scenePassMetalRough.r,
-      roughnessNode: scenePassMetalRough.g,
-      camera: cameraSystem.camera
-    });
-    ssrPass.resolutionScale = 0.5;
-    ssrPass.blurQuality = 1;
-    ssrPass.maxDistance.value = 42;
-    ssrPass.thickness.value = 0.85;
-    // Fewer coarse steps, then refine detected hits to keep reflection edges precise.
-    ssrPass.quality.value = 0.25;
-    ssrPass.binaryRefine = true;
-    ssrPass.intensity.value = 0.50;
-    ssrPass.screenEdgeFadeBlack = true;
-
-    // Roughness mip blur must not spread reflections back onto matte or nonreflective surfaces.
-    const reflectionMask = scenePassMetalRough.r.greaterThan(0).select(smoothstep(maxSSRRoughness, 0.55, scenePassMetalRough.g), 0);
-    reflections = ssrPass.mul(reflectionMask);
-  }
-  const colorGrade = createPostProcessing(renderer, scenePassColor, reflections, { handheld });
-  if (colorGrade.lights) streetLights.value = colorGrade.lights; // (before anything is compiled)
+  // Roughness mip blur must not spread reflections back onto matte or nonreflective surfaces.
+  const reflectionMask = scenePassMetalRough.r.greaterThan(0).select(smoothstep(maxSSRRoughness, 0.55, scenePassMetalRough.g), 0);
+  const reflections = ssrPass.mul(reflectionMask);
+  const colorGrade = createPostProcessing(renderer, scenePassColor, reflections);
   const renderPipeline = new THREE.RenderPipeline(renderer, colorGrade.outputNode);
 
   // 6. Wire UI Controls (Strictly using safe DOM APIs: textContent, classList, addEventListener)
@@ -775,7 +753,6 @@ async function initApp() {
       }
     }
     streetDetails.signalClock.value = elapsed;
-    if (warmedUp) updateSceneCulling(cameraSystem.camera); // the warm-up frame draws a piece of everything
     trafficSystem.update(
       dt,
       elapsed,
@@ -796,6 +773,7 @@ async function initApp() {
     lightingSystem.update(cameraSystem.currentPos);
     mapSystem.update();
     audioSystem.update(dt, elapsed, cameraSystem.camera, lightingSystem.activePresetId === 'midnight');
+    if (warmedUp) updateSceneCulling(cameraSystem.camera); // the warm-up frame draws a piece of everything
     // Traffic collisions can move the player after controller updates; finalize moving hierarchies here.
     for (const root of dynamicRoots) root.updateMatrixWorld();
 

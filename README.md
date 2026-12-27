@@ -376,21 +376,12 @@ A phone has no fan, so on touch screens the game does less where that doesn't sh
 - the sun's shadows (`js/sun-shadows.js`) are drawn at half the detail (1536 x 1536 for each of the near and far maps, still
   finer than the picture), the far map only every fourth frame, or as soon as the view leaves what it covers, and lamp posts,
   signals and other small props cast shadows only into the near one (`NEAR_SHADOW_SIZE` in `js/scene-culling.js`);
-- there are no screen space reflections, which take two more screenfuls of picture (normals and metalness) and passes of
-  their own. Wet streets mirror the blurred picture of the bright lights that the glow makes anyway (`mirroredLights` in
-  `js/tsl-materials.js`);
-- the glow round lights takes five small passes rather than twelve, for the same look (`js/glow.js`);
 - the panels are plain tinted glass, without the blur worked out afresh from the city behind them every frame.
 
 On every device only the part of the city that can be seen is drawn (`js/scene-culling.js`). The map is split into 64 m
 squares, and those outside the view or behind the buildings are left out each frame: the buildings' own boxes make up
 a skyline round the camera (`js/skyline.js`), and what's behind them and below it is hidden. Lamp posts and signals turn to
-simpler shapes some way off (`mesh.userData.farGeometry`). Ledges, water towers, fire escapes, awnings and road markings
-are part of it too, and cars and people behind the buildings aren't drawn either. Each shadow map draws only what can
-cast a shadow into the part of the view it covers. That's about a tenth of the vertices, in a third of the draws.
-
-People far off or out of sight are stepped every second to fourth frame, by the time gone by (`framesApart` in
-`js/pedestrian-system.js`).
+simpler shapes some way off (`mesh.userData.farGeometry`). That's about a sixth of the vertices, in under half the draws.
 
 On every device the shadow maps hold no colour picture (nothing looks at it) and take one pass each, and the city isn't
 drawn while the full map covers it.
