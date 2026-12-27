@@ -92,6 +92,35 @@ test('the near shadow cascade draws no more of a mesh than its first part, which
   assert.deepEqual(state(), before);
 });
 
+test('the ball the near shadow cascade covers tells what can cast into it: across the sun, and not beyond', () => {
+  class Vector3 {
+    constructor(x, y, z) { Object.assign(this, { x, y, z }); }
+    set(x, y, z) { return Object.assign(this, { x, y, z }); }
+    copy({ x, y, z }) { return this.set(x, y, z); }
+    dot(b) { return this.x * b.x + this.y * b.y + this.z * b.z; }
+    lengthSq() { return this.dot(this); }
+    normalize() { const l = Math.sqrt(this.lengthSq()) || 1; return this.set(this.x / l, this.y / l, this.z / l); }
+    crossVectors(a, b) { return this.set(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x); }
+    distanceToSquared(b) { return (this.x - b.x) ** 2 + (this.y - b.y) ** 2 + (this.z - b.z) ** 2; }
+    distanceTo(b) { return Math.sqrt(this.distanceToSquared(b)); }
+  }
+  const shadows = readFileSync(join(__dirname, '../js/sun-shadows.js'), 'utf8');
+  const LitBall = vm.runInNewContext(`(${shadows.match(/class LitBall \{[^]*?\n\}/)[0]})`, { THREE: { Vector3 } });
+  const at = (x, y, z) => new Vector3(x, y, z);
+  const ball = new LitBall().set(at(1, 1, 0), at(0, 0, 0), 50); // the sun halfway up in the east
+  assert.equal(ball.shadedBy(0, 0, 0, 1), true);
+  assert.equal(ball.shadedBy(300, 300, 0, 1), true); // a tower's top far off, right towards the sun
+  assert.equal(ball.shadedBy(300, 0, 0, 1), false); // its foot casts short of the ball
+  assert.equal(ball.shadedBy(-100, -100, 0, 1), false); // beyond it
+  assert.equal(ball.shadedBy(0, 0, 60, 1), false); // beside it
+  assert.equal(ball.shadedBy(0, 0, 60, 11), true); // ...but for its size
+  assert.equal(ball.shadedByBounds([290, 310, 0, 310, -5, 5]), true);
+  const smaller = new LitBall().set(at(1, 1, 0), at(20, 0, 0), 25);
+  assert.equal(ball.holds(smaller), true);
+  assert.equal(ball.holds(smaller.set(at(1, 1, 0), at(30, 0, 0), 25)), false);
+  assert.equal(ball.holds(smaller.set(at(1, 2, 0), at(0, 0, 0), 25)), false); // the sun has moved
+});
+
 function sparkHarness(updates = 3) {
   const sparks = Array.from({ length: 120 }, () => ({ life: 0 }));
   const writes = [];

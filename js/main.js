@@ -199,6 +199,7 @@ async function initApp() {
       { list: highwayTraffic.cars, radius: 4, height: 2.5 }
     ]
   });
+  lightingSystem.sunLight.shadow.partial.push(...cityBlocks.detailCasters);
   for (const { group } of [trafficSystem, highwayTraffic]) {
     group.traverse((o) => { if (o.isMesh && o.castShadow) lightingSystem.sunLight.shadow.partial.push(o); });
   }
@@ -724,6 +725,8 @@ async function initApp() {
   let fpsTimer = 0;
   let nextPlayerSave = 0;
   let warmedUp = false; // see the first frame below
+  const { sunLight } = lightingSystem;
+  const shadowView = { camera: cameraSystem.camera, shadow: sunLight.shadow, sun: sunLight.position };
   const cameraTarget = new THREE.Vector3();
 
   if (elFps) elFps.textContent = '60';
@@ -780,7 +783,7 @@ async function initApp() {
       nextPlayerSave = now + 5000;
     }
     if (boroughs.update) boroughs.update(elapsed); // Roosevelt Island Tramway cabins
-    cityBlocks.update(cameraSystem.currentPos.x, cameraSystem.currentPos.z);
+    cityBlocks.update(cameraSystem.currentPos.x, cameraSystem.currentPos.z, false, warmedUp ? shadowView : null);
     if (cityBlocks.updateLights) cityBlocks.updateLights(cameraSystem.camera);
     if (streetDetails.update) streetDetails.update(cameraSystem.camera);
     lightingSystem.update(cameraSystem.currentPos);

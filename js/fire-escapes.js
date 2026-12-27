@@ -201,6 +201,10 @@ export function createFireEscapes(group) {
   const counts = [0, 0];
   let total = 0, nearFloors = 0, farCount = 0;
   return {
+    far,
+    get farCount() {
+      return farCount;
+    },
     begin() {
       total = nearFloors = farCount = counts[0] = counts[1] = 0;
     },

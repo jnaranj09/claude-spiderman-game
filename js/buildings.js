@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createFireEscapes } from './fire-escapes.js';
+import { LitBall } from './sun-shadows.js';
 import {
   Fn,
   float,
@@ -2367,6 +2368,15 @@ function buildCityBlocks(scene) {
   }
 
   const activeAwnings = [];
+
+  // Those that cast shadows: once `lit` is known (what the near cascade can cover from where the camera is, see update),
+  // the ones that can cast into it come first, and it draws only them (sun-shadows.js)
+  const detailCasters = [corniceInst, legsInst, barrelInst, coneInst, hvacInst, fireEscapeSystem.far, awningInst, shedInst];
+  const NEAR_ROOM = 40; // m the camera may go before that no longer holds; all are drawn from there to the next streaming
+  const lit = new LitBall();
+  const needed = new LitBall();
+  let isLit = false;
+  let signsGiven = 0;
   const spotCandidates = [];
 
   // ============================================================================
@@ -2384,7 +2394,13 @@ function buildCityBlocks(scene) {
     attribute.needsUpdate = true;
   }
 
-  function update(focusX, focusZ, force = false) {
+  // `view`: { camera, shadow, sun }, once all there is has been drawn once (its shaders compiled)
+  function update(focusX, focusZ, force = false, view = null) {
+    if (view) {
+      const depth = view.shadow._cascadeData[0].y;
+      if (!isLit) force = true;
+      else if (!lit.holds(needed.around(view.camera, view.sun, depth, 0))) for (const m of detailCasters) m.userData.nearShadow = undefined;
+    }
     const dx = focusX - lastStreamX;
     const dz = focusZ - lastStreamZ;
     if (!force && (dx * dx + dz * dz) < 324) {
@@ -2410,83 +2426,102 @@ function buildCityBlocks(scene) {
     let awningCount = 0;
     let shedCount = 0;
     const signCounts = signInsts.map(() => 0);
+    if (view) {
+      lit.around(view.camera, view.sun, view.shadow._cascadeData[0].y, NEAR_ROOM);
+      isLit = true;
+    }
+    const passes = isLit ? [true, false] : [null];
 
-    for (let bIdx = 0; bIdx < nearbyBlocks.length; bIdx++) {
-      const blk = nearbyBlocks[bIdx];
-      // every piece of a block turned into a frontage frame shares its turn (see placeInFrame)
-      dummy.rotation.set(0, blk.ry || 0, 0);
-      const collectNearLights = bIdx < 20;
+    for (const near of passes) {
+      const later = (x, y, z, r) => near !== null && lit.shadedBy(x, y, z, r) !== near; // (or done already)
+      for (let bIdx = 0; bIdx < nearbyBlocks.length; bIdx++) {
+        const blk = nearbyBlocks[bIdx];
+        // every piece of a block turned into a frontage frame shares its turn (see placeInFrame)
+        dummy.rotation.set(0, blk.ry || 0, 0);
+        const collectNearLights = bIdx < 20;
 
-      // 1. Stone cornices & setback ledges, hung just below their roof line (top 0.1h under it, so no two ledges or
-      //    roofs share a plane) so roofs & terraces keep their own roofing instead of a stone lid
-      for (let i = 0; i < blk.cornices.length && corniceCount < MAX_CORNICES; i++) {
-        const c = blk.cornices[i];
-        dummy.position.set(c.x, c.y - c.h * 0.6, c.z);
-        dummy.scale.set(c.w, c.h, c.d);
-        dummy.updateMatrix();
-        corniceInst.setMatrixAt(corniceCount++, dummy.matrix);
-      }
-
-      // 2. Rooftop cedar water towers
-      for (let i = 0; i < blk.waterTowers.length && wtCount < MAX_WATER_TOWERS; i++) {
-        const wt = blk.waterTowers[i];
-        dummy.scale.set(1, 1, 1);
-
-        dummy.position.set(wt.x, wt.y + 1.3, wt.z);
-        dummy.updateMatrix();
-        legsInst.setMatrixAt(wtCount, dummy.matrix);
-
-        dummy.position.set(wt.x, wt.y + 4.2, wt.z);
-        dummy.updateMatrix();
-        barrelInst.setMatrixAt(wtCount, dummy.matrix);
-
-        dummy.position.set(wt.x, wt.y + 6.7, wt.z);
-        dummy.updateMatrix();
-        coneInst.setMatrixAt(wtCount, dummy.matrix);
-        wtCount++;
-      }
-
-      // 3. Rooftop HVAC & mechanical bulkheads
-      for (let i = 0; i < blk.hvacUnits.length && hvacCount < MAX_HVAC; i++) {
-        const u = blk.hvacUnits[i];
-        dummy.position.set(u.x, u.y + u.h * 0.5, u.z);
-        dummy.scale.set(u.w, u.h, u.d);
-        dummy.updateMatrix();
-        hvacInst.setMatrixAt(hvacCount++, dummy.matrix);
-      }
-
-      // 4. Wrought-iron fire escapes
-      for (const fe of blk.fireEscapes) fireEscapeSystem.add(fe, focusX, focusZ);
-
-      // 5. Retail awnings & illuminated storefront fascia signs
-      for (let i = 0; i < blk.awnings.length && awningCount < MAX_AWNINGS; i++) {
-        const a = blk.awnings[i];
-        dummy.position.set(a.x, a.y, a.z);
-        dummy.scale.set(a.w, 0.75, a.d);
-        dummy.updateMatrix();
-        awningInst.setMatrixAt(awningCount, dummy.matrix);
-        awningInst.setColorAt(awningCount, awningPalette[a.colorIdx % awningPalette.length]);
-
-        const themeIdx = awningCount % signInsts.length;
-        if (signCounts[themeIdx] < MAX_SIGNS_PER_THEME) {
-          dummy.position.set(a.x, 4.68, a.z);
-          dummy.scale.set(0.28, 0.86, a.d * 0.92);
+        // 1. Stone cornices & setback ledges, hung just below their roof line (top 0.1h under it, so no two ledges or
+        //    roofs share a plane) so roofs & terraces keep their own roofing instead of a stone lid
+        for (let i = 0; i < blk.cornices.length && corniceCount < MAX_CORNICES; i++) {
+          const c = blk.cornices[i];
+          if (later(c.x, c.y, c.z, Math.hypot(c.w, c.h, c.d) / 2 + 1)) continue;
+          dummy.position.set(c.x, c.y - c.h * 0.6, c.z);
+          dummy.scale.set(c.w, c.h, c.d);
           dummy.updateMatrix();
-          signInsts[themeIdx].setMatrixAt(signCounts[themeIdx]++, dummy.matrix);
+          corniceInst.setMatrixAt(corniceCount++, dummy.matrix);
         }
-        if (collectNearLights) {
-          activeAwnings.push({ a, themeIdx, ry: blk.ry || 0 });
-        }
-        awningCount++;
-      }
 
-      // 6. Sidewalk construction sheds
-      for (let i = 0; i < blk.scaffoldSheds.length && shedCount < MAX_SHEDS; i++) {
-        const s = blk.scaffoldSheds[i];
-        dummy.position.set(s.x, s.y + 3.6, s.z);
-        dummy.scale.set(s.w, 0.85, s.d);
-        dummy.updateMatrix();
-        shedInst.setMatrixAt(shedCount++, dummy.matrix);
+        // 2. Rooftop cedar water towers
+        for (let i = 0; i < blk.waterTowers.length && wtCount < MAX_WATER_TOWERS; i++) {
+          const wt = blk.waterTowers[i];
+          if (later(wt.x, wt.y + 4, wt.z, 5)) continue;
+          dummy.scale.set(1, 1, 1);
+
+          dummy.position.set(wt.x, wt.y + 1.3, wt.z);
+          dummy.updateMatrix();
+          legsInst.setMatrixAt(wtCount, dummy.matrix);
+
+          dummy.position.set(wt.x, wt.y + 4.2, wt.z);
+          dummy.updateMatrix();
+          barrelInst.setMatrixAt(wtCount, dummy.matrix);
+
+          dummy.position.set(wt.x, wt.y + 6.7, wt.z);
+          dummy.updateMatrix();
+          coneInst.setMatrixAt(wtCount, dummy.matrix);
+          wtCount++;
+        }
+
+        // 3. Rooftop HVAC & mechanical bulkheads
+        for (let i = 0; i < blk.hvacUnits.length && hvacCount < MAX_HVAC; i++) {
+          const u = blk.hvacUnits[i];
+          if (later(u.x, u.y + u.h * 0.5, u.z, Math.hypot(u.w, u.h, u.d) / 2)) continue;
+          dummy.position.set(u.x, u.y + u.h * 0.5, u.z);
+          dummy.scale.set(u.w, u.h, u.d);
+          dummy.updateMatrix();
+          hvacInst.setMatrixAt(hvacCount++, dummy.matrix);
+        }
+
+        // 4. Wrought-iron fire escapes
+        for (const fe of blk.fireEscapes) {
+          if (!later(fe.x, fe.y + fe.h / 2, fe.z, fe.h / 2 + 6)) fireEscapeSystem.add(fe, focusX, focusZ);
+        }
+
+        // 5. Retail awnings & illuminated storefront fascia signs
+        for (let i = 0; i < blk.awnings.length && awningCount < MAX_AWNINGS; i++) {
+          const a = blk.awnings[i];
+          if (later(a.x, a.y, a.z, Math.hypot(a.w, a.d) / 2 + 1)) continue;
+          dummy.position.set(a.x, a.y, a.z);
+          dummy.scale.set(a.w, 0.75, a.d);
+          dummy.updateMatrix();
+          awningInst.setMatrixAt(awningCount, dummy.matrix);
+          awningInst.setColorAt(awningCount, awningPalette[a.colorIdx % awningPalette.length]);
+
+          const themeIdx = (a.sign ??= signsGiven++ % signInsts.length); // (a shop keeps its sign)
+          if (signCounts[themeIdx] < MAX_SIGNS_PER_THEME) {
+            dummy.position.set(a.x, 4.68, a.z);
+            dummy.scale.set(0.28, 0.86, a.d * 0.92);
+            dummy.updateMatrix();
+            signInsts[themeIdx].setMatrixAt(signCounts[themeIdx]++, dummy.matrix);
+          }
+          if (collectNearLights) {
+            activeAwnings.push({ a, themeIdx, ry: blk.ry || 0 });
+          }
+          awningCount++;
+        }
+
+        // 6. Sidewalk construction sheds
+        for (let i = 0; i < blk.scaffoldSheds.length && shedCount < MAX_SHEDS; i++) {
+          const s = blk.scaffoldSheds[i];
+          if (later(s.x, s.y + 3.6, s.z, Math.hypot(s.w, s.d) / 2 + 1)) continue;
+          dummy.position.set(s.x, s.y + 3.6, s.z);
+          dummy.scale.set(s.w, 0.85, s.d);
+          dummy.updateMatrix();
+          shedInst.setMatrixAt(shedCount++, dummy.matrix);
+        }
+      }
+      if (near === true) {
+        const counts = [corniceCount, wtCount, wtCount, wtCount, hvacCount, fireEscapeSystem.farCount, awningCount, shedCount];
+        detailCasters.forEach((m, i) => { m.userData.nearShadow = counts[i]; });
       }
     }
     dummy.rotation.set(0, 0, 0);
@@ -2596,7 +2631,8 @@ function buildCityBlocks(scene) {
     quadtree,
     allBlocks,
     update,
-    updateLights
+    updateLights,
+    detailCasters
   };
 }
 

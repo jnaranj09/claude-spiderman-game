@@ -18,6 +18,7 @@ import * as THREE from 'three/webgpu';
 // 4. Of the cars and people (`movers`), it tells traffic.js which can't be seen for the buildings (`hidden`), and whose
 //    shadow the near cascade needs (`nearShadow`).
 
+import { LitBall } from './sun-shadows.js';
 import { Skyline, solidBoxes, SKYLINE_STEP, SKYLINE_RINGS } from './skyline.js';
 
 const SHADOW_PROXY_LAYER = 3; // seen by both shadow cascades
@@ -30,7 +31,9 @@ const CULL_MIN = 300;
 const CULL_MAX = 2000; // beyond this the props are kept at any distance
 const LOD_DISTANCE = 110; // m
 const HANDHELD_LOD_DISTANCE = 60;
-const PROXY_CELL = 500; // the far cascade spans ~400 m at street level: a cascade sees a few cells
+const PROXY_CELL = 250; // m: smaller ones are far fewer vertices, but more draws (the near cascade spans ~130 m, the far ~400)
+const DISTRICT = 1000; // m: squares of those cells
+const DISTRICT_ROOM = 150; // m beyond what the shadows reach: the far cascade is kept for a few frames, and drawn wider
 const CELL = 64; // m: a square of the map
 const BLOCK = 8; // squares along a side of the larger squares that far-away parts are checked by
 const FAR = 900; // m from which they are, and from which other objects may be hidden
@@ -386,6 +389,7 @@ function setupSceneCulling(scene, roots, shadow = null, { handheld = false, sun 
   }
   const map = new CityMap(sources);
   const pools = [];
+  const districts = new Map(); // square -> { group, bounds }: the stand-ins in it
   const casters = [];
   const poolOf = (mesh, source) => {
     if (!source.starts) {
@@ -533,7 +537,16 @@ function setupSceneCulling(scene, roots, shadow = null, { handheld = false, sun 
       const kind = mesh.material.uuid + (mesh.isInstancedMesh ? ':i' : ':m');
       if (firstProxy.has(kind)) mesh.userData.sharesPipelineWith = firstProxy.get(kind);
       else firstProxy.set(kind, mesh);
-      scene.add(mesh);
+      const { center, radius } = mesh.boundingSphere || mesh.geometry.boundingSphere;
+      const key = Math.floor(center.x / DISTRICT) + ',' + Math.floor(center.z / DISTRICT);
+      let district = districts.get(key);
+      if (!district) {
+        districts.set(key, (district = { group: new THREE.Group(), bounds: EMPTY.slice() }));
+        district.group.name = 'ShadowDistrict';
+        scene.add(district.group);
+      }
+      unite(district.bounds, 0, center.x - radius, center.x + radius, center.y - radius, center.y + radius, center.z - radius, center.z + radius);
+      district.group.add(mesh);
     };
     for (const entry of instancedBySig.values()) {
       for (const list of entry.cells.values()) {
@@ -579,6 +592,7 @@ function setupSceneCulling(scene, roots, shadow = null, { handheld = false, sun 
     distances: new Float32Array(map.count),
     rings: Array.from({ length: SKYLINE_RINGS }, () => []),
     inside: [], // the larger squares in the view
+    districts: [...districts.values()],
     movers, moved: [], // those in the view, their bounds, and by ring
     movedBounds: new Float32Array(6 * movers.reduce((n, { list }) => n + list.length, 0)),
     movedRings: Array.from({ length: SKYLINE_RINGS }, () => []),
@@ -615,35 +629,23 @@ const _view = new THREE.Matrix4();
 const _forward = new THREE.Vector3();
 const _sun = new THREE.Vector3(0, 1, 0);
 
-// What the near cascade covers of the view, as a ball of space the sun shines on
-const _across = new THREE.Vector3(1, 0, 0); // directions square to the sun's: a level one, and one up from it
-const _up = new THREE.Vector3(0, 0, 1);
-const nearLit = { radius: 0, across: 0, up: 0, sun: 0 };
+// What the near cascade covers of the view
+const nearLit = new LitBall();
 function coverNear(camera, depth) {
-  _across.set(_sun.z, 0, -_sun.x);
-  if (_across.lengthSq() < 1e-6) _across.set(1, 0, 0);
-  _up.crossVectors(_sun, _across.normalize());
   const e = camera.projectionMatrix.elements;
   const spread = Math.hypot(1 / e[0], 1 / e[5]);
   const middle = Math.min(1, (1 + spread * spread) / 2) * depth;
   camera.getWorldDirection(_forward);
   _a.copy(camera.position).addScaledVector(_forward, middle);
-  nearLit.radius = Math.hypot(depth - middle, depth * spread) + SHADOW_ROOM;
-  nearLit.across = _a.dot(_across);
-  nearLit.up = _a.dot(_up);
-  nearLit.sun = _a.dot(_sun);
+  nearLit.set(_sun, _a, Math.hypot(depth - middle, depth * spread) + SHADOW_ROOM);
 }
 
-// Whether anything within bounds `i` of `b` can cast a shadow into it: whatever comes across it seen from the sun, and
-// isn't beyond it
-function shadesNear(b, i) {
-  const o = i * 6;
-  const hx = (b[o + 1] - b[o]) / 2, hy = (b[o + 3] - b[o + 2]) / 2, hz = (b[o + 5] - b[o + 4]) / 2;
-  const x = b[o] + hx, y = b[o + 2] + hy, z = b[o + 4] + hz;
-  const r = nearLit.radius;
-  return Math.abs(x * _across.x + z * _across.z - nearLit.across) < r + hx * Math.abs(_across.x) + hz * Math.abs(_across.z) &&
-    Math.abs(x * _up.x + y * _up.y + z * _up.z - nearLit.up) < r + hx * Math.abs(_up.x) + hy * Math.abs(_up.y) + hz * Math.abs(_up.z) &&
-    x * _sun.x + y * _sun.y + z * _sun.z - nearLit.sun > -r - hx * Math.abs(_sun.x) - hy * Math.abs(_sun.y) - hz * Math.abs(_sun.z);
+// The stand-ins of the big static casters for either cascade, a district at a time: those too far off to cast into the
+// view, whichever way it turns, aren't even gone through
+const farLit = new LitBall();
+function updateDistricts(camera) {
+  farLit.around(camera, _sun, state.shadow?._cascadeData?.[1]?.y || SHADOW_FAR, DISTRICT_ROOM);
+  for (const { group, bounds } of state.districts) group.visible = farLit.shadedByBounds(bounds);
 }
 
 // The view's four sides, as planes facing in
@@ -722,6 +724,7 @@ function updateSceneCulling(camera) {
   // Cars and people, with the ground their shadows fall on
   if (state.sun) _sun.copy(state.sun.position).normalize();
   coverNear(camera, state.shadow?._cascadeData?.[0]?.y || 100);
+  updateDistricts(camera);
   moved.length = 0;
   for (const { list, radius, height } of state.movers) {
     const shade = -Math.min(30, height / Math.max(0.05, _sun.y));
@@ -740,7 +743,7 @@ function updateSceneCulling(camera) {
       movedBounds[o + 3] = py + height;
       movedBounds[o + 4] = pz - radius + Math.min(0, sz);
       movedBounds[o + 5] = pz + radius + Math.max(0, sz);
-      it.nearShadow = shadesNear(movedBounds, i);
+      it.nearShadow = nearLit.shadedByBounds(movedBounds, i);
       moved.push(it);
       movedRings[ringOf(distanceTo(movedBounds, i, x, z))].push(i);
     }

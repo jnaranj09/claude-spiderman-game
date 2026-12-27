@@ -13,7 +13,7 @@ import { SunShadowNode } from 'three/addons/lights/SunShadowNode.js';
 // 2. The far cascade can be kept for a few frames (`farFrames`). It's drawn a little wider than the view needs, and
 //    again as soon as the view leaves what was drawn, however soon that is: no turn is fast enough to see its edge.
 // 3. The near cascade draws only as much of a mesh as its shadows need (`partial` meshes, the first `userData.nearShadow`
-//    of their instances): traffic.js puts the cars and people near enough first.
+//    of their instances): traffic.js puts the cars and people near enough first, and buildings.js the rooftops' details.
 
 const FAR = 1;
 const FAR_MARGIN = 1.12; // how much wider the kept cascade is drawn than the view needs
@@ -26,6 +26,57 @@ const COLOR_MAPS = Number.parseInt(THREE.REVISION, 10) >= 187 ? 0 : 1;
 const _toLight = new THREE.Quaternion();
 const _offset = new THREE.Vector3();
 const _center = new THREE.Vector3();
+
+// A ball of space the sun shines on, to tell what can cast a shadow into it: whatever comes across it seen from the sun,
+// and isn't beyond it
+class LitBall {
+  constructor() {
+    this.sun = new THREE.Vector3(0, 1, 0); // towards it
+    this.across = new THREE.Vector3(1, 0, 0); // directions square to that: a level one, and one up from it
+    this.up = new THREE.Vector3(0, 0, 1);
+    this.center = new THREE.Vector3();
+    this.radius = 0;
+  }
+
+  set(sun, center, radius) {
+    this.sun.copy(sun).normalize();
+    this.across.set(this.sun.z, 0, -this.sun.x);
+    if (this.across.lengthSq() < 1e-6) this.across.set(1, 0, 0);
+    this.up.crossVectors(this.sun, this.across.normalize());
+    this.center.copy(center);
+    this.radius = radius;
+    return this;
+  }
+
+  // Around the camera, all it sees up to `depth` whichever way it turns, and as it goes `room` metres
+  around(camera, sun, depth, room) {
+    const e = camera.projectionMatrix.elements;
+    return this.set(sun, camera.position, depth * Math.hypot(1, 1 / e[0], 1 / e[5]) + room);
+  }
+
+  // Whether all of `ball` is in this one, under the same sun
+  holds(ball) {
+    return this.sun.distanceToSquared(ball.sun) < 1e-8 && this.center.distanceTo(ball.center) + ball.radius <= this.radius;
+  }
+
+  // Whether something at a point can, reaching `rx`, `ry` & `rz` from it along the axes
+  shadedBy(x, y, z, rx, ry = rx, rz = rx) {
+    const { sun, across, up, center, radius } = this;
+    x -= center.x;
+    y -= center.y;
+    z -= center.z;
+    return Math.abs(x * across.x + z * across.z) < radius + rx * Math.abs(across.x) + rz * Math.abs(across.z) &&
+      Math.abs(x * up.x + y * up.y + z * up.z) < radius + rx * Math.abs(up.x) + ry * Math.abs(up.y) + rz * Math.abs(up.z) &&
+      x * sun.x + y * sun.y + z * sun.z > -radius - rx * Math.abs(sun.x) - ry * Math.abs(sun.y) - rz * Math.abs(sun.z);
+  }
+
+  // ...or within bounds `i` of `b` ([min x, max x, min y, max y, min z, max z]...)
+  shadedByBounds(b, i = 0) {
+    const o = i * 6;
+    const rx = (b[o + 1] - b[o]) / 2, ry = (b[o + 3] - b[o + 2]) / 2, rz = (b[o + 5] - b[o + 4]) / 2;
+    return this.shadedBy(b[o] + rx, b[o + 2] + ry, b[o + 4] + rz, rx, ry, rz);
+  }
+}
 
 // Cuts instanced meshes down to what the near cascade needs of them. Returns what puts them back
 function nearParts(meshes) {
@@ -208,4 +259,4 @@ class CitySunLightNode extends SunLightNode {
   }
 }
 
-export { CityShadow, CityShadowNode, CitySunLightNode };
+export { LitBall, CityShadow, CityShadowNode, CitySunLightNode };
