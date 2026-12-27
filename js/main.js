@@ -20,6 +20,7 @@ import { LightingSystem } from './lighting.js';
 import { NYCMapSystem } from './nyc-map.js';
 import { setupSceneCulling, updateSceneCulling } from './scene-culling.js';
 import { CityAudioSystem } from './audio-system.js';
+import { isHandheld, FramePacer } from './device.js';
 
 // js/main.js
 // Main entry point for New York City (Midtown Manhattan) in Three.js WebGPURenderer & TSL (three.js dev, see index.html)
@@ -67,7 +68,8 @@ async function initApp() {
 
   // 2. Build Scene & Physical Atmospheric Sky / PMREM IBL / 4096x4096 Shadow Lighting
   const scene = new THREE.Scene();
-  const lightingSystem = new LightingSystem(scene, renderer);
+  const handheld = isHandheld();
+  const lightingSystem = new LightingSystem(scene, renderer, { handheld });
   markInit('lighting');
 
   if (loadingStatus) {
@@ -160,6 +162,21 @@ async function initApp() {
   let savedViewLock = false;
   try { savedViewLock = localStorage.getItem('cameraViewLocked') === '1'; } catch { /* storage unavailable */ }
   setCameraViewLock(savedViewLock);
+  // A phone draws 60 frames a second at most, however fast its screen (each one costs heat and battery), or 30 with the
+  // battery saver on: the frame counter's a button there. Computers draw as fast as their screens
+  const framePacer = new FramePacer(handheld ? 60 : 0);
+  const saverButton = document.getElementById('btn-battery-saver');
+  function setBatterySaver(on) {
+    framePacer.setLimit(on ? 30 : handheld ? 60 : 0);
+    try { localStorage.setItem('batterySaver', on ? '1' : '0'); } catch { /* storage unavailable */ }
+    if (!saverButton) return;
+    saverButton.setAttribute('aria-pressed', String(on));
+    saverButton.setAttribute('aria-label', on ? 'Battery saver on, 30 frames a second: turn off' : 'Turn on the battery saver: 30 frames a second');
+  }
+  saverButton?.addEventListener('click', () => setBatterySaver(framePacer.fps !== 30));
+  let savedSaver = false;
+  try { savedSaver = handheld && localStorage.getItem('batterySaver') === '1'; } catch { /* storage unavailable */ }
+  setBatterySaver(savedSaver);
   // pagehide also covers navigation away on mobile; preserve the context across back-forward cache restores.
   window.addEventListener('pagehide', (event) => {
     savePlayerState();
@@ -173,7 +190,7 @@ async function initApp() {
   const cullingRoots = ['ManhattanCityGrid', 'ManhattanCityBlocks', 'ManhattanStreetDetails', 'ManhattanLandmarks', 'Boroughs']
     .map((name) => scene.getObjectByName(name))
     .filter(Boolean);
-  setupSceneCulling(scene, cullingRoots, lightingSystem.sunLight.shadow);
+  setupSceneCulling(scene, cullingRoots, lightingSystem.sunLight.shadow, { nearShadows: handheld, viewCamera: cameraSystem.camera });
 
   // Initialize static world matrices once, including the chunks and shadow proxies created above.
   // Crowd, tree and building-detail animation changes instance/pose buffers, not Object3D transforms.
@@ -254,6 +271,7 @@ async function initApp() {
   touchControls.onAvailabilityChange = placeModeIndicator;
 
   const elFps = document.getElementById('hud-fps');
+  const elTouchFps = document.getElementById('touch-fps');
   const elMode = document.getElementById('hud-active-mode');
   const elCamera = document.getElementById('hud-active-camera');
   const elSpeed = document.getElementById('hud-speed');
@@ -700,6 +718,7 @@ async function initApp() {
   if (elFps) elFps.textContent = '60';
 
   renderer.setAnimationLoop((now) => {
+    if (warmedUp && !framePacer.due(now)) return;
     const rawDt = (now - lastTime) * 0.001;
     lastTime = now;
     const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
@@ -761,6 +780,7 @@ async function initApp() {
 
     // Render frame via TSL RenderPipeline (SSR + Bloom)
     if (!warmedUp) {
+      lightingSystem.sunLight.shadow.invalidate(); // (the empty frame above drew an empty far cascade)
       // First frame = pipeline warm-up behind the loading screen, for what precompileShaders() can't reach (the shadow
       // map passes): with frustum culling off, every visible material's pipelines compile now instead of stalling the
       // first time the camera turns towards it (one chunk / shadow stand-in per shared pipeline is enough)
@@ -779,7 +799,8 @@ async function initApp() {
       for (const o of culled) o.frustumCulled = true;
       markInit('warmup');
     }
-    renderPipeline.render();
+    // (the full map covers the city: nothing of it shows)
+    if (!mapSystem.isFullMapOpen || !warmedUp) renderPipeline.render();
     if (!warmedUp) {
       warmedUp = true;
       markInit('firstFrame');
@@ -814,6 +835,7 @@ async function initApp() {
         elFps.textContent = String(currentFps);
         elFps.className = currentFps >= 50 ? 'fps-ok' : currentFps >= 30 ? 'fps-warn' : 'fps-bad';
       }
+      if (elTouchFps) elTouchFps.textContent = String(currentFps);
       if (elSpeed) elSpeed.textContent = String(mph);
       if (elSpeedMeter) elSpeedMeter.style.transform = `scaleX(${Math.min(1, mph / (topSpeedMph[mode] || 80))})`;
       if (elAltitude) elAltitude.textContent = altFt.toLocaleString('en-US');

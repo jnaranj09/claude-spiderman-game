@@ -367,6 +367,20 @@ post-top globes) in `js/street-details.js`, shared by both. On top of the lamps 
 glow (the light of a whole city's windows, shopfronts and signs, `uCityGlow` in `js/tsl-materials.js`), so no stretch
 between lamps goes black.
 
+## Staying cool on a phone
+
+A phone has no fan, so on touch screens the game does less where that doesn't show:
+
+- it draws 60 frames a second at most however fast the screen, or 30 with the battery saver on: tap the frame counter
+  at the top left (`FramePacer` in `js/device.js`). Computers draw as fast as their screens;
+- the sun's shadows (`js/sun-shadows.js`) are drawn at half the detail (1536 x 1536 for each of the near and far maps, still
+  finer than the picture), the far map only every fourth frame, or as soon as the view leaves what it covers, and lamp posts,
+  signals and other small props cast shadows only into the near one (`NEAR_SHADOW_SIZE` in `js/scene-culling.js`);
+- the panels are plain tinted glass, without the blur worked out afresh from the city behind them every frame.
+
+On every device the shadow maps hold no colour picture (nothing looks at it) and take one pass each, and the city isn't
+drawn while the full map covers it.
+
 ## Tests
 
 ```sh

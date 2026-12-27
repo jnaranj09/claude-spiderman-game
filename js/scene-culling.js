@@ -13,6 +13,11 @@ import * as THREE from 'three/webgpu';
 // 3. Splits the remaining large batches into cells for view-frustum culling, keeping their full draw distance.
 
 const SHADOW_PROXY_LAYER = 3;
+// Small props that cast into the near shadow cascade only (setupSceneCulling's `nearShadows`): seen by the view camera and
+// the near cascade's, which must both have this layer on
+const NEAR_SHADOW_LAYER = 4;
+// Props smaller than this (m, see instanceSize: a lamp post is ~1.1) are no more than a texel or two of a phone's far cascade
+const NEAR_SHADOW_SIZE = 1.6;
 // Distance at which an instance of typical size s (m) is culled: about s / d * 1100 px tall on a 1300 px viewport
 const CULL_PER_METRE = 1100;
 const CULL_MIN = 300; // never closer: the shadow cascades reach ~300 m at street level
@@ -145,11 +150,17 @@ function replaceWithChunks(mesh, cell) {
 
 /**
  * Sets up the culling of the static city under `roots` (Object3Ds). `shadow` is the SunLightShadow whose cascade
- * cameras render the shadow stand-ins (none are made without it). Per-frame culling runs in updateSceneCulling().
+ * cameras render the shadow stand-ins (none are made without it). With `nearShadows` (phones) the smallest props cast no
+ * shadow in the far cascade, and `viewCamera` is set to see them. Per-frame culling runs in updateSceneCulling().
  */
-function setupSceneCulling(scene, roots, shadow = null) {
+function setupSceneCulling(scene, roots, shadow = null, { nearShadows = false, viewCamera = null } = {}) {
   scene.updateMatrixWorld(true);
   const culled = [];
+  const nearOnly = nearShadows && shadow && viewCamera;
+  if (nearOnly) {
+    viewCamera.layers.enable(NEAR_SHADOW_LAYER);
+    shadow.getCamera(0).layers.enable(NEAR_SHADOW_LAYER);
+  }
 
   // 1. Small props: chunked & distance culled
   const chunkable = [];
@@ -166,7 +177,9 @@ function setupSceneCulling(scene, roots, shadow = null) {
   for (const mesh of chunkable) {
     // unlit (glowing) props, like signal lenses & lamp bulbs, read from much further away at night
     const glow = mesh.material.isMeshBasicNodeMaterial || mesh.material.type === 'MeshBasicNodeMaterial' ? 3 : 1;
-    const cullDist = Math.max(CULL_MIN, instanceSize(mesh) * CULL_PER_METRE * glow);
+    const size = instanceSize(mesh);
+    const cullDist = Math.max(CULL_MIN, size * CULL_PER_METRE * glow);
+    if (nearOnly && mesh.castShadow && size < NEAR_SHADOW_SIZE) mesh.layers.set(NEAR_SHADOW_LAYER);
     if (cullDist > CULL_MAX) {
       largeMeshes.push(mesh);
       continue;
@@ -331,4 +344,4 @@ function updateSceneCulling(cameraPosition) {
   }
 }
 
-export { setupSceneCulling, updateSceneCulling, SHADOW_PROXY_LAYER };
+export { setupSceneCulling, updateSceneCulling, SHADOW_PROXY_LAYER, NEAR_SHADOW_LAYER };

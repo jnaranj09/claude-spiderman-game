@@ -19,7 +19,7 @@ import {
 } from 'three/tsl';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { SunLight } from 'three/addons/lights/SunLight.js';
-import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
+import { CityShadow, CitySunLightNode } from './sun-shadows.js';
 import { cityUniforms } from './tsl-materials.js';
 
 // js/lighting.js
@@ -142,16 +142,17 @@ const AMBIENT_SKY_SHARE = 1.0;
 const _skyTop = new THREE.Color();
 
 class LightingSystem {
-  constructor(scene, renderer = null) {
+  // `handheld`: on a phone or tablet the shadows are drawn at a detail its small picture can show (see sun-shadows.js)
+  constructor(scene, renderer = null, { handheld = false } = {}) {
     this.scene = scene;
     this.renderer = renderer;
     this.activePresetId = 'golden';
 
     // Assign SunLight its node implementation for WebGPURenderer (Light.registerNode since r187; r186 used the library)
     if (SunLight.registerNode) {
-      SunLight.registerNode(SunLightNode);
+      SunLight.registerNode(CitySunLightNode);
     } else if (renderer && renderer.library) {
-      renderer.library.addLight(SunLightNode, SunLight);
+      renderer.library.addLight(CitySunLightNode, SunLight);
     }
 
     this.scene.fog = new THREE.FogExp2(0xdcc5ae, 0.00024);
@@ -208,11 +209,14 @@ class LightingSystem {
     // Shines from its position vector toward the origin (no .target needed)
     this.sunLight = new SunLight(0xffca92, 5.8);
     this.sunLight.position.copy(TIME_PRESETS.golden.sunDir);
+    this.sunLight.shadow = new CityShadow();
     this.sunLight.castShadow = true;
-    // 3072x3072 per cascade = 6144x3072 2-cascade shadow atlas (an 8192x4096 one cost ~20% fps and caused hitches),
-    // 2048 where the device allows less. The near cascade spans ~0.35-80 m of the view at street level (see update)
+    // 3072x3072 per cascade (4096 cost ~20% fps and caused hitches), 2048 where the device allows less. The near cascade
+    // spans ~0.35-80 m of the view at street level (see update). A phone draws the city ~800 pixels tall: half the detail
+    // is still finer than that, and the far cascade is drawn every fourth frame
     const maxTex = (renderer && renderer.backend && renderer.backend.device && renderer.backend.device.limits.maxTextureDimension2D) || 4096;
-    const tile = maxTex >= 6144 ? 3072 : 2048;
+    const tile = handheld ? 1536 : maxTex >= 6144 ? 3072 : 2048;
+    if (handheld) this.sunLight.shadow.farFrames = 4;
     this.sunLight.shadow.mapSize.set(tile, tile);
     this.sunLight.shadow.camera.near = 0.5;
     this.sunLight.shadow.camera.far = 300;
