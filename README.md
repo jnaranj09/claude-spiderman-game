@@ -376,12 +376,15 @@ A phone has no fan, so on touch screens the game does less where that doesn't sh
 - the sun's shadows (`js/sun-shadows.js`) are drawn at half the detail (1536 x 1536 for each of the near and far maps, still
   finer than the picture), the far map only every fourth frame, or as soon as the view leaves what it covers, and lamp posts,
   signals and other small props cast shadows only into the near one (`NEAR_SHADOW_SIZE` in `js/scene-culling.js`);
+- the wet street doesn't mirror the buildings and signs above it (screen space reflections, `js/main.js`). They need two
+  more pictures of the whole view, at four samples a pixel, and seven passes of their own. Lamps still shine in the water, and wet
+  ground keeps more of its own colour instead (`MIRROR` in `js/tsl-materials.js`);
 - the panels are plain tinted glass, without the blur worked out afresh from the city behind them every frame.
 
 On every device only the part of the city that can be seen is drawn (`js/scene-culling.js`). The map is split into 64 m
 squares, and those outside the view or behind the buildings are left out each frame: the buildings' own boxes make up
 a skyline round the camera (`js/skyline.js`), and what's behind them and below it is hidden. Lamp posts and signals turn to
-simpler shapes some way off (`mesh.userData.farGeometry`). That's about a sixth of the vertices, in under half the draws.
+simpler shapes some way off (`mesh.userData.farGeometry`). Road markings are split up the same way. That's about a sixth of the vertices, in under half the draws.
 Cars and people behind the buildings aren't drawn either (its `movers`), and people far off or out of sight are stepped
 only every second to fourth frame, by the time gone by (`framesApart` in `js/pedestrian-system.js`).
 The near shadow map draws only the cars, people and rooftop details whose shadows can fall into what it covers

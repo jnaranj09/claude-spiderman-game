@@ -65,6 +65,7 @@ import {
   LONG_ISLAND_POLYGONS,
   streetZ
 } from './city-config.js';
+import { isHandheld } from './device.js';
 
 // js/tsl-materials.js
 // Photorealistic TSL (Three.js Shading Language) procedural shaders for Three.js r186 WebGPURenderer
@@ -1705,6 +1706,10 @@ function roadWetMasks(field, drainage = 0.0) {
   return vec3(damp, puddle, film);
 }
 
+// How much of its own colour wet ground gives up for what it mirrors. Less on a phone or tablet, which draws no screen
+// space reflections (main.js) to take its place: the street would go black
+const MIRROR = isHandheld() ? 0.45 : 1;
+
 /**
  * Unified Manhattan Roadway Asphalt, Footprint-Filtered Aggregate `bumpNormal`, Scattered Manholes
  * & Post-Rain Wetness (upgraded with techniques from CityGenerator.js `createRoadMaterial`).
@@ -1776,7 +1781,7 @@ function createRoadSurfaceMaterial() {
   })();
 
   // Water's Fresnel (F0 = 0.02): weights SSR & trades diffuse for reflection in pools (fully) and the wet film (partly)
-  mat.metalnessNode = clamp(waterFresnel.mul(1.6), 0.0, 0.85).mul(max(puddle, film.mul(0.6)));
+  mat.metalnessNode = clamp(waterFresnel.mul(1.6), 0.0, 0.85).mul(max(puddle, film.mul(0.6))).mul(MIRROR);
 
   // Footprint-gated 3mm + 1.6mm asphalt aggregate relief via bumpNormal (from CityGenerator.js)
   // Flattens to mirror-smooth 0.0 inside standing rainwater puddles so SSR reflections stay crisp!
@@ -1918,7 +1923,7 @@ function createSidewalkMaterial() {
   })();
 
   // Water's Fresnel (F0 = 0.02) on pools & the wet film, as for the roadway
-  mat.metalnessNode = clamp(swFresnel.mul(1.6), 0.0, 0.85).mul(max(swPuddle, swWet.z.mul(0.3)));
+  mat.metalnessNode = clamp(swFresnel.mul(1.6), 0.0, 0.85).mul(max(swPuddle, swWet.z.mul(0.3))).mul(MIRROR);
 
   // Physical -12mm scored expansion joints + +3mm concrete aggregate grain via bumpNormal
   mat.normalNode = Fn(() => {

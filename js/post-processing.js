@@ -29,7 +29,8 @@ const LOOKS = {
   midnight: { exposure: 1.2, contrast: 1.08, saturation: 1.22, balance: [0.985, 1.00, 1.035], bloom: 0.42, threshold: 0.85 }
 };
 
-function createPostProcessing(renderer, sceneColor, reflections) {
+// `reflections` are added to the scene's colour, if there are any
+function createPostProcessing(renderer, sceneColor, reflections = null) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   // Exposure is applied before bloom so its threshold follows the image's exposed brightness.
   // RenderPipeline performs ACES and the output color-space conversion exactly once, after this graph.
@@ -39,7 +40,7 @@ function createPostProcessing(renderer, sceneColor, reflections) {
   const contrast = uniform(1.0);
   const saturation = uniform(1.0);
   const balance = uniform(new THREE.Vector3(1, 1, 1));
-  const exposed = max(sceneColor.rgb.add(reflections.rgb), vec3(0)).mul(exposure).mul(balance);
+  const exposed = max(reflections ? sceneColor.rgb.add(reflections.rgb) : sceneColor.rgb, vec3(0)).mul(exposure).mul(balance);
 
   // Limit only bloom's peak radiance, scaling RGB together to retain neon and lamp colors.
   // The original HDR image keeps its full range for the tone mapper's highlight shoulder.
