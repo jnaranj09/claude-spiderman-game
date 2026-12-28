@@ -2132,7 +2132,10 @@ class PersonRig {
       const [sh, el] = arms[i];
       // The arm's own frame (hanging straight down), then the bind pose's small abduction undone for the bones
       const qArm = _qUpper.copy(_qChest).multiply(euler(_q, sh));
-      _shoulder.copy(b[LIMB.upperArm[i]]).sub(b[BONE.CHEST]).multiplyScalar(s).applyQuaternion(_qChest).add(_chest);
+      _shoulder.copy(b[LIMB.upperArm[i]]).sub(b[BONE.CHEST]);
+      // (a hero's collarbones: his shoulder goes along with where his arm points)
+      if (this.collarbone) _shoulder.add(this.collarbone(side, _v.set(0, -1, 0).applyQuaternion(euler(_q, sh)), _v2));
+      _shoulder.multiplyScalar(s).applyQuaternion(_qChest).add(_chest);
       _q2.copy(qArm).multiply(qZ(_q, -side * ARM_BIND_ABDUCTION));
       this.writeBone(LIMB.upperArm[i], _q2, _shoulder);
       // the elbow where the upper arm carries it (straight below the shoulder in the arm's frame for the city's people;

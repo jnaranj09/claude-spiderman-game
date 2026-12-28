@@ -67,3 +67,17 @@ test('no setting of the body editor can open his skin, and with none he is as sc
     }
   }
 });
+
+test('his shoulders go along with a reach, alike on both sides, and stay where they are for an arm that hangs', () => {
+  const source = readFileSync(join(__dirname, '../js/hero-body.js'), 'utf8');
+  const parts = [/^const smooth = .*$/m, /^const COLLARBONE = .*$/m, /^function collarbone\([\s\S]*?^}/m].map((r) => source.match(r)[0]);
+  const collarbone = new Function(`${parts.join('\n')}\nreturn collarbone;`)();
+  const go = (side, x, y, z) => collarbone(side, { x: x * side, y, z }, { set: (a, b, c) => [a * side, b, c] });
+  assert.ok(go(1, 0, -1, 0).every((d) => Math.abs(d) < 1e-9));
+  assert.ok(go(1, 0.1, -0.95, 0.28).every((d) => Math.abs(d) < 1e-9)); // (nor one that swings as he walks)
+  assert.ok(go(1, 0, 0, 1)[2] > 0.04);
+  assert.ok(go(1, -0.6, 0, 0.8)[2] > go(1, 0.6, 0, 0.8)[2]);
+  assert.ok(go(1, 0, 1, 0)[1] > 0.015);
+  assert.ok(go(1, 0, 0, -1)[2] < -0.01);
+  for (const way of [[0, 0, 1], [-0.6, 0, 0.8], [0.3, 0.9, 0.3]]) go(1, ...way).forEach((d, i) => assert.ok(Math.abs(d - go(-1, ...way)[i]) < 1e-9));
+});

@@ -13,7 +13,7 @@ import { HERO_POINTS, HERO_SHAPE, HERO_SHAPE_DEFAULT, pullPoints, shapePoints, s
 //   point, as the city's people's is, folds the back of his neck in and draws his chin into his throat);
 // - an arm that's swung also rolls about its own length, up to half a turn, and his shoulder's cap takes none of that:
 //   it swings with the arm, and the roll comes in down to his elbow, over two bones (all of it at the shoulder wrings
-//   the skin there: a knob behind, a dip before his biceps). His shoulder blade goes along, up and forward.
+//   the skin there: a knob behind, a dip before his biceps). His collarbone carries the whole of it to where he reaches.
 // And his hands, which the city's people
 // don't have bones for: a wrist, and two for every finger (HANDS: the shapes they take).
 
@@ -31,7 +31,16 @@ const HALF = [ // [the bone, the ones it turns halfway between]
 const NECK = 24, NECK_ROOT = new THREE.Vector3(0, 1.45, -0.032), SKULL = new THREE.Vector3(0, 0.05, 0), NECK_SHARE = 0.5, NECK_AHEAD = 0.4;
 // Shoulders: [halfway from his chest to the cap, the cap, below it] for each arm, and the shares of the arm's roll in the last two
 const SHOULDERS = [[15, 47, 49], [16, 48, 50]], ROLL = [0.3, 0.65];
-const SHRUG = 0.04, SETTLE = 0.022, FORWARD = 0.03; // m
+const SHRUG = 0.025, SETTLE = 0.022; // m
+// How far his collarbones carry his shoulder joints with his arms (m), as in the artist's animation clips (Quaternius'
+// Universal Animation Library, every frame of it): hardly at all for an arm that hangs or swings, 5 to 9 cm forward on a
+// broader man for one that really reaches, most for one that reaches across him, back a little for one behind him
+const COLLARBONE = { forward: 0.045, across: 0.025, wide: 0.012, up: 0.02, back: 0.018 };
+function collarbone(side, way, out) {
+  const ahead = smooth(0.3, 1, way.z), over = smooth(0.2, 1, way.y);
+  const C = COLLARBONE, across = ahead * smooth(0.1, 0.7, -way.x * side);
+  return out.set(side * (C.wide * (ahead + across) - C.wide * over), C.up * over, C.forward * ahead + C.across * across - C.back * smooth(0.3, 1, -way.z));
+}
 const SCULPTED = -Math.cos(HERO_MESH_POSE.arm); // how high (-1 .. 1) his arms point in the pose he was sculpted in
 // The way each arm points as he was sculpted, and the middle of all the ways it ever does. An arm that swings straight
 // from the one way to another hasn't rolled; but straight across from where it was sculpted there's no telling which way
@@ -128,10 +137,9 @@ function writeHeroBones(rig, waist, hands, out) {
     about(out[half], arm, _q.identity().slerp(_swing, 0.5).premultiply(chest));
     about(out[cap], arm, _q.copy(chest).multiply(_swing).multiply(_qa.setFromAxisAngle(ARM_WAY[k], roll * ROLL[0] * (1 - round))));
     about(out[below], arm, _q.copy(chest).multiply(_swing).multiply(_qa.setFromAxisAngle(ARM_WAY[k], roll * (ROLL[1] + (1 - ROLL[1]) * round))));
-    // (his shoulder rises with an arm that goes up over it, comes along with one that reaches forward, and settles in as
-    // it comes down)
+    // (over his collarbones, his shoulder rises with an arm that goes up over it, and settles in as it comes down)
     const up = Math.min(1, Math.max(0, way.y + 0.1)), down = Math.min(1, Math.max(0, (SCULPTED - way.y) / (1 + SCULPTED)));
-    _v.set((k ? 1 : -1) * (SHRUG * 0.3 * up + SETTLE * down), SHRUG * up - SETTLE * 0.7 * down - FORWARD * 0.7 * Math.max(0, way.z), FORWARD * way.z * (way.z > 0 ? 1 : 0.5)).applyQuaternion(chest);
+    _v.set((k ? 1 : -1) * (SHRUG * 0.3 * up + SETTLE * down), SHRUG * up - SETTLE * 0.7 * down, 0).applyQuaternion(chest);
     const e = out[half].elements;
     e[12] += _v.x; e[13] += _v.y; e[14] += _v.z;
   }
@@ -290,10 +298,12 @@ function bindHero(rig, skeleton) {
   const zero = () => ({ x: 0, y: 0, z: 0 }), pose = {};
   for (const name of ['spine', 'neck', 'shL', 'elL', 'shR', 'elR', 'hipL', 'knL', 'ftL', 'hipR', 'knR', 'ftR']) pose[name] = zero();
   SIDES.forEach((side, k) => { pose[k ? 'shR' : 'shL'].z = side * HERO_MESH_POSE.arm; pose[k ? 'hipR' : 'hipL'].z = side * HERO_MESH_POSE.leg; });
+  rig.collarbone = null;
   rig.poseFK(new THREE.Quaternion(), rig.bind[BONE.PELVIS].clone(), pose);
   const matrices = skeleton.bones.map((b) => b.matrixWorld), open = HAND_NAMES.map(() => 0);
   writeHeroBones(rig, null, [open, open], matrices); // (no hand's shape at all: as sculpted, flat)
   matrices.forEach((m, b) => skeleton.boneInverses[b].copy(m).invert());
+  rig.collarbone = collarbone;
 }
 
 export { HAND_NAMES, HANDS, HERO_BONES, bindHero, handShare, heroGeometry, heroJoints, heroSkeleton, setHeroShape, writeHeroBones };

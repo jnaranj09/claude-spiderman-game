@@ -203,7 +203,7 @@ const smoothed = (share, times) => {
 // ---- His triceps: full from the armpit down to his elbow, where the artist's goes nearly straight, and no dip under his
 // shoulder on the outside of his arm: [how far down it, how much of its length, which way round it (0: outside, PI: under;
 // towards the front, positive), how much of the way round, by how much]
-for (const [h, long, turn, round, by] of [[0.15, 0.062, -2.75, 0.95, 0.011], [0.25, 0.036, -2.85, 0.9, 0.011], [0.175, 0.05, 0, 0.8, 0.006]]) {
+for (const [h, long, turn, round, by] of [[0.15, 0.062, -2.75, 0.95, 0.011], [0.25, 0.036, -2.85, 0.9, 0.011], [0.15, 0.05, 0.1, 0.9, 0.018], [0.335, 0.045, 0, 0.8, -0.004]]) {
   points = points.map((p, i) => {
     const a = onArm(shares[i]);
     if (a < 0.02) return p;
@@ -312,7 +312,7 @@ const evened = (list, times) => { for (let n = 0; n < times; n++) list = list.ma
 const armShare = evened(shares.map(onArm), 10), legShare = evened(shares.map(onLeg), 5);
 // (the front of his shoulder turns with his arm, right up to the crease beside his chest: turning half as far, an arm that
 // reaches forward swings into it, and there's a notch between his shoulder and his biceps)
-const armTurn = evened(armShare.map((a, i) => { const [u, , f] = inArm(points[i]); return Math.min(1, a * (1 + ease(-0.02, 0.03, f) * ease(-0.05, 0, u))); }), 3);
+const armTurn = evened(armShare.map((a, i) => { const [u, , f] = inArm(points[i]); return Math.min(1, a * (1 + ease(-0.02, 0.03, f) * ease(-0.05, 0, u))); }), 10);
 const DIGITS = ['thumb', 'index', 'middle', 'ring', 'pinky'];
 function bones(p, i) {
   const [x, y, z] = p, w = new Float64Array(BONES), k = x >= 0 ? 0 : 1, s = shares[i];
@@ -342,7 +342,13 @@ function bones(p, i) {
   return w.map((v) => v / all);
 }
 let weights = points.map(bones);
-for (let n = 0; n < 2; n++) weights = weights.map((w, i) => w.map((v, b) => 0.6 * v + 0.4 * near[i].reduce((t, j) => t + weights[j][b], 0) / near[i].length));
+// (evened out, his shoulders the most: they go from his chest to his arm over four bones, and each place where the one
+// takes over from the other shows as a crease)
+const shoulder = evened(armTurn.map((a) => (a > 0.02 && a < 0.98 ? 1 : 0)), 4);
+for (let n = 0; n < 12; n++) weights = weights.map((w, i) => {
+  const t = n < 2 ? Math.max(0.4, shoulder[i] * 0.6) : shoulder[i] * 0.6;
+  return t < 0.01 ? w : w.map((v, b) => (1 - t) * v + t * near[i].reduce((m, j) => m + weights[j][b], 0) / near[i].length);
+});
 
 // ---- ...and in his build ----------------------------------------------------------------------------------------------
 const facing = (at) => {

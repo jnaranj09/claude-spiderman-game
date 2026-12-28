@@ -241,7 +241,7 @@ far. Every joint has one
 bone more, turning half as far as the joint does, which the skin goes over by way of, so elbows and knees bend in a curve
 instead of caving in. Neck and shoulders have more: the neck leans from its root and the skull tips on top of it (looking ahead from a crouch, the neck goes on forward where the spine points and only the skull tips up), so that looking
 up from a crouch doesn't fold it; and an arm's roll about its own length comes in over the upper arm down to the elbow, not at the
-shoulder, whose cap only swings with it (`writeHeroBones`); a shoulder rises and comes forward with its arm. And he has hands (`HANDS`): closed on a web, pressing the button in
+shoulder, whose cap only swings with it (`writeHeroBones`); his collarbones carry the whole shoulder, arm and all, to where the arm points (`collarbone`: forward for a reach, most across him, up overhead, back behind him, not at all for an arm that hangs), by amounts taken from the artist's animation clips. And he has hands (`HANDS`): closed on a web, pressing the button in
 his palm as he shoots one, flat on a wall, loose at a run (`handShape` in `js/spiderman.js`). He's drawn like the 1990s animated series:
 - a toon material with flat cel lighting: one hard step from lit to shadow, one flat ambient colour for the shadow
   side (`uAmbientFlat`, set by each time of day), and the light's brightness but not its tint (the golden-hour sun
