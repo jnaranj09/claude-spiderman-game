@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const { MeshoptSimplifier } = await import(process.env.MESHOPT || 'meshoptimizer');
 await MeshoptSimplifier.ready;
+const { stretchPoints } = await import('../js/hero-shape.js');
 const source = readFileSync(join(HERE, '../js/pedestrians.js'), 'utf8');
 const BODY = new Function(`return ${source.match(/const HERO_BODY = (\{[\s\S]*?\n\});/)[1]}`)();
 
@@ -20,7 +21,18 @@ const POSE = { arm: 1.0, leg: 0.16 }; // rad out from hanging straight down (as 
 const CELL = +(process.env.CELL || 0.004); // m (0.007 for a quick look)
 const TRIANGLES = +(process.env.TRIANGLES || 9000);
 const REST_ARM = 0.14, UPPER = 0.3, ELBOW = UPPER, WRIST = 0.545, HIP = [0.09, 0.92, 0], KNEE = 0.5, ANKLE = 0.08;
-const SHOULDER = [BODY.armRoot, 1.43, -0.015];
+const SHOULDER = [0.15, 1.43, -0.015];
+
+// His build: how much wider and deeper (front to back) each part of him is than it's sculpted below: an athlete, not a
+// bodybuilder. His shoulders taper to his waist, his hips are narrow, his limbs taper to the joints. (See stretchPoints
+// in js/hero-shape.js; out at BODY.armRoot are his shoulder joints)
+const BUILD = {
+  trunk: [[0.9, 0.9, 0.9], [1.0, 0.86, 0.88], [1.1, 0.84, 0.87], [1.2, 0.86, 0.92], [1.31, 0.89, 0.96], [1.43, 0.94, 0.96], [1.505, 0.82, 0.88]],
+  arm: [[0.06, 0.93, 0.92], [0.16, 0.87, 0.92], [0.24, 0.85, 0.9], [0.3, 0.84, 0.88], [0.36, 0.87, 0.87], [0.45, 0.83, 0.84], [0.53, 0.82, 0.84]],
+  leg: [[0.06, 1.02, 0.93], [0.14, 0.98, 0.92], [0.24, 0.9, 0.9], [0.34, 0.86, 0.87], [0.42, 0.85, 0.92], [0.5, 0.93, 0.97], [0.57, 0.93, 0.97], [0.67, 0.86, 0.91], [0.78, 0.8, 0.85]],
+  shoulderOut: BODY.armRoot - SHOULDER[0], neckHeight: 0.006, traps: 0, pecs: 0, buttocks: 0,
+  headWidth: 0.97, headHeight: 1, headDepth: 1, hand: 0.97, footWidth: 0.95, footLength: 1
+};
 
 // ---- Bones, as js/pedestrians.js numbers them (PERSON_BONES and HERO_BONES) -----------------------------------------
 const B = { PELVIS: 0, CHEST: 1, HEAD: 2, ARM: [3, 5], FORE: [4, 6], THIGH: [7, 11], SHIN: [8, 12], FOOT: [9, 13], TOE: [10, 14],
@@ -86,7 +98,7 @@ const both = (f) => (x, y, z) => f(Math.abs(x), y, z);
 
 // ---- Him, his left side (his right's its mirror image), standing with his arms hanging (as the bones' rest pose) ------
 const T = 0.022;
-const torso = both(melt(rings(BODY.torso.filter((r) => r[0] > 0.9 && r[0] < 1.45).map((r) => [r[0], r[1] * (0.97 - 0.07 * Math.exp(-(((r[0] - 1.12) / 0.075) ** 2))), r[2] * 0.91 * (1 - 0.3 * ease(1.33, 1.45, r[0])), r[3] * (0.93 - 0.06 * Math.exp(-(((r[0] - 1.27) / 0.06) ** 2))), r[4]]), 2.15, 0.06, 0.03),
+const torso = both(melt(rings(BODY.torso.filter((r) => r[0] > 0.9 && r[0] < 1.45).map((r) => [r[0], r[1] * (0.97 - 0.07 * Math.exp(-(((r[0] - 1.12) / 0.075) ** 2)) - 0.13 * ease(1.04, 0.94, r[0])), r[2] * 0.91 * (1 - 0.3 * ease(1.33, 1.45, r[0])), r[3] * (0.93 - 0.06 * Math.exp(-(((r[0] - 1.27) / 0.06) ** 2))), r[4]]), 2.15, 0.06, 0.03),
   [cone([0, 1.42, -0.022], [0, 1.585, -0.008], 0.047, 0.043, 1.08), 0.04],                  // neck
   [cone([0.026, 1.53, -0.03], [0.148, 1.45, -0.026], 0.02, 0.026, 1.1), 0.036],             // trapezius
   [cone([0.03, 1.447, 0.0], [0.15, 1.442, -0.012], 0.034, 0.034), 0.04],                     // (between it and the collar bone)
@@ -96,13 +108,13 @@ const torso = both(melt(rings(BODY.torso.filter((r) => r[0] > 0.9 && r[0] < 1.45
   [blob([0.128, 1.3, -0.036], [0.05, 0.115, 0.058], -0.24), 0.03],                       // lat
   [blob([0.084, 1.372, -0.076], [0.066, 0.1, 0.03], 0.2), 0.045],                        // shoulder blade
   [blob([0.036, 1.15, -0.064], [0.034, 0.19, 0.026]), 0.034],                                // either side of the spine
-  [blob([0.034, 1.215, 0.092], [0.035, 0.031, 0.022]), 0.012],                              // stomach
-  [blob([0.033, 1.152, 0.086], [0.034, 0.031, 0.022]), 0.012],
-  [blob([0.031, 1.083, 0.078], [0.033, 0.04, 0.022]), 0.014],
+  [blob([0.031, 1.215, 0.09], [0.034, 0.034, 0.018]), 0.02],                              // stomach
+  [blob([0.03, 1.15, 0.083], [0.033, 0.034, 0.018]), 0.02],
+  [blob([0.028, 1.076, 0.075], [0.032, 0.046, 0.018]), 0.022],
   [blob([0.093, 1.075, 0.01], [0.034, 0.066, 0.06], 0.1), 0.022],                           // flank
-  [blob([0, 0.96, 0.0], [0.136, 0.072, 0.09]), 0.03],                                     // hips
-  [blob([0.074, 0.918, -0.056], [0.079, 0.088, 0.07], 0.12), 0.026],                        // buttock
-  [blob([0, 0.905, 0.03], [0.05, 0.05, 0.052]), 0.04]));
+  [blob([0, 0.965, 0.0], [0.126, 0.07, 0.086]), 0.045],                                     // hips
+  [blob([0.07, 0.93, -0.05], [0.074, 0.08, 0.062], 0.12), 0.036],                        // buttock
+  [blob([0, 0.905, 0.014], [0.044, 0.056, 0.056]), 0.045]));
 const head = melt(rings(BODY.head.filter((r) => r[0] > 1.525 && r[0] < 1.68).map((r) => (r[0] > 1.55 ? r : [r[0], Math.max(r[1], 0.056), r[2], 0.05, r[4]])), 2, 0.012, 0.035), [blob([0, 1.659, -0.0115], [0.0882, 0.0862, 0.0945]), 0.012]);
 // (out from the shoulder: x away from his side, y up the arm, z ahead)
 const arm = melt(cone([0, 0, 0], [0, -0.3, -0.003], 0.05, 0.036),
@@ -119,13 +131,13 @@ const leg = melt(cone([0, 0.0, 0], [0, -0.41, 0.004], 0.07, 0.046),
   [blob([0.022, -0.2, 0.012], [0.05, 0.16, 0.058], 0.03), 0.026],                           // ...outside
   [blob([-0.019, -0.345, 0.026], [0.031, 0.062, 0.032]), 0.018],                            // the drop over the inside of his knee
   [blob([0.021, -0.32, 0.024], [0.029, 0.07, 0.03]), 0.02],
-  [blob([-0.024, -0.1, -0.004], [0.047, 0.12, 0.058]), 0.03],                               // ...inside
+  [blob([-0.03, -0.085, -0.002], [0.05, 0.135, 0.062], 0.05), 0.034],                               // ...inside
   [blob([0.0, -0.215, -0.034], [0.052, 0.155, 0.046]), 0.026],                              // ...back
   [cone([0, -0.4, 0.003], [0, -0.47, 0.0], 0.046, 0.043), 0.03],
   [blob([0, -0.415, 0.038], [0.024, 0.03, 0.017]), 0.018],                                  // kneecap
   [cone([0, -0.45, 0.0], [0, -0.82, -0.002], 0.043, 0.027, 1.1), 0.03],
-  [blob([-0.014, -0.55, -0.028], [0.036, 0.09, 0.041], -0.04), 0.018],                      // calf, its two heads
-  [blob([0.018, -0.535, -0.025], [0.033, 0.085, 0.038], 0.04), 0.018],
+  [blob([-0.013, -0.556, -0.025], [0.035, 0.125, 0.04], -0.04), 0.034],                      // calf, its two heads
+  [blob([0.017, -0.545, -0.023], [0.032, 0.12, 0.037], 0.04), 0.034],
   [blob([0.009, -0.57, 0.014], [0.032, 0.12, 0.031]), 0.024],                               // shin
   [cone([0, -0.67, -0.024], [0, -0.86, -0.036], 0.018, 0.013), 0.022]);                     // heel cord
 // (from the ankle)
@@ -334,15 +346,35 @@ for (let t = 0; t < triangles.length; t += 3) for (let q = 0; q < 3; q++) { besi
   weights = points.map((_, i) => all.map((w) => w[i]));
 }
 
+// ---- ...and in his build ----------------------------------------------------------------------------------------------
+const facing = (at) => {
+  const n = points.map(() => [0, 0, 0]);
+  for (let t = 0; t < triangles.length; t += 3) {
+    const [a, b, c] = [at[triangles[t]], at[triangles[t + 1]], at[triangles[t + 2]]];
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const f = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    for (let q = 0; q < 3; q++) for (let k = 0; k < 3; k++) n[triangles[t + q]][k] += f[k];
+  }
+  return n.map((v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); });
+};
+const top4 = weights.map((w) => { const t = w.map((x, b) => [x, b]).sort((a, b) => b[0] - a[0]).slice(0, 4), s = t.reduce((m, [x]) => m + x, 0); return t.map(([x, b]) => [x / s, b]); });
+const moved = stretchPoints(Float32Array.from(points.flat()), top4.flatMap((t) => t.map((x) => x[1])), top4.flatMap((t) => t.map((x) => x[0])), BUILD, { ...POSE, root: SHOULDER[0] });
+const built = points.map((_, i) => Array.from(moved.subarray(i * 3, i * 3 + 3)));
+{
+  const [was, now] = [facing(points), facing(built)];
+  normals.forEach((n, i) => { const m = n.map((x, q) => x + now[i][q] - was[i][q]), l = Math.hypot(...m); m.forEach((x, q) => { n[q] = x / l; }); });
+}
+
 // ---- Thinned out ------------------------------------------------------------------------------------------------------
 // (more is kept where there's more to see: his head and his hands)
-const flat = new Float32Array(points.flat()), shading = new Float32Array(normals.flat());
+const flat = new Float32Array(built.flat()), shading = new Float32Array(normals.flat());
 const [kept, error] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(triangles), flat, 3, shading, 3, [0.35, 0.35, 0.35], null, TRIANGLES * 3, 0.01, ['LockBorder']);
 console.log(`thinned to ${kept.length / 3} (error ${error})`);
 
 // ---- Cut along the lines between his parts, so that each triangle's all of one (the suit's painted part by part) ------
-const mesh = { p: [], n: [], w: [], tri: [...kept] };
-points.forEach((p, i) => { mesh.p.push(p); mesh.n.push(normals[i]); mesh.w.push(weights[i]); });
+// (p: where it was sculpted, which the lines are drawn by; at: where it is in his build)
+const mesh = { p: [], at: [], n: [], w: [], tri: [...kept] };
+points.forEach((p, i) => { mesh.p.push(p); mesh.at.push(built[i]); mesh.n.push(normals[i]); mesh.w.push(weights[i]); });
 const between = {
   arm: (p) => { const q = parts(...p); return q.arm < FAR ? q.arm - q.torso : 1; },              // below 0: his arm
   hand: (p) => (Math.abs(p[0]) > 0.3 ? toArm(Math.abs(p[0]), p[1], p[2])[1] + WRIST - 0.004 : 1),
@@ -360,7 +392,7 @@ for (const f of Object.values(between)) {
     const at = (t) => mesh.p[a].map((x, q) => x + (mesh.p[b][q] - x) * t), s = Math.sign(val(a));
     for (let n = 0; n < 16; n++) { const m = (lo + hi) / 2; if (Math.sign(f(at(m))) === s) lo = m; else hi = m; }
     const i = mesh.p.length, n = mesh.n[a].map((x, q) => x + (mesh.n[b][q] - x) * lo), l = Math.hypot(...n);
-    mesh.p.push(at(lo)); mesh.n.push(n.map((x) => x / l)); mesh.w.push(mesh.w[a].map((x, q) => x + (mesh.w[b][q] - x) * lo));
+    mesh.p.push(at(lo)); mesh.at.push(mesh.at[a].map((x, q) => x + (mesh.at[b][q] - x) * lo)); mesh.n.push(n.map((x) => x / l)); mesh.w.push(mesh.w[a].map((x, q) => x + (mesh.w[b][q] - x) * lo));
     v[i] = 0;
     cut.set(id, i);
     return i;
@@ -400,7 +432,7 @@ const out3 = (v) => v.map((x) => +x.toFixed(5));
 const toRest = ([x, y, z], point = true) => {
   const [u, v, w] = [ch * x - sh * z, y - (point ? WRIST : 0), sh * x + ch * z];
   const [c, s] = [Math.cos(REST_ARM), Math.sin(REST_ARM)];
-  return point ? [SHOULDER[0] + c * u - s * v, SHOULDER[1] + s * u + c * v, SHOULDER[2] + w] : [c * u - s * v, s * u + c * v, w];
+  return point ? [BODY.armRoot + c * u - s * v, SHOULDER[1] + s * u + c * v, SHOULDER[2] + w] : [c * u - s * v, s * u + c * v, w];
 };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (v) => v.map((x) => x / Math.hypot(...v));
@@ -418,7 +450,7 @@ view.setUint32(0, count, true);
 view.setUint32(4, index.length, true);
 verts.forEach(([i, part], v) => {
   const o = 8 + v * 18;
-  mesh.p[i].forEach((x, q) => view.setInt16(o + q * 2, Math.round(x * 16000), true));
+  mesh.at[i].forEach((x, q) => view.setInt16(o + q * 2, Math.round(x * 16000), true));
   mesh.n[i].forEach((x, q) => view.setInt8(o + 6 + q, Math.round(x * 127)));
   bytes[o + 9] = part;
   const top = [...mesh.w[i]].map((w, b) => [w, b]).sort((a, b) => b[0] - a[0]).slice(0, 4), sum = top.reduce((s, [w]) => s + w, 0);

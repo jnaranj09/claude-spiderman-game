@@ -232,7 +232,7 @@ momentum within 25° of an avenue eases onto it (the city's axes follow Manhatta
 **5. The body is one skin, in a suit.** Spider-Man stands on the same skeleton as the people on the sidewalks
 (`js/pedestrians.js`), but his body is his own (`js/hero-body.js`). Theirs are a dozen tubes pushed into each other, which is
 fine at a distance and comes apart at the joints up close. His is sculpted by `node tools/build-hero-body.mjs`: muscles, bones and
-fingers as simple shapes in the measures of `HERO_BODY`, melted into one solid, skinned over, and thinned to where he's
+fingers as simple shapes in the measures of `HERO_BODY`, melted into one solid, skinned over, put in his build (`BUILD` in the tool: how wide and deep each part of him is, an athlete's and not a bodybuilder's), and thinned to where he's
 curved (about 9,700 triangles, in `js/hero-mesh.js`; `tests/hero-body.test.cjs` checks there's nowhere for it to open). He's
 sculpted with his arms half raised, so that neither hanging nor reaching up stretches him far. Every joint has one
 bone more, turning half as far as the joint does, which the skin goes over by way of, so elbows and knees bend in a curve

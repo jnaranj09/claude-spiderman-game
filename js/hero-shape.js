@@ -32,15 +32,25 @@ const shapedShoulder = (shape, root) => root * shape.shoulderWidth;
 
 // `at`: his points (x, y, z, ...) as sculpted; `bones`, `weights`: four to a point, numbered as in hero-body.js.
 // `frame`: { arm, leg (rad out from hanging, sculpted), root (his shoulder joint's x) }. Gives his points in shape
-function shapePoints(at, bones, weights, shape, { arm, leg, root }) {
+function shapePoints(at, bones, weights, shape, frame) {
+  const S = shape;
+  return stretchPoints(at, bones, weights, {
+    ...S, shoulderOut: shapedShoulder(S, frame.root) - frame.root,
+    trunk: [[0.93, S.hipWidth, S.hipDepth], [1.1, S.waistWidth, S.waistDepth], [1.3, S.chestWidth, S.chestDepth], [1.43, S.shoulderWidth, 1], [1.505, S.neckWidth, S.neckDepth]],
+    arm: [[0.09, S.deltoids], [0.17, S.upperArm], [0.24, S.upperArm], [0.3, S.elbow], [0.38, S.forearm], [0.45, S.forearm], [0.53, S.wrist]],
+    leg: [[0.26, S.thigh], [0.42, S.knee], [0.52, S.calf], [0.63, S.calf], [0.78, S.ankle]]
+  }, frame);
+}
+
+// The same, by tables: `trunk` [height, width, depth (front to back)], `arm` and `leg` [how far down it from the joint,
+// width, depth (as the width, if there's none)], all shares; and the rest as in HERO_SHAPE
+function stretchPoints(at, bones, weights, S, { arm, leg, root }) {
   const n = at.length / 3, out = new Float32Array(at.length);
-  const S = shape, SHOULDER_Y = 1.43, SHOULDER_Z = -0.015, HIP_X = 0.09, HIP_Y = 0.92, WRIST = 0.545, ANKLE = 0.84;
-  const widths = [[0.93, S.hipWidth], [1.1, S.waistWidth], [1.3, S.chestWidth], [1.43, S.shoulderWidth], [1.505, S.neckWidth]];
-  const depths = [[0.93, S.hipDepth], [1.1, S.waistDepth], [1.3, S.chestDepth], [1.43, 1], [1.505, S.neckDepth]];
-  const armThick = [[0.0, S.deltoids], [0.09, S.deltoids], [0.17, S.upperArm], [0.24, S.upperArm], [0.3, S.elbow], [0.38, S.forearm], [0.45, S.forearm], [0.53, S.wrist]];
-  const legThick = [[0.0, S.thigh], [0.26, S.thigh], [0.42, S.knee], [0.52, S.calf], [0.63, S.calf], [0.78, S.ankle]];
+  const SHOULDER_Y = 1.43, SHOULDER_Z = -0.015, HIP_X = 0.09, HIP_Y = 0.92, WRIST = 0.545, ANKLE = 0.84;
+  const table = (rows) => [rows.map((r) => [r[0], r[1]]), rows.map((r) => [r[0], r[2] ?? r[1]])];
+  const [widths, depths] = table(S.trunk), [armWide, armDeep] = table(S.arm), [legWide, legDeep] = table(S.leg);
   const turn = (a) => [Math.cos(a), Math.sin(a)], [ca, sa] = turn(arm), [cl, sl] = turn(leg);
-  const shoulderOut = shapedShoulder(S, root) - root;
+  const { shoulderOut } = S;
   for (let v = 0; v < n; v++) {
     let onArm = 0, onLeg = 0, onHand = 0, onFoot = 0;
     for (let q = 0; q < 4; q++) {
@@ -65,17 +75,17 @@ function shapePoints(at, bones, weights, shape, { arm, leg, root }) {
     let ax = x, ay = y, az = z;
     if (onArm > 0) {
       const u = ca * (x - root) + sa * (y - SHOULDER_Y), h = -sa * (x - root) + ca * (y - SHOULDER_Y), f = z - SHOULDER_Z;
-      const thick = along(armThick, -h), hand = Math.min(1, onHand);
-      const u1 = u * (thick + (S.hand - thick) * hand), f1 = f * (thick + (S.hand - thick) * hand), h1 = h + (h + WRIST) * (S.hand - 1) * hand;
+      const wide = along(armWide, -h), deep = along(armDeep, -h), hand = Math.min(1, onHand);
+      const u1 = u * (wide + (S.hand - wide) * hand), f1 = f * (deep + (S.hand - deep) * hand), h1 = h + (h + WRIST) * (S.hand - 1) * hand;
       ax = root + shoulderOut + ca * u1 - sa * h1; ay = SHOULDER_Y + sa * u1 + ca * h1; az = SHOULDER_Z + f1;
     }
     // A leg
     let lx = x, ly = y, lz = z;
     if (onLeg > 0) {
       const u = cl * (x - HIP_X) + sl * (y - HIP_Y), h = -sl * (x - HIP_X) + cl * (y - HIP_Y);
-      const thick = along(legThick, -h), foot = Math.min(1, onFoot) * ease(ANKLE - 0.05, ANKLE, -h);
-      const u1 = u * (thick + (S.footWidth - thick) * foot);
-      lz = z * (thick + (S.footLength - thick) * foot);
+      const wide = along(legWide, -h), deep = along(legDeep, -h), foot = Math.min(1, onFoot) * ease(ANKLE - 0.05, ANKLE, -h);
+      const u1 = u * (wide + (S.footWidth - wide) * foot);
+      lz = z * (deep + (S.footLength - deep) * foot);
       lx = HIP_X + cl * u1 - sl * h; ly = HIP_Y + sl * u1 + cl * h;
     }
     const trunk = 1 - onArm - onLeg;
@@ -86,4 +96,4 @@ function shapePoints(at, bones, weights, shape, { arm, leg, root }) {
   return out;
 }
 
-export { HERO_SHAPE, HERO_SHAPE_DEFAULT, shapePoints, shapedShoulder };
+export { HERO_SHAPE, HERO_SHAPE_DEFAULT, shapePoints, shapedShoulder, stretchPoints };

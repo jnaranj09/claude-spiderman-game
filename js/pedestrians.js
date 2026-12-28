@@ -659,7 +659,7 @@ const HERO_BODY = {
     [0.0574, 0.0264, 0.0423, 0.0642, 0.004]
   ],
   // where the arms hang: how far out from the middle their line runs (m)
-  armRoot: 0.15,
+  armRoot: 0.142,
   // how much of the arm's turn the chest round each armpit & shoulder follows (0 none .. 1 all), fading out from the
   // joint
   armpit: 0.4,
