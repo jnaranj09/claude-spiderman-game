@@ -34,12 +34,13 @@ const SHOULDERS = [[15, 47, 49], [16, 48, 50]], ROLL = [0.3, 0.65];
 const SHRUG = 0.025, SETTLE = 0.022; // m
 // How far his collarbones carry his shoulder joints with his arms (m), as in the artist's animation clips (Quaternius'
 // Universal Animation Library, every frame of it): hardly at all for an arm that hangs or swings, 5 to 9 cm forward on a
-// broader man for one that really reaches, most for one that reaches across him, back a little for one behind him
-const COLLARBONE = { forward: 0.045, across: 0.025, wide: 0.012, up: 0.02, back: 0.018 };
+// broader man for one that really reaches, most for one that reaches across him, back a little for one behind him.
+// (Theirs go out a little too. His chest's slimmer, and that would open a gap between it and his arm: they come in)
+const COLLARBONE = { forward: 0.045, across: 0.025, in: 0.008, up: 0.02, upIn: 0.012, back: 0.018 };
 function collarbone(side, way, out) {
   const ahead = smooth(0.3, 1, way.z), over = smooth(0.2, 1, way.y);
   const C = COLLARBONE, across = ahead * smooth(0.1, 0.7, -way.x * side);
-  return out.set(side * (C.wide * (ahead + across) - C.wide * over), C.up * over, C.forward * ahead + C.across * across - C.back * smooth(0.3, 1, -way.z));
+  return out.set(-side * (C.in * (ahead + across) + C.upIn * over), C.up * over, C.forward * ahead + C.across * across - C.back * smooth(0.3, 1, -way.z));
 }
 const SCULPTED = -Math.cos(HERO_MESH_POSE.arm); // how high (-1 .. 1) his arms point in the pose he was sculpted in
 // The way each arm points as he was sculpted, and the middle of all the ways it ever does. An arm that swings straight

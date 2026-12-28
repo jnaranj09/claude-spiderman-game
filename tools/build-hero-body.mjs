@@ -201,9 +201,11 @@ const smoothed = (share, times) => {
 }
 
 // ---- His triceps: full from the armpit down to his elbow, where the artist's goes nearly straight, and no dip under his
-// shoulder on the outside of his arm: [how far down it, how much of its length, which way round it (0: outside, PI: under;
+// shoulder on the outside of his arm; and on its inside the front of his shoulder swells out from the crease beside his
+// chest and runs on into his biceps, so that a reach is round there too: [how far down it, how much of its length, which way round it (0: outside, PI: under;
 // towards the front, positive), how much of the way round, by how much]
-for (const [h, long, turn, round, by] of [[0.15, 0.062, -2.75, 0.95, 0.011], [0.25, 0.036, -2.85, 0.9, 0.011], [0.15, 0.05, 0.1, 0.9, 0.018], [0.335, 0.045, 0, 0.8, -0.004]]) {
+for (const [h, long, turn, round, by] of [[0.15, 0.062, -2.75, 0.95, 0.011], [0.25, 0.036, -2.85, 0.9, 0.011], [0.15, 0.05, 0.1, 0.9, 0.018], [0.335, 0.045, 0, 0.8, -0.004],
+  [0.04, 0.06, 2.2, 1.1, 0.04], [0.13, 0.065, 2.8, 1.0, 0.034]]) {
   points = points.map((p, i) => {
     const a = onArm(shares[i]);
     if (a < 0.02) return p;
