@@ -261,7 +261,7 @@ standing. The lenses are an outline (`LENS_OUTLINE` in `js/pedestrians.js`: cont
 mirrored for the other eye), drawn in `lens-editor.html`: drag the handles on the game's own head (head-on, with a
 reference picture traced underneath), see it in 3D, then Copy code or Save for Claude. His build is `HERO_SHAPE` in
 `js/hero-shape.js` (neck, head, shoulders, chest, waist, arms, hands, legs, feet: shares of the size he was made),
-shaped live in `body-editor.html`: tap a part of him and slide. It stretches his skin by a smooth function of place
+shaped live in `body-editor.html`: drag the dots on him (`HERO_POINTS`, in any pose; both sides alike), or slide his parts. It stretches his skin by a smooth function of place
 alone, so no setting can open it, and moves his shoulders', head's and fingers' joints to match; limbs keep their lengths, which
 his steps and grips are measured to. The suit's every setting (colours, where red meets blue, webbing, spiders) is `SUIT_STYLE`, shaped live in
 `suit-editor.html` on his posed body under the game's own lighting and grade. His skeleton's 15 bones are posed by forward kinematics from joint

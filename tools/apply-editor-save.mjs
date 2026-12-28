@@ -7,7 +7,7 @@
 // numbers are rewritten: the tables' comments and layout stay as they are.
 //   moves -> HERO_MOVES in js/spiderman.js (pose-editor.html)
 //   suit  -> SUIT_STYLE in js/pedestrians.js (suit-editor.html)
-//   body  -> HERO_SHAPE in js/hero-shape.js (body-editor.html)
+//   body  -> HERO_SHAPE and HERO_POINTS in js/hero-shape.js (body-editor.html)
 import fs from 'node:fs';
 
 const [kind, file, ...flags] = process.argv.slice(2);
@@ -103,6 +103,16 @@ if (kind === 'moves') {
     n++;
   }
   put(table, text);
+  if (doc.points) {
+    const src = fs.readFileSync('js/hero-shape.js', 'utf8'), from = src.indexOf('const HERO_POINTS = ['), to = src.indexOf('];\n', from) + 3;
+    if (from < 0) throw new Error('no HERO_POINTS');
+    const points = doc.points.map((p) => {
+      if (!Array.isArray(p) || p.length !== 7 || !p.every(Number.isFinite)) throw new Error('not a point: ' + JSON.stringify(p));
+      return `  [${p.map(r4).join(', ')}]`;
+    });
+    const now = `const HERO_POINTS = [\n${points.join(',\n')}${points.length ? '\n' : ''}];\n`;
+    if (now !== src.slice(from, to)) { console.log(now); n++; if (write) fs.writeFileSync('js/hero-shape.js', src.slice(0, from) + now + src.slice(to)); }
+  }
 } else {
   throw new Error('moves, suit or body?');
 }

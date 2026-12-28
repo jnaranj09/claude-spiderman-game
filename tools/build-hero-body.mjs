@@ -200,6 +200,27 @@ const smoothed = (share, times) => {
   for (let n = 0; n < 25; n++) points = points.map((p, i) => (front[i] ? p.map((x, q) => x + (near[i].reduce((t, j) => t + points[j][q], 0) / near[i].length - x) * 0.6 * front[i]) : p));
 }
 
+// ---- His triceps: full from the armpit down to his elbow, where the artist's goes nearly straight, and no dip under his
+// shoulder on the outside of his arm: [how far down it, how much of its length, which way round it (0: outside, PI: under;
+// towards the front, positive), how much of the way round, by how much]
+for (const [h, long, turn, round, by] of [[0.15, 0.062, -2.75, 0.95, 0.011], [0.25, 0.036, -2.85, 0.9, 0.011], [0.175, 0.05, 0, 0.8, 0.006]]) {
+  points = points.map((p, i) => {
+    const a = onArm(shares[i]);
+    if (a < 0.02) return p;
+    const [u, down, f] = inArm(p), r = Math.hypot(u, f), d = Math.atan2(f, u) - turn;
+    const t = by * a * Math.exp(-(((down - h) / long) ** 2) - (Math.atan2(Math.sin(d), Math.cos(d)) / round) ** 2) * ease(0, 0.02, r) / (r || 1);
+    const at = out(SHOULDER, POSE.arm, [u * (1 + t), down, f * (1 + t)]);
+    return [at[0] * (p[0] < 0 ? -1 : 1), at[1], at[2]];
+  });
+}
+
+// ---- His waist: a curve from his back into his hip, where the artist's pinches in
+points = points.map((p, i) => {
+  const [x, y, z] = [p[0], p[1], p[2] + 0.01], r = Math.hypot(x, z), side = ease(0.35, 0.75, Math.abs(x) / (r || 1)) * ease(0.35, 0, z / (r || 1));
+  const t = 0.008 * side * Math.exp(-(((y - 1.095) / 0.042) ** 2)) * (1 - onArm(shares[i])) / (r || 1);
+  return [x * (1 + t), y, p[2] + z * t];
+});
+
 // ---- His masked head, for the artist's: off at the neck, and on from there in rings up to his crown -------------------
 const head = melt(rings(BODY.head.filter((r) => r[0] > 1.525 && r[0] < 1.68).map((r) => (r[0] > 1.57 ? r : r[0] > 1.55 ? [r[0], r[1], r[2], 0.066, r[4]] : [r[0], Math.max(r[1], 0.056), r[2], 0.058, r[4]])), 2, 0.012, 0.035), [blob([0, 1.659, -0.0115], [0.0882, 0.0862, 0.0945]), 0.012]);
 const mask = melt(head, [cone([0, 1.42, -0.03], [0, 1.585, -0.02], 0.054, 0.05, 1.1), 0.02]);
@@ -289,6 +310,9 @@ const over = (w, share, a, half, b, t) => {
 const near = neighbours();
 const evened = (list, times) => { for (let n = 0; n < times; n++) list = list.map((x, i) => 0.5 * x + 0.5 * near[i].reduce((t, j) => t + list[j], 0) / near[i].length); return list; };
 const armShare = evened(shares.map(onArm), 10), legShare = evened(shares.map(onLeg), 5);
+// (the front of his shoulder turns with his arm, right up to the crease beside his chest: turning half as far, an arm that
+// reaches forward swings into it, and there's a notch between his shoulder and his biceps)
+const armTurn = evened(armShare.map((a, i) => { const [u, , f] = inArm(points[i]); return Math.min(1, a * (1 + ease(-0.02, 0.03, f) * ease(-0.05, 0, u))); }), 3);
 const DIGITS = ['thumb', 'index', 'middle', 'ring', 'pinky'];
 function bones(p, i) {
   const [x, y, z] = p, w = new Float64Array(BONES), k = x >= 0 ? 0 : 1, s = shares[i];
@@ -310,7 +334,7 @@ function bones(p, i) {
   if (foot) { wl[B.FOOT[k]] += foot * sum(s, 'foot') / (foot * L); wl[B.TOE[k]] += foot * sum(s, 'ball') / (foot * L); }
   if (foot) for (const b of [B.FOOT[k], B.TOE[k]]) wl[b] *= foot;
   // (into each limb by way of its own halfway bone)
-  const [ta, tl] = [armShare[i], legShare[i] / Math.max(1e-6, 1 - armShare[i])];
+  const [ta, tl] = [armTurn[i], legShare[i] / Math.max(1e-6, 1 - armTurn[i])];
   for (let b = 0; b < BONES; b++) w[b] = wt[b] * Math.max(0, 1 - 2 * ta) * Math.max(0, 1 - 2 * tl) + wa[b] * Math.max(0, 2 * ta - 1) + wl[b] * Math.max(0, 2 * tl - 1) * Math.min(1, 2 - 2 * ta);
   w[B.SHOULDER[k]] += 1 - Math.abs(1 - 2 * ta);
   w[B.HIP[k]] += (1 - Math.abs(1 - 2 * tl)) * Math.max(0, 1 - 2 * ta);

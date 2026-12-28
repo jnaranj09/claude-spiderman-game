@@ -34,6 +34,21 @@ test('...and stays closed however he moves: points in the same place go with the
   }
 });
 
+test('a place on his skin pulled by hand moves alike on both sides, and cannot open it', () => {
+  const { pullPoints } = loadModule(readFileSync(join(__dirname, '../js/hero-shape.js'), 'utf8'), { globals: { Float32Array } });
+  const position = Float32Array.from({ length: points * 3 }, (_, i) => bytes.readInt16LE(at(Math.floor(i / 3)) + (i % 3) * 2) / 16000);
+  const pulled = pullPoints(position, position.slice(), [[0.2546, 1.3377, -0.0818, 0.02, -0.01, -0.03, 0.075], [0, 1.33, 0.09, 0.01, 0, 0.02, 0.09]]), seen = new Map();
+  let far = 0;
+  for (let v = 0; v < points; v++) {
+    const now = Array.from(pulled.slice(v * 3, v * 3 + 3));
+    if (!seen.has(place(v))) seen.set(place(v), now); else assert.deepEqual(now, seen.get(place(v)));
+    far = Math.max(far, Math.hypot(...now.map((x, q) => x - position[v * 3 + q])));
+  }
+  assert.ok(far > 0.03 && far < 0.0375);
+  const both = pullPoints(Float32Array.from([0.25, 1.33, -0.08, -0.25, 1.33, -0.08]), new Float32Array(6), [[0.25, 1.33, -0.08, 0.02, -0.01, -0.03, 0.075]]);
+  assert.deepEqual(Array.from(both), Array.from(Float32Array.from([0.02, -0.01, -0.03, -0.02, -0.01, -0.03])));
+});
+
 test('no setting of the body editor can open his skin, and with none he is as sculpted', () => {
   const { HERO_SHAPE, HERO_SHAPE_DEFAULT, shapePoints } = loadModule(readFileSync(join(__dirname, '../js/hero-shape.js'), 'utf8'), { globals: { Float32Array } });
   const position = Float32Array.from({ length: points * 3 }, (_, i) => bytes.readInt16LE(at(Math.floor(i / 3)) + (i % 3) * 2) / 16000);

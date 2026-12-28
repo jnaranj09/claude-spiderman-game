@@ -1,7 +1,7 @@
 // js/hero-shape.js
 // Spider-Man's build: how his sculpted skin (hero-mesh.js) is stretched into shape. Shaped in body-editor.html.
 //
-// Every point is moved by a smooth function of where it is and which bones it goes with, and of nothing else: two points
+// Every point of it is moved by a smooth function of where it is and which bones it goes with, and of nothing else: two points
 // in the same place always move together, so no setting can open his skin. The suit stretches along with it.
 
 // Shares of the size he was sculpted at (1), or metres added to it (0)
@@ -14,6 +14,10 @@ const HERO_SHAPE = {
   upperArm: 1, elbow: 1, forearm: 1, wrist: 1, hand: 1,
   thigh: 1, knee: 1, calf: 1, ankle: 1, footLength: 1, footWidth: 1
 };
+// Places on his skin pulled by hand (the editor's points), both sides alike:
+// [x, y, z (his left side, as sculpted), moved by x, y, z, how far round it the skin comes along] (m)
+const HERO_POINTS = [
+];
 // (exactly as sculpted)
 const HERO_SHAPE_DEFAULT = Object.fromEntries(Object.keys(HERO_SHAPE).map((k) => [k, ['neckHeight', 'traps', 'pecs', 'buttocks'].includes(k) ? 0 : 1]));
 
@@ -96,4 +100,22 @@ function stretchPoints(at, bones, weights, S, { arm, leg, root }) {
   return out;
 }
 
-export { HERO_SHAPE, HERO_SHAPE_DEFAULT, shapePoints, shapedShoulder, stretchPoints };
+// His skin with the pulled places pulled: `out` is moved, by where each point was sculpted (`at`)
+function pullPoints(at, out, pulled) {
+  for (const [px, py, pz, dx, dy, dz, reach] of pulled) {
+    if (!(reach > 0)) continue;
+    const middle = Math.abs(px) < 1e-4;
+    for (const side of middle ? [1] : [1, -1]) {
+      for (let v = 0; v < at.length; v += 3) {
+        const x = at[v] - px * side, y = at[v + 1] - py, z = at[v + 2] - pz, d = (x * x + y * y + z * z) / (reach * reach);
+        if (d >= 1) continue;
+        const t = (1 - d) ** 2;
+        if (!middle) out[v] += dx * side * t;
+        out[v + 1] += dy * t; out[v + 2] += dz * t;
+      }
+    }
+  }
+  return out;
+}
+
+export { HERO_POINTS, pullPoints, HERO_SHAPE, HERO_SHAPE_DEFAULT, shapePoints, shapedShoulder, stretchPoints };
