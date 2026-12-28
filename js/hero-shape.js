@@ -55,7 +55,7 @@ function stretchPoints(at, bones, weights, S, { arm, leg, root }) {
     let onArm = 0, onLeg = 0, onHand = 0, onFoot = 0;
     for (let q = 0; q < 4; q++) {
       const b = bones[v * 4 + q], w = weights[v * 4 + q];
-      if ((b >= 3 && b <= 6) || b === 18 || b === 19) onArm += w;
+      if ((b >= 3 && b <= 6) || b === 18 || b === 19 || b >= 47) onArm += w;
       else if (b >= 25) { onArm += w; onHand += w; }
       else if (b === 15 || b === 16) onArm += w * 0.5;
       else if (b === 7 || b === 8 || b === 11 || b === 12 || b === 20 || b === 21) onLeg += w;

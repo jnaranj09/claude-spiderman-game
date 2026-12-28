@@ -4,24 +4,40 @@ import { HERO_HAND, HERO_MESH, HERO_MESH_POSE } from './hero-mesh.js';
 import { HERO_SHAPE, HERO_SHAPE_DEFAULT, shapePoints, shapedShoulder } from './hero-shape.js';
 
 // js/hero-body.js
-// Spider-Man's body: one skin, an artist's, made ours by tools/build-hero-body.mjs, on the city people's skeleton and 32 bones more.
+// Spider-Man's body: one skin, an artist's, made ours by tools/build-hero-body.mjs, on the city people's skeleton and 36 bones more.
 //
 // The skeleton's joints each turn in one place, and a skin shared between the two bones that meet there caves in as they
 // fold (a cardboard tube's elbow). So at every joint there's one bone more, turning half as far as the joint does: the
-// skin goes over from the one to the other by way of it, and bends in a curve. And his hands, which the city's people
+// skin goes over from the one to the other by way of it, and bends in a curve. Two joints are more than one in a body:
+// - his neck bends all along its length: it leans from its root, and his skull tips on top of it (a head turned about one
+//   point, as the city's people's is, folds the back of his neck in and draws his chin into his throat);
+// - an arm that's swung also rolls about its own length, up to half a turn, and his shoulder's cap takes none of that:
+//   it swings with the arm, and the roll comes in down to his elbow, over two bones (all of it at the shoulder wrings
+//   the skin there: a knob behind, a dip before his biceps). His shoulder blade goes along, up and forward.
+// And his hands, which the city's people
 // don't have bones for: a wrist, and two for every finger (HANDS: the shapes they take).
 
-const HERO_BONES = 47;
+const HERO_BONES = 51;
+const HANGING = 0.14; // rad: how far out his arms hang, standing (pedestrians.js: ARM_BIND_ABDUCTION)
 const SIDES = [1, -1];
 const HALF = [ // [the bone, the ones it turns halfway between]
-  [15, BONE.CHEST, BONE.UPPER_ARM_L], [16, BONE.CHEST, BONE.UPPER_ARM_R],
   [18, BONE.UPPER_ARM_L, BONE.FOREARM_L], [19, BONE.UPPER_ARM_R, BONE.FOREARM_R],
   [20, BONE.THIGH_L, BONE.SHIN_L], [21, BONE.THIGH_R, BONE.SHIN_R],
-  [22, BONE.PELVIS, BONE.THIGH_L], [23, BONE.PELVIS, BONE.THIGH_R],
-  [24, BONE.CHEST, BONE.HEAD]
+  [22, BONE.PELVIS, BONE.THIGH_L], [23, BONE.PELVIS, BONE.THIGH_R]
 ];
-const SHRUG = 0.04, SETTLE = 0.022; // m
+// Neck: the bone, its root (m, standing), how far above the skeleton's head joint his skull tips on it, and the share of
+// the turn from his chest to his head that it takes
+const NECK = 24, NECK_ROOT = new THREE.Vector3(0, 1.45, -0.032), SKULL = new THREE.Vector3(0, 0.045, -0.006), NECK_SHARE = 0.5;
+// Shoulders: [halfway from his chest to the cap, the cap, below it] for each arm, and the shares of the arm's roll in the last two
+const SHOULDERS = [[15, 47, 49], [16, 48, 50]], ROLL = [0.3, 0.65];
+const SHRUG = 0.04, SETTLE = 0.022, FORWARD = 0.03; // m
 const SCULPTED = -Math.cos(HERO_MESH_POSE.arm); // how high (-1 .. 1) his arms point in the pose he was sculpted in
+// The way each arm points as he was sculpted, and the middle of all the ways it ever does. An arm that swings straight
+// from the one way to another hasn't rolled; but straight across from where it was sculpted there's no telling which way
+// it went round, so towards there it's taken to have gone by way of the middle (that leaves only behind his back untold)
+const ARM_WAY = SIDES.map((side) => new THREE.Vector3(side * Math.sin(HERO_MESH_POSE.arm), SCULPTED, 0));
+const REACH_WAY = SIDES.map((side) => new THREE.Vector3(side * 0.6, 0.35, 0.7).normalize());
+const TO_REACH = SIDES.map((_, k) => new THREE.Quaternion().setFromUnitVectors(ARM_WAY[k], REACH_WAY[k]));
 const HAND = 25, FINGERS = 27; // (left & right wrists; then the left hand's ten, thumb first, and the right's)
 
 // The shapes of a hand: the wrist (bent back, positive), then each finger from the thumb: how far it's curled at its
@@ -43,7 +59,8 @@ const HAND_NAMES = Object.keys(HANDS);
 
 const _q = new THREE.Quaternion(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
 const _v = new THREE.Vector3(), _t = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
-const _axis = new THREE.Vector3();
+const _axis = new THREE.Vector3(), _way = new THREE.Vector3();
+const _qc = new THREE.Quaternion(), _arm = new THREE.Quaternion(), _swing = new THREE.Quaternion();
 const vec = (a) => new THREE.Vector3(...a);
 const wristAt = vec(HERO_HAND.wrist), across = vec(HERO_HAND.across), palm = vec(HERO_HAND.palm);
 const fingers = HERO_HAND.fingers.map((f) => ({ root: vec(f.root), middle: vec(f.middle), curl: vec(f.curl) }));
@@ -61,6 +78,9 @@ function heroJoints() {
   joints[BONE.HEAD].y += HERO_SHAPE.neckHeight;
   return joints;
 }
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// How far a turn goes about an axis (rad, -PI .. PI)
+const rollOf = (q, axis) => { const r = 2 * Math.atan2(q.x * axis.x + q.y * axis.y + q.z * axis.z, q.w); return r > Math.PI ? r - 2 * Math.PI : r < -Math.PI ? r + 2 * Math.PI : r; };
 const mirrored = (q) => q.set(q.x, -q.y, -q.z, q.w);
 
 // The bones' transforms from the posed skeleton (`rig`), all of them from where he'd be standing with his arms hanging.
@@ -82,13 +102,34 @@ function writeHeroBones(rig, waist, hands, out) {
     out[b].compose(_t.set(a[o + 4], a[o + 5], a[o + 6]), turned(b, _q), _one.setScalar(a[o + 7]));
   }
   for (const [b, from, to] of HALF) about(out[b], to, turned(from, _q).slerp(turned(to, _qa), 0.5));
-  // (his shoulder rises with an arm that goes up over it, and settles in as it comes down to his side)
-  turned(BONE.CHEST, _qb).invert();
+  // His neck, from its root, and his head on it
+  {
+    const s = a[BONE.CHEST * 8 + 7], chest = out[BONE.CHEST], skull = _axis.copy(rig.bind[BONE.HEAD]).add(SKULL);
+    turned(BONE.CHEST, _q).slerp(turned(BONE.HEAD, _qa), NECK_SHARE);
+    _v.copy(NECK_ROOT).applyMatrix4(chest).sub(_t.copy(NECK_ROOT).multiplyScalar(s).applyQuaternion(_q));
+    out[NECK].compose(_v, _q, _one.setScalar(s));
+    _v.copy(skull).applyMatrix4(out[NECK]).sub(_t.copy(skull).multiplyScalar(s).applyQuaternion(_qa));
+    out[BONE.HEAD].compose(_v, _qa, _one);
+  }
+  // His shoulders
   for (let k = 0; k < 2; k++) {
-    _v.set(0, -1, 0).applyQuaternion(turned(k ? BONE.UPPER_ARM_R : BONE.UPPER_ARM_L, _q)).applyQuaternion(_qb);
-    const up = Math.min(1, Math.max(0, _v.y + 0.1)), down = Math.min(1, Math.max(0, (SCULPTED - _v.y) / (1 + SCULPTED)));
-    _v.set((k ? 1 : -1) * (SHRUG * 0.3 * up + SETTLE * down), SHRUG * up - SETTLE * 0.7 * down, 0).applyQuaternion(turned(BONE.CHEST, _q));
-    const e = out[15 + k].elements;
+    const arm = k ? BONE.UPPER_ARM_R : BONE.UPPER_ARM_L, chest = turned(BONE.CHEST, _qc), [half, cap, below] = SHOULDERS[k];
+    // (from his chest: how the arm's turned since he was sculpted, the way it points, how it swung there, and its roll)
+    _arm.copy(chest).invert().multiply(turned(arm, _q)).multiply(_q.setFromAxisAngle(_axis.set(0, 0, 1), -(k ? -1 : 1) * (HERO_MESH_POSE.arm - HANGING)));
+    const way = _way.copy(ARM_WAY[k]).applyQuaternion(_arm);
+    _swing.setFromUnitVectors(ARM_WAY[k], way);
+    const across = smooth(-0.3, 0.4, -way.dot(ARM_WAY[k]));
+    if (across) _swing.multiply(_qa.setFromAxisAngle(ARM_WAY[k], across * rollOf(_q.copy(_swing).invert().multiply(_qa.setFromUnitVectors(REACH_WAY[k], way)).multiply(TO_REACH[k]), ARM_WAY[k])));
+    // (near half a turn, where one way round becomes the other, so that neither bone jumps: none of it, and all of it)
+    const roll = rollOf(_q.copy(_swing).invert().multiply(_arm), ARM_WAY[k]), round = smooth(2.1, Math.PI, Math.abs(roll));
+    about(out[half], arm, _q.identity().slerp(_swing, 0.5).premultiply(chest));
+    about(out[cap], arm, _q.copy(chest).multiply(_swing).multiply(_qa.setFromAxisAngle(ARM_WAY[k], roll * ROLL[0] * (1 - round))));
+    about(out[below], arm, _q.copy(chest).multiply(_swing).multiply(_qa.setFromAxisAngle(ARM_WAY[k], roll * (ROLL[1] + (1 - ROLL[1]) * round))));
+    // (his shoulder rises with an arm that goes up over it, comes along with one that reaches forward, and settles in as
+    // it comes down)
+    const up = Math.min(1, Math.max(0, way.y + 0.1)), down = Math.min(1, Math.max(0, (SCULPTED - way.y) / (1 + SCULPTED)));
+    _v.set((k ? 1 : -1) * (SHRUG * 0.3 * up + SETTLE * down), SHRUG * up - SETTLE * 0.7 * down - FORWARD * 0.7 * Math.max(0, way.z), FORWARD * way.z * (way.z > 0 ? 1 : 0.5)).applyQuaternion(chest);
+    const e = out[half].elements;
     e[12] += _v.x; e[13] += _v.y; e[14] += _v.z;
   }
   turned(BONE.PELVIS, _q);
@@ -121,7 +162,6 @@ const _m = new THREE.Matrix4();
 const handShare = (name) => HAND_NAMES.map((n) => (n === name ? 1 : 0));
 
 const PART = { BODY: 0, LEG: 1, SHOE: 2, ARM: 3, HAND: 4, HEAD: 5 };
-const HANGING = 0.14; // rad: how far out his arms hang, standing (pedestrians.js: ARM_BIND_ABDUCTION)
 const SHOULDER_Y = 1.43, SHOULDER_Z = -0.015, HIP_X = 0.09, HIP_Y = 0.92;
 
 /**

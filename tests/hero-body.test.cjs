@@ -28,7 +28,7 @@ test('...and stays closed however he moves: points in the same place go with the
   for (let v = 0; v < points; v++) {
     const bones = bytes.subarray(at(v) + 10, at(v) + 18), key = place(v);
     assert.equal(bones[4] + bones[5] + bones[6] + bones[7], 255);
-    assert.ok(Math.max(...bones.subarray(0, 4)) < 47);
+    assert.ok(Math.max(...bones.subarray(0, 4)) < 51);
     if (seen.has(key)) assert.equal(bones.toString('hex'), seen.get(key));
     else seen.set(key, bones.toString('hex'));
   }

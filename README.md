@@ -239,7 +239,9 @@ tool), and thins him to where he's curved (about 10,100 triangles, in `js/hero-m
 there's nowhere for it to open). He's written down with his arms half raised, so that neither hanging nor reaching up stretches him
 far. Every joint has one
 bone more, turning half as far as the joint does, which the skin goes over by way of, so elbows and knees bend in a curve
-instead of caving in; a shoulder rises with its arm; and he has hands (`HANDS`): closed on a web, pressing the button in
+instead of caving in. Neck and shoulders have more: the neck leans from its root and the skull tips on top of it, so that looking
+up from a crouch doesn't fold it; and an arm's roll about its own length comes in over the upper arm down to the elbow, not at the
+shoulder, whose cap only swings with it (`writeHeroBones`); a shoulder rises and comes forward with its arm. And he has hands (`HANDS`): closed on a web, pressing the button in
 his palm as he shoots one, flat on a wall, loose at a run (`handShape` in `js/spiderman.js`). He's drawn like the 1990s animated series:
 - a toon material with flat cel lighting: one hard step from lit to shadow, one flat ambient colour for the shadow
   side (`uAmbientFlat`, set by each time of day), and the light's brightness but not its tint (the golden-hour sun

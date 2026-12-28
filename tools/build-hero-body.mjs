@@ -34,8 +34,8 @@ const BUILD = {
 
 // ---- Bones, as js/pedestrians.js numbers them (PERSON_BONES and HERO_BONES) -----------------------------------------
 const B = { PELVIS: 0, CHEST: 1, HEAD: 2, ARM: [3, 5], FORE: [4, 6], THIGH: [7, 11], SHIN: [8, 12], FOOT: [9, 13], TOE: [10, 14],
-  SHOULDER: [15, 16], WAIST: 17, ELBOW: [18, 19], KNEE: [20, 21], HIP: [22, 23], NECK: 24, HAND: [25, 26], FINGERS: [27, 37] };
-const BONES = 47;
+  SHOULDER: [15, 16], CAP: [47, 48], BELOW: [49, 50], WAIST: 17, ELBOW: [18, 19], KNEE: [20, 21], HIP: [22, 23], NECK: 24, HAND: [25, 26], FINGERS: [27, 37] };
+const BONES = 51;
 const PART = { BODY: 0, LEG: 1, SHOE: 2, ARM: 3, HAND: 4, HEAD: 5 };
 
 // ---- Shapes ----------------------------------------------------------------------------------------------------------
@@ -201,8 +201,8 @@ const smoothed = (share, times) => {
 }
 
 // ---- His masked head, for the artist's: off at the neck, and on from there in rings up to his crown -------------------
-const head = melt(rings(BODY.head.filter((r) => r[0] > 1.525 && r[0] < 1.68).map((r) => (r[0] > 1.55 ? r : [r[0], Math.max(r[1], 0.056), r[2], 0.05, r[4]])), 2, 0.012, 0.035), [blob([0, 1.659, -0.0115], [0.0882, 0.0862, 0.0945]), 0.012]);
-const mask = melt(head, [cone([0, 1.42, -0.022], [0, 1.585, -0.008], 0.052, 0.05, 1.1), 0.045]);
+const head = melt(rings(BODY.head.filter((r) => r[0] > 1.525 && r[0] < 1.68).map((r) => (r[0] > 1.57 ? r : r[0] > 1.55 ? [r[0], r[1], r[2], 0.066, r[4]] : [r[0], Math.max(r[1], 0.056), r[2], 0.058, r[4]])), 2, 0.012, 0.035), [blob([0, 1.659, -0.0115], [0.0882, 0.0862, 0.0945]), 0.012]);
+const mask = melt(head, [cone([0, 1.42, -0.03], [0, 1.585, -0.02], 0.054, 0.05, 1.1), 0.02]);
 {
   const over = (p) => p[1] + 0.3 * (p[2] + 0.01) - +(process.env.NECK || 1.548); // above 0: off
   const v = points.map((p, i) => (sum(shares[i], 'Head', 'neck') || p[1] > 1.6 ? over(p) : -1)), cut = new Map(), kept = [], edge = new Map();
@@ -262,6 +262,10 @@ const mask = melt(head, [cone([0, 1.42, -0.022], [0, 1.585, -0.008], 0.052, 0.05
   // (evened out where the two meet)
   const near = neighbours(), seam = points.map((p) => Math.exp(-((over(p) / 0.02) ** 2)) * (p[1] > 1.45 ? 1 : 0));
   for (let k = 0; k < 12; k++) points = points.map((p, i) => (seam[i] > 0.02 ? p.map((x, q) => x + (near[i].reduce((t, j) => t + points[j][q], 0) / near[i].length - x) * 0.5 * seam[i]) : p));
+  // (and a jaw that stands clear of his throat, looking up too, and more of a nape: [middle, how far round it, moved by])
+  for (const [m, r, by] of [[[0, 1.535, 0.085], [0.05, 0.03, 0.045], [0, -0.007, 0.007]], [[0, 1.492, 0.04], [0.045, 0.024, 0.035], [0, 0.002, -0.013]], [[0, 1.55, -0.075], [0.06, 0.03, 0.035], [0, 0, -0.013]]]) {
+    points = points.map((p) => { const t = Math.exp(-p.reduce((d, x, q) => d + ((x - m[q]) / r[q]) ** 2, 0)); return t > 0.001 ? p.map((x, q) => x + by[q] * t) : p; });
+  }
   console.log(`his neck: a ring of ${n}`);
 }
 console.log(`${points.length} points, ${triangles.length / 3} triangles`);
@@ -275,16 +279,17 @@ const over = (w, share, a, half, b, t) => {
 };
 const near = neighbours();
 const evened = (list, times) => { for (let n = 0; n < times; n++) list = list.map((x, i) => 0.5 * x + 0.5 * near[i].reduce((t, j) => t + list[j], 0) / near[i].length); return list; };
-const armShare = evened(shares.map(onArm), 5), legShare = evened(shares.map(onLeg), 5);
+const armShare = evened(shares.map(onArm), 10), legShare = evened(shares.map(onLeg), 5);
 const DIGITS = ['thumb', 'index', 'middle', 'ring', 'pinky'];
 function bones(p, i) {
   const [x, y, z] = p, w = new Float64Array(BONES), k = x >= 0 ? 0 : 1, s = shares[i];
   // trunk: hips, the small of his back, chest, and up his neck
-  const wt = new Float64Array(BONES), nod = ease(1.475, 1.6, y + (z + 0.01) * 0.35);
-  if (nod > 0) over(wt, 1, B.CHEST, B.NECK, B.HEAD, nod); else over(wt, 1, B.PELVIS, B.WAIST, B.CHEST, ease(0.99, 1.37, y));
+  const wt = new Float64Array(BONES), up = ease(1.42, 1.5, y + (z + 0.02) * 0.4), nod = ease(1.522, 1.578, y + (z + 0.01) * 0.6);
+  if (up > 0) { wt[B.CHEST] = 1 - up; wt[B.NECK] = up * (1 - nod); wt[B.HEAD] = up * nod; } else over(wt, 1, B.PELVIS, B.WAIST, B.CHEST, ease(0.99, 1.37, y));
   // arm
   const wa = new Float64Array(BONES), hand = onArm(s) ? onHand(s) / onArm(s) : 0;
-  over(wa, 1 - hand, B.ARM[k], B.ELBOW[k], B.FORE[k], ease(ELBOW - 0.062, ELBOW + 0.062, inArm(p)[1]));
+  const h = inArm(p)[1], rolled = clamp((h - 0.05) / 0.17, 0, 1), bent = ease(ELBOW - 0.062, ELBOW + 0.062, h);
+  if (rolled < 1) over(wa, 1 - hand, B.CAP[k], B.BELOW[k], B.ARM[k], rolled); else over(wa, 1 - hand, B.ARM[k], B.ELBOW[k], B.FORE[k], bent);
   if (hand) {
     const all = onHand(s);
     wa[B.HAND[k]] += hand * sum(s, 'hand') / all;
