@@ -57,3 +57,22 @@ test('after a pause it picks up at once, with no burst to catch up', () => {
   assert.equal(pacer.due(5008.3), false);
   assert.equal(pacer.due(5016.7), true);
 });
+
+test("the phone glow's sizes halve exactly, so that small lamps don't flicker as they move", () => {
+  const source = readFileSync(join(__dirname, '../js/glow.js'), 'utf8');
+  const [, args, body] = source.match(/\n  setSize\((.*?)\) \{\n([^]*?)\n  \}\n/);
+  const setSize = new Function(...args.split(', '), body);
+  const pair = () => ({ value: { set(x, y) { this.x = x; this.y = y; } } });
+  for (const [width, height] of [[360, 780], [393, 851], [780, 360], [1, 1]]) {
+    const glow = {
+      targets: Array.from({ length: 5 }, () => ({ setSize(w, h) { this.width = w; this.height = h; } })),
+      pixels: Array.from({ length: 5 }, pair), reach: pair()
+    };
+    setSize.call(glow, width, height);
+    const t = glow.targets;
+    for (let i = 0; i < 3; i++) assert.deepEqual([t[i].width, t[i].height], [t[i + 1].width * 2, t[i + 1].height * 2]);
+    assert.ok(t[0].width * 4 >= width && t[0].height * 4 >= height, 'they cover the picture');
+    assert.ok(Math.abs(glow.reach.value.x * width - t[0].width * 4) < 1e-9, 'four pixels of it to one of the first');
+    assert.ok(t[4].width >= 1 && t[4].height >= 1);
+  }
+});

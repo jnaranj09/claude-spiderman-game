@@ -379,6 +379,8 @@ A phone has no fan, so on touch screens the game does less where that doesn't sh
 - the wet street doesn't mirror the buildings and signs above it (screen space reflections, `js/main.js`). They need two
   more pictures of the whole view, at four samples a pixel, and seven passes of their own. Lamps still shine in the water, and wet
   ground keeps more of its own colour instead (`MIRROR` in `js/tsl-materials.js`);
+- the glow round lights is made in five small passes rather than three.js's twelve (`js/glow.js`), with weights fitted to
+  look the same;
 - the panels are plain tinted glass, without the blur worked out afresh from the city behind them every frame.
 
 On every device only the part of the city that can be seen is drawn (`js/scene-culling.js`). The map is split into 64 m
