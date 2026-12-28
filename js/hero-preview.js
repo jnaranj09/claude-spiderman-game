@@ -16,7 +16,7 @@ const HERO_POSE_SET = {
   up: { label: 'Arms up', pelvis: 0.96, pitch: 0, j: J({ shL: [0, 0, 2.9], shR: [0, 0, -2.9] }) },
   reach: { label: 'Reach', pelvis: 0.96, pitch: 0, j: J({ shL: [-1.6, 0, 0.1], shR: [-1.6, 0, -0.1], elL: [-0.1], elR: [-0.1] }) },
   swing: { label: 'Swing', pelvis: 0.96, pitch: 0.15, j: J({ spine: [0.1], shL: [-0.5, 0, 2.7], elL: [-0.1], shR: [0.4, 0, -0.5], elR: [-1.2], hipL: [-0.9], knL: [1.4], hipR: [0.2], knR: [0.5] }) },
-  crouch: { label: 'Crouch', pelvis: 0.5, pitch: 0.75, j: J({ spine: [0.2], neck: [-1.25], shL: [-0.7, 0, 0.75], elL: [-0.9], shR: [-0.35, 0, -1.25], elR: [-0.25], hipL: [-2.1, 0, 0.45], knL: [2.3], ftL: [0.2], hipR: [-2.1, 0, -0.45], knR: [2.3], ftR: [0.2] }) }
+  crouch: { label: 'Crouch', pelvis: 0.5, pitch: 0.75, j: J({ spine: [0.2], neck: [-0.92], shL: [-0.7, 0, 0.75], elL: [-0.9], shR: [-0.35, 0, -1.25], elR: [-0.25], hipL: [-2.1, 0, 0.45], knL: [2.3], ftL: [0.2], hipR: [-2.1, 0, -0.45], knR: [2.3], ftR: [0.2] }) }
 };
 
 // { group (add it to a scene), setPose(name), setShape(shape), mesh, outline }

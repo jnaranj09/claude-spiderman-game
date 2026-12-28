@@ -262,9 +262,18 @@ const mask = melt(head, [cone([0, 1.42, -0.03], [0, 1.585, -0.02], 0.054, 0.05, 
   // (evened out where the two meet)
   const near = neighbours(), seam = points.map((p) => Math.exp(-((over(p) / 0.02) ** 2)) * (p[1] > 1.45 ? 1 : 0));
   for (let k = 0; k < 12; k++) points = points.map((p, i) => (seam[i] > 0.02 ? p.map((x, q) => x + (near[i].reduce((t, j) => t + points[j][q], 0) / near[i].length - x) * 0.5 * seam[i]) : p));
-  // (and a jaw that stands clear of his throat, looking up too, and more of a nape: [middle, how far round it, moved by])
-  for (const [m, r, by] of [[[0, 1.535, 0.085], [0.05, 0.03, 0.045], [0, -0.007, 0.007]], [[0, 1.492, 0.04], [0.045, 0.024, 0.035], [0, 0.002, -0.013]], [[0, 1.55, -0.075], [0.06, 0.03, 0.035], [0, 0, -0.013]]]) {
-    points = points.map((p) => { const t = Math.exp(-p.reduce((d, x, q) => d + ((x - m[q]) / r[q]) ** 2, 0)); return t > 0.001 ? p.map((x, q) => x + by[q] * t) : p; });
+  // (and his jaw: flat underneath, as far as a corner with his throat, and a neck that's full behind. The artist's own has
+  // his face's chin, which under a mask is one slope from the lips to the chest)
+  const jaw = melt(rings(BODY.head.filter((r) => r[0] > 1.525 && r[0] < 1.7).map((r) => [r[0] - (r[0] < 1.55 ? 0.004 : 0), r[1], r[0] < 1.54 ? 0.092 : r[2], Math.max(r[3], 0.05), r[4]]), 2, 0.01, 0.02), [cone([0, 1.44, -0.033], [0, 1.6, -0.022], 0.063, 0.06, 0.9), 0.014]);
+  for (let k = 0; k < 24; k++) {
+    // (below his jaw the front of his throat only: the rest runs on into his shoulders)
+    const share = points.map(([x, y, z]) => { const low = ease(1.575, 1.5, y); return ease(1.462, 1.5, y) * ease(1.63, 1.59, y) * (1 - low * (1 - ease(-0.03, 0.02, z) * ease(0.062, 0.035, Math.abs(x)))); });
+    points = points.map((p, i) => {
+      if (!share[i]) return p;
+      const d = jaw(...p), e = 0.0008, g = [0, 1, 2].map((q) => (jaw(...p.map((x, u) => x + (u === q ? e : 0))) - d) / e), l = Math.hypot(...g) || 1;
+      return p.map((x, q) => x - g[q] / l * d * 0.5 * share[i]);
+    });
+    if (k < 20) points = points.map((p, i) => (share[i] ? p.map((x, q) => x + (near[i].reduce((t, j) => t + points[j][q], 0) / near[i].length - x) * 0.3 * share[i]) : p));
   }
   console.log(`his neck: a ring of ${n}`);
 }

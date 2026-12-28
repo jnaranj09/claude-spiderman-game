@@ -25,9 +25,10 @@ const HALF = [ // [the bone, the ones it turns halfway between]
   [20, BONE.THIGH_L, BONE.SHIN_L], [21, BONE.THIGH_R, BONE.SHIN_R],
   [22, BONE.PELVIS, BONE.THIGH_L], [23, BONE.PELVIS, BONE.THIGH_R]
 ];
-// Neck: the bone, its root (m, standing), how far above the skeleton's head joint his skull tips on it, and the share of
-// the turn from his chest to his head that it takes
-const NECK = 24, NECK_ROOT = new THREE.Vector3(0, 1.45, -0.032), SKULL = new THREE.Vector3(0, 0.045, -0.006), NECK_SHARE = 0.5;
+// Neck: the bone, its root (m, standing), where his skull tips on it (from the skeleton's head joint), and the share of the
+// turn from his chest to his head that it takes; and how much less of one backwards: looking ahead from a crouch, a neck
+// goes on forward where the spine points, and it's the skull that tips up
+const NECK = 24, NECK_ROOT = new THREE.Vector3(0, 1.45, -0.032), SKULL = new THREE.Vector3(0, 0.05, 0), NECK_SHARE = 0.5, NECK_AHEAD = 0.4;
 // Shoulders: [halfway from his chest to the cap, the cap, below it] for each arm, and the shares of the arm's roll in the last two
 const SHOULDERS = [[15, 47, 49], [16, 48, 50]], ROLL = [0.3, 0.65];
 const SHRUG = 0.04, SETTLE = 0.022, FORWARD = 0.03; // m
@@ -105,7 +106,9 @@ function writeHeroBones(rig, waist, hands, out) {
   // His neck, from its root, and his head on it
   {
     const s = a[BONE.CHEST * 8 + 7], chest = out[BONE.CHEST], skull = _axis.copy(rig.bind[BONE.HEAD]).add(SKULL);
-    turned(BONE.CHEST, _q).slerp(turned(BONE.HEAD, _qa), NECK_SHARE);
+    turned(BONE.CHEST, _q); turned(BONE.HEAD, _qa);
+    const back = Math.max(0, -_v.set(0, 1, 0).applyQuaternion(_qa).applyQuaternion(_qb.copy(_q).invert()).z);
+    _q.slerp(_qa, NECK_SHARE).multiply(_qb.setFromAxisAngle(_v.set(1, 0, 0), NECK_AHEAD * Math.asin(Math.min(1, back))));
     _v.copy(NECK_ROOT).applyMatrix4(chest).sub(_t.copy(NECK_ROOT).multiplyScalar(s).applyQuaternion(_q));
     out[NECK].compose(_v, _q, _one.setScalar(s));
     _v.copy(skull).applyMatrix4(out[NECK]).sub(_t.copy(skull).multiplyScalar(s).applyQuaternion(_qa));
