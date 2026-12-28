@@ -5,7 +5,8 @@ import * as THREE from 'three/webgpu';
 // island, which three.js can only draw whole: millions of vertices a frame, nearly all of them behind the camera or
 // behind a building. Cutting them up into separate meshes costs the processor a draw for each piece. So this module, run
 // once after the city is built (main.js), leaves each as one mesh and one draw, sorts what it's made of by square of the
-// map, and packs just the squares that can be seen to the front of its buffers (updateSceneCulling, every frame):
+// map, and packs just the squares that can be seen to the front of its buffers (updateSceneCulling, every frame). Only
+// what changes there is sent to the graphics chip (Pool):
 // 1. Squares outside the view, or behind the buildings (skyline.js), aren't drawn. Nor are small props beyond the
 //    distance where they shrink below a pixel or two, and past LOD_DISTANCE those with a simpler shape
 //    (`mesh.userData.farGeometry`) are drawn as that.
@@ -195,17 +196,12 @@ class CityMap {
   }
 }
 
-// Copies `count` items of `size` numbers from one array to another (small runs quicker than through subarray)
-function copyItems(to, at, from, start, count, size) {
-  const n = count * size;
-  if (n > 512) {
-    to.set(from.subarray(start * size, start * size + n), at * size);
-    return;
-  }
-  for (let i = 0, a = at * size, b = start * size; i < n; i++) to[a + i] = from[b + i];
-}
+const MAX_SENDS = 12; // parts a buffer's changes are sent in: more, and the gaps between them are sent along
+let wanted = new Uint8Array(0); // of each piece of the pool at hand: 1 if it's to be drawn, 2 if it's already in there
 
-// One mesh of the city, its pieces sorted by square, with those to draw packed to the front of its buffers
+// One mesh of the city, its pieces sorted by square, with those to draw packed to the front of its buffers. When other
+// ones are to be drawn they take the places of those that no longer are, so that just the difference has to be sent to
+// the graphics chip, and not everything in the view because one square came into it
 class Pool {
   // `order` lists the pieces by square and `starts` where each square's begin. `sorted` keeps what's been put in that
   // order, for the other meshes made of the same pieces
@@ -216,13 +212,17 @@ class Pool {
     this.runCount = -1;
     this.nextRuns = new Int32Array(64);
     this.nextCount = 0;
+    this.count = 0;
+    this.slots = new Int32Array(64); // the piece in each place
+    this.holes = [];
+    this.sends = []; // [first place, one past the last]... to be sent
     mesh.frustumCulled = false;
     const geo = new THREE.BufferGeometry();
     const old = mesh.geometry;
     for (const [name, a] of Object.entries(old.attributes)) geo.setAttribute(name, a);
     geo.boundingSphere = old.boundingSphere;
     geo.boundingBox = old.boundingBox;
-    this.streams = []; // [the attribute as it is now, all of its data by square, its size]
+    this.streams = []; // { attribute: as it is now, data: all of its data by square, size }
     const sorted = (name, array, size) => {
       let out = done.get(name);
       if (out) return out;
@@ -237,18 +237,18 @@ class Pool {
       // (main.js swaps the matrices' attribute for a storage one: looked up at each use)
       const matrices = sorted('matrix', instanceMatrix.array, 16);
       mesh.instanceMatrix = new THREE.InstancedBufferAttribute(matrices.slice(), 16);
-      this.streams.push([() => mesh.instanceMatrix, matrices, 16]);
+      this.streams.push({ attribute: () => mesh.instanceMatrix, data: matrices, size: 16 });
       if (instanceColor) {
         const colors = sorted('color', instanceColor.array, 3);
         mesh.instanceColor = new THREE.InstancedBufferAttribute(colors.slice(), 3);
-        this.streams.push([() => mesh.instanceColor, colors, 3]);
+        this.streams.push({ attribute: () => mesh.instanceColor, data: colors, size: 3 });
       }
       for (const [name, a] of Object.entries(old.attributes)) {
         if (!a.isInstancedBufferAttribute) continue;
         const data = sorted(name, a.array, a.itemSize);
         const attribute = new THREE.InstancedBufferAttribute(data.slice(), a.itemSize, a.normalized);
         geo.setAttribute(name, attribute);
-        this.streams.push([() => attribute, data, a.itemSize]);
+        this.streams.push({ attribute: () => attribute, data, size: a.itemSize });
       }
     } else {
       const triangles = new Uint32Array(order.length * 3);
@@ -258,7 +258,7 @@ class Pool {
       }
       const index = new THREE.BufferAttribute(triangles.slice(), 1);
       geo.setIndex(index);
-      this.streams.push([() => index, triangles, 3]);
+      this.streams.push({ attribute: () => index, data: triangles, size: 3 });
     }
     mesh.geometry = geo;
     this._draw(1); // (the warm-up frame, which compiles its shaders)
@@ -305,16 +305,72 @@ class Pool {
     let count = 0;
     for (let i = 0; i < n; i += 2) count += runs[i + 1] - runs[i];
     this._draw(count);
-    if (count === 0) return;
-    for (const [attribute, data, size] of this.streams) {
-      const to = attribute();
-      for (let i = 0, at = 0; i < n; i += 2) {
-        const length = runs[i + 1] - runs[i];
-        copyItems(to.array, at, data, runs[i], length, size);
-        at += length;
+    if (this.slots.length < count) {
+      const longer = new Int32Array(Math.max(count, this.slots.length * 2));
+      longer.set(this.slots);
+      this.slots = longer;
+    }
+    this._swap(runs, n, count);
+    this._send();
+  }
+
+  // Puts the pieces of the runs in the first `count` places, moving as few as can be
+  _swap(runs, n, count) {
+    const { slots, holes, sends } = this;
+    const pieces = this.starts[this.starts.length - 1];
+    if (wanted.length < pieces) wanted = new Uint8Array(pieces);
+    for (let i = 0; i < n; i += 2) wanted.fill(1, runs[i], runs[i + 1]);
+    // The places to fill: of those no longer wanted, and new ones at the end. Those past the end that are wanted move
+    holes.length = sends.length = 0;
+    const kept = Math.min(this.count, count);
+    for (let s = 0; s < kept; s++) {
+      if (wanted[slots[s]] === 1) wanted[slots[s]] = 2;
+      else holes.push(s);
+    }
+    let hole = 0, end = kept;
+    for (let i = 0; i < n; i += 2) {
+      for (let p = runs[i]; p < runs[i + 1]; p++) if (wanted[p] === 1) this._put(hole < holes.length ? holes[hole++] : end++, p);
+      wanted.fill(0, runs[i], runs[i + 1]);
+    }
+    this.count = count;
+  }
+
+  _put(slot, piece) {
+    this.slots[slot] = piece;
+    for (const { attribute, data, size } of this.streams) {
+      const { array } = attribute();
+      for (let k = 0, to = slot * size, from = piece * size; k < size; k++) array[to + k] = data[from + k];
+    }
+    const { sends } = this; // (the places come in order)
+    if (sends.length && sends[sends.length - 1] === slot) sends[sends.length - 1]++;
+    else sends.push(slot, slot + 1);
+  }
+
+  _send() {
+    const { sends } = this;
+    if (!sends.length) return;
+    // Too many parts: those with the least between them are sent as one
+    for (let gap = 8; sends.length > MAX_SENDS * 2; gap *= 2) {
+      let n = 2;
+      for (let i = 2; i < sends.length; i += 2) {
+        if (sends[i] - sends[n - 1] <= gap) sends[n - 1] = sends[i + 1];
+        else {
+          sends[n++] = sends[i];
+          sends[n++] = sends[i + 1];
+        }
       }
-      to.clearUpdateRanges();
-      to.addUpdateRange(0, count * size);
+      sends.length = n;
+    }
+    for (const { attribute, size } of this.streams) {
+      const to = attribute();
+      // Added to what hasn't been sent yet, as a mesh isn't drawn every frame (the far shadows). three.js clears them
+      for (let i = 0; i < sends.length; i += 2) to.addUpdateRange(sends[i] * size, (sends[i + 1] - sends[i]) * size);
+      if (to.updateRanges.length > MAX_SENDS * 3) {
+        const start = Math.min(...to.updateRanges.map((range) => range.start));
+        const end = Math.max(...to.updateRanges.map((range) => range.start + range.count));
+        to.clearUpdateRanges();
+        to.addUpdateRange(start, end - start);
+      }
       to.needsUpdate = true;
     }
   }
@@ -861,4 +917,4 @@ function updateCasters(camera) {
   for (const c of casters) c.pool.end();
 }
 
-export { setupSceneCulling, updateSceneCulling, SHADOW_PROXY_LAYER, NEAR_SHADOW_LAYER };
+export { Pool, setupSceneCulling, updateSceneCulling, SHADOW_PROXY_LAYER, NEAR_SHADOW_LAYER };
