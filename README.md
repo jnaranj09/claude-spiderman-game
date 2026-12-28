@@ -231,10 +231,13 @@ momentum within 25° of an avenue eases onto it (the city's axes follow Manhatta
 
 **5. The body is one skin, in a suit.** Spider-Man stands on the same skeleton as the people on the sidewalks
 (`js/pedestrians.js`), but his body is his own (`js/hero-body.js`). Theirs are a dozen tubes pushed into each other, which is
-fine at a distance and comes apart at the joints up close. His is sculpted by `node tools/build-hero-body.mjs`: muscles, bones and
-fingers as simple shapes in the measures of `HERO_BODY`, melted into one solid, skinned over, put in his build (`BUILD` in the tool: how wide and deep each part of him is, an athlete's and not a bodybuilder's), and thinned to where he's
-curved (about 9,700 triangles, in `js/hero-mesh.js`; `tests/hero-body.test.cjs` checks there's nowhere for it to open). He's
-sculpted with his arms half raised, so that neither hanging nor reaching up stretches him far. Every joint has one
+fine at a distance and comes apart at the joints up close. His is an artist's: the
+"Superhero" of [Quaternius](https://quaternius.com)'s Universal Base Characters (CC0, kept in `tools/hero-source`), one closed skin.
+`node tools/build-hero-body.mjs` puts it on our skeleton (his joints moved to where ours are, which every pose, step and grip is
+made for), gives him a masked head and boots for his face and toes, slims him from a bodybuilder to an acrobat (`BUILD` in the
+tool), and thins him to where he's curved (about 10,100 triangles, in `js/hero-mesh.js`; `tests/hero-body.test.cjs` checks
+there's nowhere for it to open). He's written down with his arms half raised, so that neither hanging nor reaching up stretches him
+far. Every joint has one
 bone more, turning half as far as the joint does, which the skin goes over by way of, so elbows and knees bend in a curve
 instead of caving in; a shoulder rises with its arm; and he has hands (`HANDS`): closed on a web, pressing the button in
 his palm as he shoots one, flat on a wall, loose at a run (`handShape` in `js/spiderman.js`). He's drawn like the 1990s animated series:
@@ -255,8 +258,8 @@ the share and mean colour of every cel tone. `_spidey.html?v=front|back|3q|3qb&t
 standing. The lenses are an outline (`LENS_OUTLINE` in `js/pedestrians.js`: control points, sharp or smooth,
 mirrored for the other eye), drawn in `lens-editor.html`: drag the handles on the game's own head (head-on, with a
 reference picture traced underneath), see it in 3D, then Copy code or Save for Claude. His build is `HERO_SHAPE` in
-`js/hero-shape.js` (neck, head, shoulders, chest, waist, arms, hands, legs, feet: shares of the size he was sculpted at),
-shaped live in `body-editor.html`: tap a part of him and slide. It stretches the sculpted skin by a smooth function of place
+`js/hero-shape.js` (neck, head, shoulders, chest, waist, arms, hands, legs, feet: shares of the size he was made),
+shaped live in `body-editor.html`: tap a part of him and slide. It stretches his skin by a smooth function of place
 alone, so no setting can open it, and moves his shoulders', head's and fingers' joints to match; limbs keep their lengths, which
 his steps and grips are measured to. The suit's every setting (colours, where red meets blue, webbing, spiders) is `SUIT_STYLE`, shaped live in
 `suit-editor.html` on his posed body under the game's own lighting and grade. His skeleton's 15 bones are posed by forward kinematics from joint

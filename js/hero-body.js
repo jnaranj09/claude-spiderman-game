@@ -4,7 +4,7 @@ import { HERO_HAND, HERO_MESH, HERO_MESH_POSE } from './hero-mesh.js';
 import { HERO_SHAPE, HERO_SHAPE_DEFAULT, shapePoints, shapedShoulder } from './hero-shape.js';
 
 // js/hero-body.js
-// Spider-Man's body: one skin, sculpted by tools/build-hero-body.mjs, on the city people's skeleton and 32 bones more.
+// Spider-Man's body: one skin, an artist's, made ours by tools/build-hero-body.mjs, on the city people's skeleton and 32 bones more.
 //
 // The skeleton's joints each turn in one place, and a skin shared between the two bones that meet there caves in as they
 // fold (a cardboard tube's elbow). So at every joint there's one bone more, turning half as far as the joint does: the
