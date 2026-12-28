@@ -197,7 +197,8 @@ async function initApp() {
       { list: trafficSystem.buses, radius: 7, height: 3.8 },
       { list: trafficSystem.peds, radius: 1.3, height: 2.3 },
       { list: highwayTraffic.cars, radius: 4, height: 2.5 }
-    ]
+    ],
+    patches: cityBlocks.patches
   });
   lightingSystem.sunLight.shadow.partial.push(...cityBlocks.detailCasters);
   for (const { group } of [trafficSystem, highwayTraffic]) {

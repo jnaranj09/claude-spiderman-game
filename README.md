@@ -389,6 +389,8 @@ a skyline round the camera (`js/skyline.js`), and what's behind them and below i
 simpler shapes some way off (`mesh.userData.farGeometry`). Road markings are split up the same way. That's about a sixth of the vertices, in under half the draws.
 Cars and people behind the buildings aren't drawn either (its `movers`), and people far off or out of sight are stepped
 only every second to fourth frame, by the time gone by (`framesApart` in `js/pedestrian-system.js`).
+The buildings' small parts (ledges, water towers, fire escapes, awnings) are put in round the camera as it moves, one kind a
+frame; the shadow maps get those, and the view just the patches of them that can be seen (`js/city-details.js`).
 The near shadow map draws only the cars, people and rooftop details whose shadows can fall into what it covers
 (`nearParts` in `js/sun-shadows.js`). The big buildings' shadows are drawn from stand-ins in 250 m pieces, set up once
 while loading, and a square kilometre of them too far off to matter is switched off whole.

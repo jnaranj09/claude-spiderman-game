@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createFireEscapes } from './fire-escapes.js';
 import { LitBall } from './sun-shadows.js';
+import { Patches, Detail } from './city-details.js';
 import {
   Fn,
   float,
@@ -2282,7 +2283,8 @@ function buildCityBlocks(scene) {
   group.add(hvacInst);
 
   // 4. Instanced fire escapes: real steps nearby, lightweight silhouettes in the distance.
-  const fireEscapeSystem = createFireEscapes(group);
+  const patches = new Patches();
+  const fireEscapeSystem = createFireEscapes(group, patches);
 
   // 5. Ground-floor retail canvas awnings & illuminated storefront fascia signs
   const awningMat = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.65 });
@@ -2369,14 +2371,28 @@ function buildCityBlocks(scene) {
 
   const activeAwnings = [];
 
-  // Those that cast shadows: once `lit` is known (what the near cascade can cover from where the camera is, see update),
-  // the ones that can cast into it come first, and it draws only them (sun-shadows.js)
-  const detailCasters = [corniceInst, legsInst, barrelInst, coneInst, hvacInst, fireEscapeSystem.far, awningInst, shedInst];
-  const NEAR_ROOM = 40; // m the camera may go before that no longer holds; all are drawn from there to the next streaming
-  const lit = new LitBall();
-  const needed = new LitBall();
-  let isLit = false;
-  let signsGiven = 0;
+  // Each kind of them, for the shadows and for the view (city-details.js)
+  const cornices = new Detail(patches, [corniceInst]);
+  const waterTowers = new Detail(patches, [legsInst, barrelInst, coneInst]);
+  const hvacUnits = new Detail(patches, [hvacInst]);
+  const awnings = new Detail(patches, [awningInst]);
+  const signs = signInsts.map((mesh) => new Detail(patches, [mesh]));
+  const sheds = new Detail(patches, [shedInst]);
+  const details = [cornices, waterTowers, hvacUnits, fireEscapeSystem.detail, awnings, ...signs, sheds];
+
+  // The patch of the city each piece is in, by what it's likely to be hidden along with
+  for (const blk of allBlocks) {
+    for (const c of blk.cornices) c.patch = patches.of('roof', c.x, c.y - c.h * 0.6, c.z, Math.hypot(c.w, c.d) / 2, c.h / 2);
+    for (const wt of blk.waterTowers) wt.patch = patches.of('roof', wt.x, wt.y + 4, wt.z, 3.5, 5);
+    for (const u of blk.hvacUnits) u.patch = patches.of('roof', u.x, u.y + u.h / 2, u.z, Math.hypot(u.w, u.d) / 2, u.h / 2);
+    for (const fe of blk.fireEscapes) fe.patch = patches.of('wall', fe.x, fe.y + fe.h / 2, fe.z, 2.5, fe.h / 2 + 3);
+    for (const a of blk.awnings) a.patch = patches.of('street', a.x, 4.2, a.z, Math.hypot(a.w, a.d) / 2, 1);
+    for (const d of blk.scaffoldSheds) d.patch = patches.of('street', d.x, d.y + 3.6, d.z, Math.hypot(d.w, d.d) / 2, 0.5);
+    const all = [blk.cornices, blk.waterTowers, blk.hvacUnits, blk.fireEscapes, blk.awnings, blk.scaffoldSheds];
+    blk.patches = [...new Set(all.flat().map((piece) => piece.patch))];
+  }
+  patches.finish();
+
   const spotCandidates = [];
 
   // ============================================================================
@@ -2385,173 +2401,132 @@ function buildCityBlocks(scene) {
   let lastStreamX = Infinity;
   let lastStreamZ = Infinity;
   const STREAM_RADIUS = 560; // High-detail architectural radius around player in meters
+  const NEAR_ROOM = 40; // m the camera may go before what's put in for the near cascade's shadows no longer does
+  let signsGiven = 0;
+  const place = (mesh, i, x, y, z, w = 1, h = 1, d = 1) => {
+    dummy.position.set(x, y, z);
+    dummy.scale.set(w, h, d);
+    dummy.updateMatrix();
+    dummy.matrix.toArray(mesh.userData.matrices, i * 16);
+  };
 
-  // Streaming rewrites only the active prefix; unused pool capacity need not cross the GPU queue.
-  function flagRange(attribute, count) {
-    if (count === 0) return;
-    attribute.clearUpdateRanges();
-    attribute.addUpdateRange(0, count * attribute.itemSize);
-    attribute.needsUpdate = true;
+  // A kind of detail at a time: `each(blk, later, index)` puts in those of a block, but for the ones that `later` (of
+  // a ball around them) says are for another pass
+  const kinds = [
+    // 1. Stone cornices & setback ledges, hung just below their roof line (top 0.1h under it, so no two ledges or
+    //    roofs share a plane) so roofs & terraces keep their own roofing instead of a stone lid
+    { of: [cornices], each(blk, later) {
+      for (const c of blk.cornices) {
+        if (cornices.full || later(c.x, c.y, c.z, Math.hypot(c.w, c.h, c.d) / 2 + 1)) continue;
+        place(corniceInst, cornices.add(c.patch), c.x, c.y - c.h * 0.6, c.z, c.w, c.h, c.d);
+      }
+    } },
+
+    // 2. Rooftop cedar water towers
+    { of: [waterTowers], each(blk, later) {
+      for (const wt of blk.waterTowers) {
+        if (waterTowers.full || later(wt.x, wt.y + 4, wt.z, 5)) continue;
+        const i = waterTowers.add(wt.patch);
+        place(legsInst, i, wt.x, wt.y + 1.3, wt.z);
+        place(barrelInst, i, wt.x, wt.y + 4.2, wt.z);
+        place(coneInst, i, wt.x, wt.y + 6.7, wt.z);
+      }
+    } },
+
+    // 3. Rooftop HVAC & mechanical bulkheads
+    { of: [hvacUnits], each(blk, later) {
+      for (const u of blk.hvacUnits) {
+        if (hvacUnits.full || later(u.x, u.y + u.h * 0.5, u.z, Math.hypot(u.w, u.h, u.d) / 2)) continue;
+        place(hvacInst, hvacUnits.add(u.patch), u.x, u.y + u.h * 0.5, u.z, u.w, u.h, u.d);
+      }
+    } },
+
+    // 4. Wrought-iron fire escapes
+    { of: [fireEscapeSystem.detail], escapes: true, each(blk, later) {
+      for (const fe of blk.fireEscapes) {
+        if (!later(fe.x, fe.y + fe.h / 2, fe.z, fe.h / 2 + 6)) fireEscapeSystem.add(fe, lastStreamX, lastStreamZ);
+      }
+    } },
+
+    // 5. Retail awnings & illuminated storefront fascia signs
+    { of: [awnings, ...signs], begin() { activeAwnings.length = 0; }, each(blk, later, index) {
+      for (const a of blk.awnings) {
+        if (awnings.full || later(a.x, a.y, a.z, Math.hypot(a.w, a.d) / 2 + 1)) continue;
+        const i = awnings.add(a.patch);
+        place(awningInst, i, a.x, a.y, a.z, a.w, 0.75, a.d);
+        awningPalette[a.colorIdx % awningPalette.length].toArray(awningInst.userData.colors, i * 3);
+
+        const themeIdx = (a.sign ??= signsGiven++ % signs.length); // (a shop keeps its sign)
+        const sign = signs[themeIdx];
+        if (!sign.full) place(signInsts[themeIdx], sign.add(a.patch), a.x, 4.68, a.z, 0.28, 0.86, a.d * 0.92);
+        if (index < 20) activeAwnings.push({ a, themeIdx, ry: blk.ry || 0 });
+      }
+    } },
+
+    // 6. Sidewalk construction sheds
+    { of: [sheds], each(blk, later) {
+      for (const s of blk.scaffoldSheds) {
+        if (sheds.full || later(s.x, s.y + 3.6, s.z, Math.hypot(s.w, s.d) / 2 + 1)) continue;
+        place(shedInst, sheds.add(s.patch), s.x, s.y + 3.6, s.z, s.w, 0.85, s.d);
+      }
+    } }
+  ];
+
+  // Puts in a kind afresh. Once `lit` is known (what the near cascade can cover from where the camera is, and a bit on),
+  // the ones that can cast into it come first, and it draws only them (sun-shadows.js)
+  function refill(kind) {
+    const { lit } = round;
+    kind.begin?.();
+    if (kind.escapes) fireEscapeSystem.begin();
+    else for (const detail of kind.of) detail.begin();
+    for (const near of lit ? [true, false] : [null]) {
+      const later = (x, y, z, r) => near !== null && lit.shadedBy(x, y, z, r) !== near; // (or done already)
+      round.blocks.forEach((blk, index) => {
+        // every piece of a block turned into a frontage frame shares its turn (see placeInFrame)
+        dummy.rotation.set(0, blk.ry || 0, 0);
+        kind.each(blk, later, index);
+      });
+      if (near) for (const detail of kind.of) detail.nearEnds();
+    }
+    dummy.rotation.set(0, 0, 0);
+    if (kind.escapes) fireEscapeSystem.end();
+    else for (const detail of kind.of) detail.end();
+    kind.lit = lit;
   }
+
+  const needed = new LitBall();
+  let round = null; // { blocks, lit }: what's being put in
+  const waiting = []; // the kinds still to be
 
   // `view`: { camera, shadow, sun }, once all there is has been drawn once (its shaders compiled)
   function update(focusX, focusZ, force = false, view = null) {
-    if (view) {
-      const depth = view.shadow._cascadeData[0].y;
-      if (!isLit) force = true;
-      else if (!lit.holds(needed.around(view.camera, view.sun, depth, 0))) for (const m of detailCasters) m.userData.nearShadow = undefined;
+    const depth = view && view.shadow._cascadeData[0].y;
+    if (view && !round.lit) force = true;
+    const gone = Math.hypot(focusX - lastStreamX, focusZ - lastStreamZ);
+    if (force || (gone >= 18 && !waiting.length) || gone > 100) {
+      lastStreamX = focusX;
+      lastStreamZ = focusZ;
+      const blocks = quadtree.queryRange(focusX, focusZ, STREAM_RADIUS);
+      // Sort closest blocks first so if any pool hits capacity, closest blocks around the player always win
+      const away = (blk) => (blk.cx - focusX) * (blk.cx - focusX) + (blk.cz - focusZ) * (blk.cz - focusZ);
+      blocks.sort((a, b) => away(a) - away(b));
+      round = { blocks, lit: view && new LitBall().around(view.camera, view.sun, depth, NEAR_ROOM) };
+      patches.gather(blocks.map((blk) => blk.patches));
+      waiting.length = 0;
+      waiting.push(...kinds);
+      if (!view || gone > 100) force = true; // (somewhere else altogether)
     }
-    const dx = focusX - lastStreamX;
-    const dz = focusZ - lastStreamZ;
-    if (!force && (dx * dx + dz * dz) < 324) {
-      // Player moved less than 18m since last Quadtree stream update
-      return;
+    if (patches.changed()) for (const detail of details) detail.pack();
+    // One kind a frame, rather than hold one frame up with all of them
+    while (waiting.length) {
+      refill(waiting.shift());
+      if (!force) break;
     }
-    lastStreamX = focusX;
-    lastStreamZ = focusZ;
-
-    const nearbyBlocks = quadtree.queryRange(focusX, focusZ, STREAM_RADIUS);
-    // Sort closest blocks first so if any pool hits capacity, closest blocks around the player always win
-    nearbyBlocks.sort((a, b) => {
-      const da = (a.cx - focusX) * (a.cx - focusX) + (a.cz - focusZ) * (a.cz - focusZ);
-      const db = (b.cx - focusX) * (b.cx - focusX) + (b.cz - focusZ) * (b.cz - focusZ);
-      return da - db;
-    });
-    activeAwnings.length = 0;
-
-    let corniceCount = 0;
-    let wtCount = 0;
-    let hvacCount = 0;
-    fireEscapeSystem.begin();
-    let awningCount = 0;
-    let shedCount = 0;
-    const signCounts = signInsts.map(() => 0);
-    if (view) {
-      lit.around(view.camera, view.sun, view.shadow._cascadeData[0].y, NEAR_ROOM);
-      isLit = true;
+    if (!view) return;
+    needed.around(view.camera, view.sun, depth, 0);
+    for (const kind of kinds) {
+      if (!kind.lit.holds(needed)) for (const { casters } of kind.of) for (const caster of casters) caster.userData.nearShadow = undefined;
     }
-    const passes = isLit ? [true, false] : [null];
-
-    for (const near of passes) {
-      const later = (x, y, z, r) => near !== null && lit.shadedBy(x, y, z, r) !== near; // (or done already)
-      for (let bIdx = 0; bIdx < nearbyBlocks.length; bIdx++) {
-        const blk = nearbyBlocks[bIdx];
-        // every piece of a block turned into a frontage frame shares its turn (see placeInFrame)
-        dummy.rotation.set(0, blk.ry || 0, 0);
-        const collectNearLights = bIdx < 20;
-
-        // 1. Stone cornices & setback ledges, hung just below their roof line (top 0.1h under it, so no two ledges or
-        //    roofs share a plane) so roofs & terraces keep their own roofing instead of a stone lid
-        for (let i = 0; i < blk.cornices.length && corniceCount < MAX_CORNICES; i++) {
-          const c = blk.cornices[i];
-          if (later(c.x, c.y, c.z, Math.hypot(c.w, c.h, c.d) / 2 + 1)) continue;
-          dummy.position.set(c.x, c.y - c.h * 0.6, c.z);
-          dummy.scale.set(c.w, c.h, c.d);
-          dummy.updateMatrix();
-          corniceInst.setMatrixAt(corniceCount++, dummy.matrix);
-        }
-
-        // 2. Rooftop cedar water towers
-        for (let i = 0; i < blk.waterTowers.length && wtCount < MAX_WATER_TOWERS; i++) {
-          const wt = blk.waterTowers[i];
-          if (later(wt.x, wt.y + 4, wt.z, 5)) continue;
-          dummy.scale.set(1, 1, 1);
-
-          dummy.position.set(wt.x, wt.y + 1.3, wt.z);
-          dummy.updateMatrix();
-          legsInst.setMatrixAt(wtCount, dummy.matrix);
-
-          dummy.position.set(wt.x, wt.y + 4.2, wt.z);
-          dummy.updateMatrix();
-          barrelInst.setMatrixAt(wtCount, dummy.matrix);
-
-          dummy.position.set(wt.x, wt.y + 6.7, wt.z);
-          dummy.updateMatrix();
-          coneInst.setMatrixAt(wtCount, dummy.matrix);
-          wtCount++;
-        }
-
-        // 3. Rooftop HVAC & mechanical bulkheads
-        for (let i = 0; i < blk.hvacUnits.length && hvacCount < MAX_HVAC; i++) {
-          const u = blk.hvacUnits[i];
-          if (later(u.x, u.y + u.h * 0.5, u.z, Math.hypot(u.w, u.h, u.d) / 2)) continue;
-          dummy.position.set(u.x, u.y + u.h * 0.5, u.z);
-          dummy.scale.set(u.w, u.h, u.d);
-          dummy.updateMatrix();
-          hvacInst.setMatrixAt(hvacCount++, dummy.matrix);
-        }
-
-        // 4. Wrought-iron fire escapes
-        for (const fe of blk.fireEscapes) {
-          if (!later(fe.x, fe.y + fe.h / 2, fe.z, fe.h / 2 + 6)) fireEscapeSystem.add(fe, focusX, focusZ);
-        }
-
-        // 5. Retail awnings & illuminated storefront fascia signs
-        for (let i = 0; i < blk.awnings.length && awningCount < MAX_AWNINGS; i++) {
-          const a = blk.awnings[i];
-          if (later(a.x, a.y, a.z, Math.hypot(a.w, a.d) / 2 + 1)) continue;
-          dummy.position.set(a.x, a.y, a.z);
-          dummy.scale.set(a.w, 0.75, a.d);
-          dummy.updateMatrix();
-          awningInst.setMatrixAt(awningCount, dummy.matrix);
-          awningInst.setColorAt(awningCount, awningPalette[a.colorIdx % awningPalette.length]);
-
-          const themeIdx = (a.sign ??= signsGiven++ % signInsts.length); // (a shop keeps its sign)
-          if (signCounts[themeIdx] < MAX_SIGNS_PER_THEME) {
-            dummy.position.set(a.x, 4.68, a.z);
-            dummy.scale.set(0.28, 0.86, a.d * 0.92);
-            dummy.updateMatrix();
-            signInsts[themeIdx].setMatrixAt(signCounts[themeIdx]++, dummy.matrix);
-          }
-          if (collectNearLights) {
-            activeAwnings.push({ a, themeIdx, ry: blk.ry || 0 });
-          }
-          awningCount++;
-        }
-
-        // 6. Sidewalk construction sheds
-        for (let i = 0; i < blk.scaffoldSheds.length && shedCount < MAX_SHEDS; i++) {
-          const s = blk.scaffoldSheds[i];
-          if (later(s.x, s.y + 3.6, s.z, Math.hypot(s.w, s.d) / 2 + 1)) continue;
-          dummy.position.set(s.x, s.y + 3.6, s.z);
-          dummy.scale.set(s.w, 0.85, s.d);
-          dummy.updateMatrix();
-          shedInst.setMatrixAt(shedCount++, dummy.matrix);
-        }
-      }
-      if (near === true) {
-        const counts = [corniceCount, wtCount, wtCount, wtCount, hvacCount, fireEscapeSystem.farCount, awningCount, shedCount];
-        detailCasters.forEach((m, i) => { m.userData.nearShadow = counts[i]; });
-      }
-    }
-    dummy.rotation.set(0, 0, 0);
-
-    corniceInst.count = corniceCount;
-    flagRange(corniceInst.instanceMatrix, corniceCount);
-
-    legsInst.count = wtCount;
-    barrelInst.count = wtCount;
-    coneInst.count = wtCount;
-    flagRange(legsInst.instanceMatrix, wtCount);
-    flagRange(barrelInst.instanceMatrix, wtCount);
-    flagRange(coneInst.instanceMatrix, wtCount);
-
-    hvacInst.count = hvacCount;
-    flagRange(hvacInst.instanceMatrix, hvacCount);
-
-    fireEscapeSystem.end();
-
-    awningInst.count = awningCount;
-    flagRange(awningInst.instanceMatrix, awningCount);
-    if (awningInst.instanceColor) flagRange(awningInst.instanceColor, awningCount);
-
-    signInsts.forEach((sInst, idx) => {
-      sInst.count = signCounts[idx];
-      flagRange(sInst.instanceMatrix, signCounts[idx]);
-    });
-
-    shedInst.count = shedCount;
-    flagRange(shedInst.instanceMatrix, shedCount);
   }
 
   function smoothFade(d, start, end) {
@@ -2632,7 +2607,8 @@ function buildCityBlocks(scene) {
     allBlocks,
     update,
     updateLights,
-    detailCasters
+    patches,
+    detailCasters: details.flatMap(({ casters }) => casters)
   };
 }
 

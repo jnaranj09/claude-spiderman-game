@@ -17,6 +17,7 @@ import * as THREE from 'three/webgpu';
 //    buildings.
 // 4. Of the cars and people (`movers`), it tells traffic.js which can't be seen for the buildings (`hidden`), and whose
 //    shadow the near cascade needs (`nearShadow`).
+// 5. Of the buildings' small parts, it tells city-details.js which patches of them can be seen (`patches`).
 
 import { LitBall } from './sun-shadows.js';
 import { Skyline, solidBoxes, SKYLINE_STEP, SKYLINE_RINGS } from './skyline.js';
@@ -40,6 +41,8 @@ const FAR = 900; // m from which they are, and from which other objects may be h
 const TALL = 20; // m: things up to this high are checked apart from the buildings, which show over more
 const SHADOW_FAR = 300; // m the shadows reach (lighting.js)
 const SHADOW_ROOM = 8; // m beyond what the near cascade covers that cars and people cast into it from
+
+const PATCH_ROOM = [6, 0.15, 3]; // m, and share of its distance, a patch may be off the view, and m behind a roof, to be nearly seen
 
 const _identity = new THREE.Matrix4();
 const _m = new THREE.Matrix4();
@@ -355,9 +358,9 @@ const spans = (mesh) => {
  * Sets up the culling of the static city under `roots` (Object3Ds). `shadow` is the SunLightShadow whose cascade
  * cameras render the shadow stand-ins (none are made without it), for the sun at `sun.position`. With `handheld` the
  * smallest props cast no shadow in the far cascade, and turn to their simpler shapes sooner. `movers` are the lists of what
- * moves about, [{ list, radius, height }] with x, z and maybe y. Per-frame culling runs in updateSceneCulling().
+ * moves about, [{ list, radius, height }] with x, z and maybe y, and `patches` those of the buildings' small parts. Per-frame culling runs in updateSceneCulling().
  */
-function setupSceneCulling(scene, roots, shadow = null, { handheld = false, sun = null, movers = [] } = {}) {
+function setupSceneCulling(scene, roots, shadow = null, { handheld = false, sun = null, movers = [], patches = null } = {}) {
   scene.updateMatrixWorld(true);
   const proxyMaterials = new Map();
   const proxyMaterial = (side) => {
@@ -596,6 +599,7 @@ function setupSceneCulling(scene, roots, shadow = null, { handheld = false, sun 
     movers, moved: [], // those in the view, their bounds, and by ring
     movedBounds: new Float32Array(6 * movers.reduce((n, { list }) => n + list.length, 0)),
     movedRings: Array.from({ length: SKYLINE_RINGS }, () => []),
+    patches, patchRings: Array.from({ length: SKYLINE_RINGS }, () => []),
     planes: new Float32Array(16)
   };
   for (const source of sources) source.keys = source.order = source.sorted = null;
@@ -664,12 +668,12 @@ function viewPlanes(camera, planes) {
 }
 
 // Whether bounds `i` of `b` are in the view (or might be: a corner case is let through)
-function inView(planes, b, i) {
+function inView(planes, b, i, room = 0.5) {
   const o = i * 6;
   if (b[o] > b[o + 1]) return false; // nothing there
   for (let p = 0; p < 16; p += 4) {
     const x = planes[p], y = planes[p + 1], z = planes[p + 2];
-    if (x * b[o + (x > 0 ? 1 : 0)] + y * b[o + (y > 0 ? 3 : 2)] + z * b[o + (z > 0 ? 5 : 4)] + planes[p + 3] < -0.5) return false;
+    if (x * b[o + (x > 0 ? 1 : 0)] + y * b[o + (y > 0 ? 3 : 2)] + z * b[o + (z > 0 ? 5 : 4)] + planes[p + 3] < -room) return false;
   }
   return true;
 }
@@ -686,7 +690,7 @@ function distanceTo(b, i, x, z) {
  * Per frame (after the warm-up frame, which draws a piece of everything): what `camera` can see of the city
  */
 function updateSceneCulling(camera) {
-  const { map, skyline, planes, seenLow, seenTall, distances, rings, boxesIn, objects, lowRuns, tallRuns, moved, movedBounds, movedRings } = state;
+  const { map, skyline, planes, seenLow, seenTall, distances, rings, boxesIn, objects, lowRuns, tallRuns, moved, movedBounds, movedRings, patches, patchRings } = state;
   camera.updateMatrixWorld();
   const { x, y, z } = camera.position;
   viewPlanes(camera, planes);
@@ -749,17 +753,32 @@ function updateSceneCulling(camera) {
     }
   }
 
+  // The buildings' small parts
+  if (patches) {
+    for (const i of patches.near) {
+      patches.seen[i] = 0;
+      const distance = distanceTo(patches.bounds, i, x, z);
+      if (inView(planes, patches.bounds, i, PATCH_ROOM[0] + PATCH_ROOM[1] * distance)) patchRings[ringOf(distance)].push(i);
+    }
+  }
+
   // Outwards from the camera: what the buildings gone by hide, and the buildings that aren't hidden themselves
-  const hides = (b, i) => {
+  const hides = (b, i, more = 0) => {
     const o = i * 6;
-    return skyline.hides(b[o], b[o + 1], b[o + 4], b[o + 5], b[o + 3]);
+    return skyline.hides(b[o], b[o + 1], b[o + 4], b[o + 5], b[o + 3] + more);
   };
   for (let r = 0; r < SKYLINE_RINGS; r++) {
-    const ring = rings[r], movedRing = movedRings[r];
-    if (!ring.length && !movedRing.length) continue;
+    const ring = rings[r], movedRing = movedRings[r], patchRing = patchRings[r];
+    if (!ring.length && !movedRing.length && !patchRing.length) continue;
     skyline.advance(r * SKYLINE_STEP);
     for (const i of movedRing) moved[i].hidden = hides(movedBounds, i);
     movedRing.length = 0;
+    for (const i of patchRing) {
+      const { bounds, seen } = patches;
+      if (hides(bounds, i, PATCH_ROOM[2])) continue;
+      seen[i] = inView(planes, bounds, i) && !hides(bounds, i) ? 2 : 1;
+    }
+    patchRing.length = 0;
     for (const i of ring) {
       if (i >= 0) {
         if (inView(planes, low, i) && !hides(low, i)) seenLow[i] = 1;

@@ -5,6 +5,7 @@ import {
   abs, floor, fract, mod, step, fwidth, max, min, mix, clamp
 } from 'three/tsl';
 import { filteredPulse } from './tsl-materials.js';
+import { Detail } from './city-details.js';
 
 const MAX_ESCAPES = 2400;
 const MAX_NEAR_FLOORS = 256;
@@ -89,7 +90,7 @@ function flagRange(attribute, count) {
   attribute.needsUpdate = true;
 }
 
-export function createFireEscapes(group) {
+export function createFireEscapes(group, patches) {
   const steel = { color: 0x25292c, roughness: 0.65, metalness: 0.6 };
   const nearMaterial = new THREE.MeshStandardNodeMaterial({ ...steel, side: THREE.DoubleSide, alphaToCoverage: true });
   nearMaterial.opacityNode = Fn(() => {
@@ -197,16 +198,16 @@ export function createFireEscapes(group) {
     group.add(mesh);
   }
 
+  const detail = new Detail(patches, [far]);
+  const { matrices, escapeSize } = far.userData;
   const dummy = new THREE.Object3D();
   const counts = [0, 0];
-  let total = 0, nearFloors = 0, farCount = 0;
+  let total = 0, nearFloors = 0;
   return {
-    far,
-    get farCount() {
-      return farCount;
-    },
+    detail,
     begin() {
-      total = nearFloors = farCount = counts[0] = counts[1] = 0;
+      total = nearFloors = counts[0] = counts[1] = 0;
+      detail.begin();
     },
     add(fe, focusX, focusZ) {
       if (total >= MAX_ESCAPES) return;
@@ -229,8 +230,10 @@ export function createFireEscapes(group) {
         dummy.position.set(fe.x, fe.y - scale * 2.2, fe.z);
         dummy.scale.set(1, height, 1);
         dummy.updateMatrix();
-        far.setMatrixAt(farCount, dummy.matrix);
-        farData.setXY(farCount++, fe.storey, fe.h);
+        const n = detail.add(fe.patch);
+        dummy.matrix.toArray(matrices, n * 16);
+        escapeSize[n * 2] = fe.storey;
+        escapeSize[n * 2 + 1] = fe.h;
       }
     },
     end() {
@@ -239,9 +242,7 @@ export function createFireEscapes(group) {
         flagRange(near[i].instanceMatrix, counts[i]);
         flagRange(near[i].geometry.getAttribute('escapeFlags'), counts[i]);
       }
-      far.count = farCount;
-      flagRange(far.instanceMatrix, farCount);
-      flagRange(farData, farCount);
+      detail.end();
     }
   };
 }
