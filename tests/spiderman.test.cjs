@@ -41,7 +41,7 @@ const THREE = { Vector3, Quaternion: Rotation, Matrix4: Rotation };
 const ISLAND_BOUNDS = { minX: -5000, maxX: 5000, minZ: -5000, maxZ: 5000, sidewalkHeight: 0 };
 const spider = loadModule(spiderSource, {
   globals: { Math }, // (the tests' own, so that one can settle what's left to chance)
-  imports: { 'three/webgpu': THREE, './city-config.js': { ISLAND_BOUNDS, streetZ: () => 0 }, './pedestrians.js': {} }
+  imports: { 'three/webgpu': THREE, './city-config.js': { ISLAND_BOUNDS, streetZ: () => 0 }, './pedestrians.js': {}, './hero-body.js': { HAND_NAMES: [], handShare: () => [], heroGeometry: () => {}, heroSkeleton: () => {}, writeHeroBones: () => {} } }
 });
 
 // The real controller manager's collision code (nearColliders, resolveHorizontalCollision, ground)
@@ -61,7 +61,7 @@ function world(colliders) {
       },
       './tsl-materials.js': {},
       './actor-models.js': {},
-      './pedestrians.js': {},
+      './pedestrians.js': {}, './hero-body.js': { HAND_NAMES: [], handShare: () => [], heroGeometry: () => {}, heroSkeleton: () => {}, writeHeroBones: () => {} },
       './vehicle-lights.js': {},
       './landmarks.js': {},
       './spiderman.js': spider
@@ -2384,7 +2384,7 @@ const forces = (() => {
   }
   return loadModule(spiderSource, {
     globals: { Math },
-    imports: { 'three/webgpu': { Vector3: V, Quaternion: Q, Matrix4: Rotation }, './city-config.js': { ISLAND_BOUNDS, streetZ: () => 0 }, './pedestrians.js': {} }
+    imports: { 'three/webgpu': { Vector3: V, Quaternion: Q, Matrix4: Rotation }, './city-config.js': { ISLAND_BOUNDS, streetZ: () => 0 }, './pedestrians.js': {}, './hero-body.js': { HAND_NAMES: [], handShare: () => [], heroGeometry: () => {}, heroSkeleton: () => {}, writeHeroBones: () => {} } }
   });
 })();
 // Falling free for half a second, then a web overhead that catches him with `pull` g, for `time` s more

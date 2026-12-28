@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu';
 import { ISLAND_BOUNDS, streetZ } from './city-config.js';
-import { PersonRig, buildPersonGeometry, createSpiderSuitMaterial, createInkOutlineMaterial, heroBind, heroHelperPoses, heroPoseWeights, heroTrunkSkin, WAIST_HELPER, addHeroMorphs, HERO_BONE_COUNT, PERSON_BONES } from './pedestrians.js';
+import { PersonRig, createSpiderSuitMaterial, createInkOutlineMaterial, heroBind, PERSON_BONES } from './pedestrians.js';
+import { HAND_NAMES, handShare, heroGeometry, heroSkeleton, writeHeroBones } from './hero-body.js';
 
 // js/spiderman.js
-// Spider-Man: the city's skinned pedestrian body in a procedurally painted suit, posed by forward kinematics, and an
+// Spider-Man: his own skinned body (hero-body.js) in a procedurally painted suit, posed by forward kinematics, and an
 // arcade web-swinging controller.
 //
 // The swing is a real pendulum (gravity + an inextensible rope, solved as a distance constraint), with two
@@ -369,44 +370,23 @@ function createWebSplatTexture(seed) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Model: the city's pedestrian body (pedestrians.js) wearing the suit, as an ordinary skinned mesh whose 15 bones
-// take the world-space transforms PersonRig.poseFK works out
+// Model: his own body (hero-body.js) wearing the suit, as an ordinary skinned mesh on the city people's skeleton
+// (pedestrians.js), posed by PersonRig.poseFK
 // ---------------------------------------------------------------------------------------------------------------
 
 // (lean is not a joint of its own: its x is how far the pose tips his whole upper body forward from the hips, back
 // straight, his legs staying where they are, and its y how far it turns the whole of him, legs and all, to his left.
 // See leanFromHips)
 const JOINTS = ['spine', 'neck', 'shL', 'elL', 'shR', 'elR', 'hipL', 'knL', 'ftL', 'hipR', 'knR', 'ftR', 'lean'];
-const BONES = HERO_BONE_COUNT; // the city's 15, his two shoulder helpers and his waist's
 
 function buildSpiderManModel(scene) {
-  // The person geometry carries its two-bone skinning in a 'skin' attribute (bone a, bone b, weight of b, part):
-  // spelled out as standard skin indices & weights
-  const geometry = buildPersonGeometry(1, true).clone();
-  const skin = geometry.getAttribute('skin');
-  const indices = new Uint16Array(skin.count * 4);
-  const weights = new Float32Array(skin.count * 4);
-  for (let i = 0; i < skin.count; i++) {
-    indices[i * 4] = skin.getX(i);
-    indices[i * 4 + 1] = skin.getY(i);
-    weights[i * 4] = 1 - skin.getZ(i);
-    weights[i * 4 + 1] = skin.getZ(i);
-  }
-  heroTrunkSkin(geometry, indices, weights);
-  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(indices, 4));
-  geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
-  addHeroMorphs(geometry); // his shoulders' corrective shapes, if the body has any
-
-  const mesh = new THREE.SkinnedMesh(geometry, createSpiderSuitMaterial());
+  const geometry = heroGeometry(); // (hero-body.js: one skin, for the rig's bones and those writeHeroBones adds)
+  // An athletic build; no hair under the mask
+  const rig = new PersonRig({ seed: 1, scale: 1.0, girth: 1.0, hair: 0, bind: heroBind() });
+  const { skeleton, matrices } = heroSkeleton(rig);
+  const mesh = new THREE.SkinnedMesh(geometry, createSpiderSuitMaterial(null, 'paint'));
   mesh.name = 'SpiderMan';
-  // Bones outside the scene graph, with identity bind inverses: each one's matrixWorld is simply its pose
-  const bones = Array.from({ length: BONES }, () => {
-    const bone = new THREE.Bone();
-    bone.matrixAutoUpdate = false;
-    bone.matrixWorldAutoUpdate = false;
-    return bone;
-  });
-  mesh.bind(new THREE.Skeleton(bones), new THREE.Matrix4());
+  mesh.bind(skeleton, new THREE.Matrix4());
   mesh.frustumCulled = false; // it moves far from its bind-pose bounds
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -418,48 +398,14 @@ function buildSpiderManModel(scene) {
   outline.frustumCulled = false;
   scene.add(outline);
 
-  // An athletic build; no hair under the mask
-  const rig = new PersonRig({ seed: 1, scale: 1.0, girth: 1.0, hair: 0, bind: heroBind() });
   // The entity's mesh: an empty anchor the controller manager moves around (the body is skinned in world space)
   const root = new THREE.Group();
   root.name = 'PlayerSpiderMan';
-  return { root, mesh, outline, bones, rig, waist: new THREE.Quaternion(), hands: [new THREE.Vector3(), new THREE.Vector3()] };
+  return { root, mesh, outline, matrices, rig, waist: new THREE.Quaternion(), grips: [handShare('relaxed'), handShare('relaxed')], hands: [new THREE.Vector3(), new THREE.Vector3()] };
 }
 
 const _boneQ = new THREE.Quaternion();
 const _boneT = new THREE.Vector3();
-const _boneS = new THREE.Vector3();
-
-// Copies the rig's pose (per bone: rotation, translation, scale) into the skeleton
-function applyRigToBones(model) {
-  const a = model.rig.pose;
-  for (let b = 0; b < 15; b++) {
-    const o = b * 8;
-    _boneQ.set(a[o], a[o + 1], a[o + 2], a[o + 3]);
-    _boneT.set(a[o + 4], a[o + 5], a[o + 6]);
-    _boneS.setScalar(a[o + 7]);
-    model.bones[b].matrixWorld.compose(_boneT, _boneQ, _boneS);
-  }
-  // his shoulder helpers (half the arm's turn, about each shoulder joint)
-  heroHelperPoses(model.rig, _helpers);
-  for (let k = 0; k < 2; k++) {
-    model.bones[15 + k].matrixWorld.compose(_helpers[k].t, _helpers[k].q, _boneS.setScalar(_helpers[k].s));
-  }
-  // the small of his back, about the joint his chest turns on
-  const waist = model.waist, c = PERSON_BONES.CHEST * 8;
-  _boneQ.set(a[0], a[1], a[2], a[3]).multiply(waist);
-  _helpers[0].q.set(a[c], a[c + 1], a[c + 2], a[c + 3]);
-  _boneT.copy(model.rig.bind[PERSON_BONES.CHEST]).multiplyScalar(a[c + 7]).applyQuaternion(_helpers[0].q); // (where the joint is...)
-  _boneT.x += a[c + 4]; _boneT.y += a[c + 5]; _boneT.z += a[c + 6];
-  _boneT.sub(_boneS.copy(model.rig.bind[PERSON_BONES.CHEST]).multiplyScalar(a[c + 7]).applyQuaternion(_boneQ)); // (...and there it stays)
-  model.bones[WAIST_HELPER].matrixWorld.compose(_boneT, _boneQ, _boneS.setScalar(a[c + 7]));
-  // and the corrective shapes for how far each arm is raised
-  if (model.mesh.morphTargetInfluences) {
-    heroPoseWeights(model.rig, model.mesh.morphTargetInfluences);
-    if (model.outline) model.mesh.morphTargetInfluences.forEach((v, i) => { model.outline.morphTargetInfluences[i] = v; });
-  }
-}
-const _helpers = [0, 1].map(() => ({ q: new THREE.Quaternion(), t: new THREE.Vector3(), s: 1 }));
 
 // ---------------------------------------------------------------------------------------------------------------
 // Webs: the strand from the hand to the anchor, and splats that stay on the walls for a few seconds
@@ -5262,6 +5208,29 @@ function armsToWebs(ent, model, dt) {
   }
 }
 
+// What each hand's doing (hero-body.js: HANDS): pressing the button in its palm as it shoots a web, closed round one it's
+// holding, flat on a wall or thrown open in the air, loosely closed at a run, or just hanging. It goes from one to the
+// next in a blink, by way of what's between
+const HAND_PACE = 16; // a second
+function handShape(ent, i) {
+  const { web, zip, sling, brake } = ent, lead = (web.side > 0 ? 0 : 1) === i;
+  if (sling.phase !== 'none') return sling.flying[i] ? 'web' : 'grip';
+  if (brake.time >= 0) return brake.hand === (i === 0 ? -1 : 1) ? 'splay' : 'grip';
+  if (web.phase === 'shooting' && lead) return 'web';
+  if (web.phase === 'attached' && (lead || web.double || web.climbShare > 0.5)) return 'grip';
+  if (zipWebOut(ent) && (zip.side > 0 ? 0 : 1) === i) return zip.time >= 0 ? 'web' : 'grip';
+  if (ent.state === 'wall') return 'splay';
+  if (ent.state === 'ground' || ent.state === 'wallrun') return Math.hypot(ent.velocity.x, ent.velocity.y, ent.velocity.z) > 3 ? 'loose' : 'relaxed';
+  return 'open';
+}
+function shapeHands(ent, model, dt) {
+  const ease = 1 - Math.exp(-dt * HAND_PACE);
+  for (let i = 0; i < 2; i++) {
+    const shape = handShape(ent, i), grip = model.grips[i];
+    for (let n = 0; n < grip.length; n++) grip[n] += ((HAND_NAMES[n] === shape ? 1 : 0) - grip[n]) * ease;
+  }
+}
+
 // Joint angles (nod, turn, tilt; applied in that order) as a rotation, and back
 function quatOfAngles(out, e) {
   const c1 = Math.cos(e.x / 2), c2 = Math.cos(e.y / 2), c3 = Math.cos(e.z / 2);
@@ -5667,7 +5636,7 @@ function firmArm(ent, side) {
 // is the other way about, and it shows most when he's thrown about:
 // - his head's the steadiest part of him. He holds it on where he's going, near enough level, and his body turns and
 //   jolts under it; and he looks round into a turn before he's in it (steadyHead);
-// - his back's a chain, not a hinge: it bends all along (the skin: heroTrunkSkin), its middle a moment behind its
+// - his back's a chain, not a hinge: it bends all along (the skin: hero-body.js), its middle a moment behind its
 //   ends (layBack), and his hips tuck under him as his knees come up and turn with his stride (workHips);
 // - he moves from there outwards. A change of pose starts in his hips and trunk, his arms and thighs are drawn after them,
 //   then elbows and knees, hands and feet last (passedOn).
@@ -6269,7 +6238,8 @@ function updateSpiderManVisuals(ent, dt, active) {
   stepFeet(ent, model, dt);
   armsToWebs(ent, model, dt);
   layBack(ent, model, dt);
-  applyRigToBones(model);
+  shapeHands(ent, model, dt);
+  writeHeroBones(model.rig, model.waist, model.grips, model.matrices);
   if (leaned) standFromHips(ent);
   takeOffForces(ent);
 

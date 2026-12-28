@@ -12,7 +12,8 @@ import { pass, vec4 } from 'three/tsl';
 import { LightingSystem } from './js/lighting.js';
 import { createPostProcessing } from './js/post-processing.js';
 import { createSpiderManEntity, updateSpiderManVisuals } from './js/spiderman.js';
-import { HERO_BODY, heroHelperPoses, heroPoseWeights, setSuitStyle } from './js/pedestrians.js';
+import { HERO_BODY, setSuitStyle } from './js/pedestrians.js';
+import { handShare, writeHeroBones } from './js/hero-body.js';
 // &suit={"yoke":1.42,...}: try suit settings without saving them
 if (q0().get('suit')) setSuitStyle(JSON.parse(q0().get('suit')));
 // &body={"armpit":0.7,...}: try body settings without saving them
@@ -88,19 +89,12 @@ if (S) {
   const root = new THREE.Quaternion().setFromEuler(new THREE.Euler(S.pitch, S.yaw, 0, 'YXZ')).premultiply(rig);
   const m = ent.model;
   m.rig.poseFK(root, at(S.pelvis), pose, m.hands);
-  const a = m.rig.pose, Q = new THREE.Quaternion(), T = new THREE.Vector3(), Sc = new THREE.Vector3();
-  for (let b = 0; b < 15; b++) {
-    const o = b * 8;
-    Q.set(a[o], a[o + 1], a[o + 2], a[o + 3]); T.set(a[o + 4], a[o + 5], a[o + 6]); Sc.setScalar(a[o + 7]);
-    m.bones[b].matrixWorld.compose(T, Q, Sc);
-  }
+  // (&hands=web,grip: the shapes of his left & right hands)
+  writeHeroBones(m.rig, null, (q.get('hands') || 'relaxed,relaxed').split(',').map(handShare), m.matrices);
   // Points on the posed body: the middle of the head (bone 2) or of the chest (bone 1) in the bind pose, carried by
   // its bone (whose matrix takes bind-pose points to the world), plus an offset in the shot's frame
   const CENTRES = { 1: [0, 1.3, 0], 2: [0, 1.63, 0] };
-  const onBody = ([bone, off]) => new THREE.Vector3(...CENTRES[bone]).applyMatrix4(m.bones[bone].matrixWorld).add(at(off));
-  const hp = heroHelperPoses(m.rig, [0, 1].map(() => ({ q: new THREE.Quaternion(), t: new THREE.Vector3(), s: 1 })));
-  hp.forEach((h, k) => m.bones[15 + k].matrixWorld.compose(h.t, h.q, new THREE.Vector3().setScalar(h.s)));
-  if (m.mesh.morphTargetInfluences) { heroPoseWeights(m.rig, m.mesh.morphTargetInfluences); m.mesh.morphTargetInfluences.forEach((v, i) => { m.outline.morphTargetInfluences[i] = v; }); }
+  const onBody = ([bone, off]) => new THREE.Vector3(...CENTRES[bone]).applyMatrix4(m.matrices[bone]).add(at(off));
   camera.position.copy(onBody(S.cam));
   camera.lookAt(onBody(S.look));
 } else {

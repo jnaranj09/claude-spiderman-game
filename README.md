@@ -229,16 +229,22 @@ gentle reel-in keeps the bottom of the arc ~4.5 m above the street.
 aimed along your line of travel. The upward fling fades out above ~55 m so chains stay among the buildings instead of climbing over them. With no steering input,
 momentum within 25° of an avenue eases onto it (the city's axes follow Manhattan's grid).
 
-**5. The body is the city's pedestrian, in a suit.** Spider-Man is the same skinned, lofted person the sidewalks
-are full of (`js/pedestrians.js`), built as a cartoon hero (`buildPersonGeometry(1, true)`: big traps, deltoids,
-chest, lats, arms and legs, a narrow waist, a broad smooth masked head) and drawn like the 1990s animated series:
+**5. The body is one skin, in a suit.** Spider-Man stands on the same skeleton as the people on the sidewalks
+(`js/pedestrians.js`), but his body is his own (`js/hero-body.js`). Theirs are a dozen tubes pushed into each other, which is
+fine at a distance and comes apart at the joints up close. His is sculpted by `node tools/build-hero-body.mjs`: muscles, bones and
+fingers as simple shapes in the measures of `HERO_BODY`, melted into one solid, skinned over, and thinned to where he's
+curved (about 9,700 triangles, in `js/hero-mesh.js`; `tests/hero-body.test.cjs` checks there's nowhere for it to open). He's
+sculpted with his arms half raised, so that neither hanging nor reaching up stretches him far. Every joint has one
+bone more, turning half as far as the joint does, which the skin goes over by way of, so elbows and knees bend in a curve
+instead of caving in; a shoulder rises with its arm; and he has hands (`HANDS`): closed on a web, pressing the button in
+his palm as he shoots one, flat on a wall, loose at a run (`handShape` in `js/spiderman.js`). He's drawn like the 1990s animated series:
 - a toon material with flat cel lighting: one hard step from lit to shadow, one flat ambient colour for the shadow
   side (`uAmbientFlat`, set by each time of day), and the light's brightness but not its tint (the golden-hour sun
   would turn the red orange and the lenses cream), kept within the range where the colours stay vivid;
 - shadows from the city looked up a few centimetres off his skin with a hard edge (the city's shadow map is coarse for
   a body, and its grazing self-shadow broke into dots);
 - a black ink outline: the body again, pushed out along its normals and drawn inside out;
-- the costume painted from the bind-pose position: flat red and blue, thin straight webbing radiating from between the
+- the costume painted by where each point is when he stands with his arms hanging: flat red and blue, thin straight webbing radiating from between the
   eyes and from the chest spider, big pale almond lenses in thick black rims, a black chest spider, a big red back
   spider with hooked legs, a red belt, boots and stripes.
 
@@ -250,8 +256,8 @@ standing. The lenses are an outline (`LENS_OUTLINE` in `js/pedestrians.js`: cont
 mirrored for the other eye), drawn in `lens-editor.html`: drag the handles on the game's own head (head-on, with a
 reference picture traced underneath), see it in 3D, then Copy code or Save for Claude. His shape is one table of rings (`HERO_BODY`: head, torso,
 arms and legs, in metres), shaped the same way in `body-editor.html`: a handle on every ring, head-on for width and
-height, from the side for front, back and forward/back placement. The suit's every setting (colours, where red meets blue, webbing, spiders) is `SUIT_STYLE`, shaped live in
-`suit-editor.html` on his posed body under the game's own lighting and grade. His 15 bones are posed by forward kinematics from joint
+height, from the side for front, back and forward/back placement (on the old body of tubes: sculpt him again from the new rings with the tool above). The suit's every setting (colours, where red meets blue, webbing, spiders) is `SUIT_STYLE`, shaped live in
+`suit-editor.html` on his posed body under the game's own lighting and grade. His skeleton's 15 bones are posed by forward kinematics from joint
 angles that each move (swing, walk, run, crawl up, crawl down, zip, trick) eases between; his feet are then
 placed on the floor (or the wall) by moving the whole posed body. On foot he sets off at a walk and breaks into a run.
 Over all of that lies what the forces on him do to him (`moveBody`, set by `HERO_MOVES.body`). It comes from one number, the load he
