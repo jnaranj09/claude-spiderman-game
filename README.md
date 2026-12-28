@@ -254,9 +254,11 @@ and `?shot=back` pose him (forward kinematics), frame him and turn the light to 
 the share and mean colour of every cel tone. `_spidey.html?v=front|back|3q|3qb&t=midnight&face=1` previews him
 standing. The lenses are an outline (`LENS_OUTLINE` in `js/pedestrians.js`: control points, sharp or smooth,
 mirrored for the other eye), drawn in `lens-editor.html`: drag the handles on the game's own head (head-on, with a
-reference picture traced underneath), see it in 3D, then Copy code or Save for Claude. His shape is one table of rings (`HERO_BODY`: head, torso,
-arms and legs, in metres), shaped the same way in `body-editor.html`: a handle on every ring, head-on for width and
-height, from the side for front, back and forward/back placement (on the old body of tubes: sculpt him again from the new rings with the tool above). The suit's every setting (colours, where red meets blue, webbing, spiders) is `SUIT_STYLE`, shaped live in
+reference picture traced underneath), see it in 3D, then Copy code or Save for Claude. His build is `HERO_SHAPE` in
+`js/hero-shape.js` (neck, head, shoulders, chest, waist, arms, hands, legs, feet: shares of the size he was sculpted at),
+shaped live in `body-editor.html`: tap a part of him and slide. It stretches the sculpted skin by a smooth function of place
+alone, so no setting can open it, and moves his shoulders', head's and fingers' joints to match; limbs keep their lengths, which
+his steps and grips are measured to. The suit's every setting (colours, where red meets blue, webbing, spiders) is `SUIT_STYLE`, shaped live in
 `suit-editor.html` on his posed body under the game's own lighting and grade. His skeleton's 15 bones are posed by forward kinematics from joint
 angles that each move (swing, walk, run, crawl up, crawl down, zip, trick) eases between; his feet are then
 placed on the floor (or the wall) by moving the whole posed body. On foot he sets off at a walk and breaks into a run.

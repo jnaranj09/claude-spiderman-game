@@ -1,0 +1,89 @@
+// js/hero-shape.js
+// Spider-Man's build: how his sculpted skin (hero-mesh.js) is stretched into shape. Shaped in body-editor.html.
+//
+// Every point is moved by a smooth function of where it is and which bones it goes with, and of nothing else: two points
+// in the same place always move together, so no setting can open his skin. The suit stretches along with it.
+
+// Shares of the size he was sculpted at (1), or metres added to it (0)
+const HERO_SHAPE = {
+  headWidth: 1, headHeight: 1, headDepth: 1,
+  neckWidth: 1, neckDepth: 1, neckHeight: 0,
+  shoulderWidth: 1, traps: 0, deltoids: 1,
+  chestWidth: 1, chestDepth: 1, pecs: 0,
+  waistWidth: 1, waistDepth: 1, hipWidth: 1, hipDepth: 1, buttocks: 0,
+  upperArm: 1, elbow: 1, forearm: 1, wrist: 1, hand: 1,
+  thigh: 1, knee: 1, calf: 1, ankle: 1, footLength: 1, footWidth: 1
+};
+// (exactly as sculpted)
+const HERO_SHAPE_DEFAULT = Object.fromEntries(Object.keys(HERO_SHAPE).map((k) => [k, ['neckHeight', 'traps', 'pecs', 'buttocks'].includes(k) ? 0 : 1]));
+
+const ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// A value that goes smoothly through [where, value]...
+const along = (keys, x) => {
+  let i = 0;
+  while (i < keys.length - 2 && x > keys[i + 1][0]) i++;
+  const [[a, p], [b, q]] = [keys[i], keys[i + 1]];
+  return p + (q - p) * ease(a, b, x);
+};
+const hump = (x, half) => Math.exp(-((x / half) ** 2));
+
+// Where his joints are, standing (m): his shoulders' distance from his middle, and how much higher his head sits
+const shapedShoulder = (shape, root) => root * shape.shoulderWidth;
+
+// `at`: his points (x, y, z, ...) as sculpted; `bones`, `weights`: four to a point, numbered as in hero-body.js.
+// `frame`: { arm, leg (rad out from hanging, sculpted), root (his shoulder joint's x) }. Gives his points in shape
+function shapePoints(at, bones, weights, shape, { arm, leg, root }) {
+  const n = at.length / 3, out = new Float32Array(at.length);
+  const S = shape, SHOULDER_Y = 1.43, SHOULDER_Z = -0.015, HIP_X = 0.09, HIP_Y = 0.92, WRIST = 0.545, ANKLE = 0.84;
+  const widths = [[0.93, S.hipWidth], [1.1, S.waistWidth], [1.3, S.chestWidth], [1.43, S.shoulderWidth], [1.505, S.neckWidth]];
+  const depths = [[0.93, S.hipDepth], [1.1, S.waistDepth], [1.3, S.chestDepth], [1.43, 1], [1.505, S.neckDepth]];
+  const armThick = [[0.0, S.deltoids], [0.09, S.deltoids], [0.17, S.upperArm], [0.24, S.upperArm], [0.3, S.elbow], [0.38, S.forearm], [0.45, S.forearm], [0.53, S.wrist]];
+  const legThick = [[0.0, S.thigh], [0.26, S.thigh], [0.42, S.knee], [0.52, S.calf], [0.63, S.calf], [0.78, S.ankle]];
+  const turn = (a) => [Math.cos(a), Math.sin(a)], [ca, sa] = turn(arm), [cl, sl] = turn(leg);
+  const shoulderOut = shapedShoulder(S, root) - root;
+  for (let v = 0; v < n; v++) {
+    let onArm = 0, onLeg = 0, onHand = 0, onFoot = 0;
+    for (let q = 0; q < 4; q++) {
+      const b = bones[v * 4 + q], w = weights[v * 4 + q];
+      if ((b >= 3 && b <= 6) || b === 18 || b === 19) onArm += w;
+      else if (b >= 25) { onArm += w; onHand += w; }
+      else if (b === 15 || b === 16) onArm += w * 0.5;
+      else if (b === 7 || b === 8 || b === 11 || b === 12 || b === 20 || b === 21) onLeg += w;
+      else if (b === 9 || b === 10 || b === 13 || b === 14) { onLeg += w; onFoot += w; }
+      else if (b === 22 || b === 23) onLeg += w * 0.5;
+    }
+    const side = at[v * 3] < 0 ? -1 : 1, x = at[v * 3] * side, y = at[v * 3 + 1], z = at[v * 3 + 2];
+    // His trunk, neck and head
+    const over = y + (z + 0.01) * 0.6, head = ease(1.562, 1.61, over); // (his jaw is his head's, the back of his neck level with it isn't)
+    const w = along(widths, y), d = along(depths, y);
+    let tx = x * (w + (S.headWidth - w) * head), tz = -0.01 + (z + 0.01) * (d + (S.headDepth - d) * head);
+    let ty = y + S.neckHeight * ease(1.45, 1.56, y + (z + 0.01) * 0.3) + (y - 1.55) * (S.headHeight - 1) * head;
+    ty += S.traps * hump(x - 0.075, 0.05) * hump(y - 1.49, 0.045);
+    tz += S.pecs * hump(x - 0.08, 0.075) * hump(y - 1.35, 0.065) * ease(0.02, 0.08, z);
+    tz -= S.buttocks * hump(x - 0.075, 0.08) * hump(y - 0.92, 0.085) * ease(-0.02, -0.08, z);
+    // An arm: out from the line down its middle
+    let ax = x, ay = y, az = z;
+    if (onArm > 0) {
+      const u = ca * (x - root) + sa * (y - SHOULDER_Y), h = -sa * (x - root) + ca * (y - SHOULDER_Y), f = z - SHOULDER_Z;
+      const thick = along(armThick, -h), hand = Math.min(1, onHand);
+      const u1 = u * (thick + (S.hand - thick) * hand), f1 = f * (thick + (S.hand - thick) * hand), h1 = h + (h + WRIST) * (S.hand - 1) * hand;
+      ax = root + shoulderOut + ca * u1 - sa * h1; ay = SHOULDER_Y + sa * u1 + ca * h1; az = SHOULDER_Z + f1;
+    }
+    // A leg
+    let lx = x, ly = y, lz = z;
+    if (onLeg > 0) {
+      const u = cl * (x - HIP_X) + sl * (y - HIP_Y), h = -sl * (x - HIP_X) + cl * (y - HIP_Y);
+      const thick = along(legThick, -h), foot = Math.min(1, onFoot) * ease(ANKLE - 0.05, ANKLE, -h);
+      const u1 = u * (thick + (S.footWidth - thick) * foot);
+      lz = z * (thick + (S.footLength - thick) * foot);
+      lx = HIP_X + cl * u1 - sl * h; ly = HIP_Y + sl * u1 + cl * h;
+    }
+    const trunk = 1 - onArm - onLeg;
+    out[v * 3] = (tx * trunk + ax * onArm + lx * onLeg) * side;
+    out[v * 3 + 1] = ty * trunk + ay * onArm + ly * onLeg;
+    out[v * 3 + 2] = tz * trunk + az * onArm + lz * onLeg;
+  }
+  return out;
+}
+
+export { HERO_SHAPE, HERO_SHAPE_DEFAULT, shapePoints, shapedShoulder };

@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
-import { HERO_BODY, PERSON_BONES as BONE, WAIST_HELPER } from './pedestrians.js';
+import { HERO_BODY, PERSON_BONES as BONE, WAIST_HELPER, heroBind } from './pedestrians.js';
 import { HERO_HAND, HERO_MESH, HERO_MESH_POSE } from './hero-mesh.js';
+import { HERO_SHAPE, HERO_SHAPE_DEFAULT, shapePoints, shapedShoulder } from './hero-shape.js';
 
 // js/hero-body.js
 // Spider-Man's body: one skin, sculpted by tools/build-hero-body.mjs, on the city people's skeleton and 32 bones more.
@@ -46,6 +47,20 @@ const _axis = new THREE.Vector3();
 const vec = (a) => new THREE.Vector3(...a);
 const wristAt = vec(HERO_HAND.wrist), across = vec(HERO_HAND.across), palm = vec(HERO_HAND.palm);
 const fingers = HERO_HAND.fingers.map((f) => ({ root: vec(f.root), middle: vec(f.middle), curl: vec(f.curl) }));
+// (where they are in the shape he's in: his wrists as far out as his shoulders, his fingers as long as his hands are big)
+function shapeHandJoints() {
+  const out = shapedShoulder(HERO_SHAPE, HERO_BODY.armRoot) - HERO_BODY.armRoot, wrist = vec(HERO_HAND.wrist);
+  const place = (at, from) => { at.fromArray(from).sub(wrist).multiplyScalar(HERO_SHAPE.hand).add(wrist); at.x += out; };
+  place(wristAt, HERO_HAND.wrist);
+  HERO_HAND.fingers.forEach((f, i) => { place(fingers[i].root, f.root); place(fingers[i].middle, f.middle); });
+}
+shapeHandJoints();
+// The rig's joints for the shape he's in (see PersonRig's `bind`)
+function heroJoints() {
+  const joints = heroBind({ armRoot: shapedShoulder(HERO_SHAPE, HERO_BODY.armRoot) });
+  joints[BONE.HEAD].y += HERO_SHAPE.neckHeight;
+  return joints;
+}
 const mirrored = (q) => q.set(q.x, -q.y, -q.z, q.w);
 
 // The bones' transforms from the posed skeleton (`rig`), all of them from where he'd be standing with his arms hanging.
@@ -160,8 +175,55 @@ function heroGeometry() {
   set('position', position, 3); set('normal', normal, 3); set('paint', paint, 3); set('extra', extra, 3); set('skin', skin, 4);
   set('skinIndex', skinIndex, 4); set('skinWeight', skinWeight, 4);
   geometry.setIndex(new THREE.BufferAttribute(index, 1));
+  shared = geometry;
+  shapeGeometry();
   geometry.computeBoundingSphere();
-  return (shared = geometry);
+  return geometry;
+}
+
+// Which way the surface faces at every point (points in the same place, all alike)
+let welded = null;
+function facing(at, index) {
+  if (!welded) {
+    const seen = new Map();
+    welded = Uint32Array.from({ length: at.length / 3 }, (_, v) => {
+      const key = `${at[v * 3]},${at[v * 3 + 1]},${at[v * 3 + 2]}`;
+      if (!seen.has(key)) seen.set(key, v);
+      return seen.get(key);
+    });
+  }
+  const sum = new Float32Array(at.length), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let t = 0; t < index.length; t += 3) {
+    a.fromArray(at, index[t] * 3); b.fromArray(at, index[t + 1] * 3).sub(a); c.fromArray(at, index[t + 2] * 3).sub(a);
+    b.cross(c);
+    for (let q = 0; q < 3; q++) { const o = welded[index[t + q]] * 3; sum[o] += b.x; sum[o + 1] += b.y; sum[o + 2] += b.z; }
+  }
+  const out = new Float32Array(at.length);
+  for (let v = 0; v < welded.length; v++) a.fromArray(sum, welded[v] * 3).normalize().toArray(out, v * 3);
+  return out;
+}
+// His skin put in the shape of HERO_SHAPE. (Its normals were taken from the sculpture itself, finer than its triangles
+// can tell: they're turned by as much as the triangles have)
+let sculpted = null;
+function shapeGeometry() {
+  const position = shared.getAttribute('position'), normal = shared.getAttribute('normal'), index = shared.index.array;
+  if (!sculpted) {
+    if (Object.keys(HERO_SHAPE).every((k) => HERO_SHAPE[k] === HERO_SHAPE_DEFAULT[k])) return;
+    sculpted = { at: position.array.slice(), normals: normal.array.slice(), facing: facing(position.array, index) };
+  }
+  position.array.set(shapePoints(sculpted.at, shared.getAttribute('skinIndex').array, shared.getAttribute('skinWeight').array, HERO_SHAPE,
+    { ...HERO_MESH_POSE, root: HERO_BODY.armRoot }));
+  const now = facing(position.array, index);
+  for (let v = 0; v < position.count; v++) {
+    _v.fromArray(sculpted.normals, v * 3).add(_t.fromArray(now, v * 3)).sub(_t.fromArray(sculpted.facing, v * 3)).normalize().toArray(normal.array, v * 3);
+  }
+  position.needsUpdate = normal.needsUpdate = true;
+}
+// Changes his shape (for the editor: whoever has him posed binds him again, with bindHero)
+function setHeroShape(shape) {
+  for (const key in HERO_SHAPE) if (Number.isFinite(shape[key])) HERO_SHAPE[key] = shape[key];
+  shapeHandJoints();
+  if (shared) shapeGeometry();
 }
 // How much of the arm's length is above a point `d` m down it, as the suit's settings count it (they were made on a
 // sleeve that began in the middle of his shoulder: the way out to its side counts too)
@@ -175,13 +237,18 @@ function heroSkeleton(rig) {
     bone.matrixAutoUpdate = bone.matrixWorldAutoUpdate = false; // outside the scene graph
     return bone;
   });
+  const matrices = bones.map((b) => b.matrixWorld), skeleton = new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4()));
+  bindHero(rig, skeleton);
+  return { skeleton, matrices };
+}
+function bindHero(rig, skeleton) {
   const zero = () => ({ x: 0, y: 0, z: 0 }), pose = {};
   for (const name of ['spine', 'neck', 'shL', 'elL', 'shR', 'elR', 'hipL', 'knL', 'ftL', 'hipR', 'knR', 'ftR']) pose[name] = zero();
   SIDES.forEach((side, k) => { pose[k ? 'shR' : 'shL'].z = side * HERO_MESH_POSE.arm; pose[k ? 'hipR' : 'hipL'].z = side * HERO_MESH_POSE.leg; });
   rig.poseFK(new THREE.Quaternion(), rig.bind[BONE.PELVIS].clone(), pose);
-  const matrices = bones.map((b) => b.matrixWorld), open = HAND_NAMES.map(() => 0);
+  const matrices = skeleton.bones.map((b) => b.matrixWorld), open = HAND_NAMES.map(() => 0);
   writeHeroBones(rig, null, [open, open], matrices); // (no hand's shape at all: as sculpted, flat)
-  return { skeleton: new THREE.Skeleton(bones, matrices.map((m) => m.clone().invert())), matrices };
+  matrices.forEach((m, b) => skeleton.boneInverses[b].copy(m).invert());
 }
 
-export { HAND_NAMES, HANDS, HERO_BONES, handShare, heroGeometry, heroSkeleton, writeHeroBones };
+export { HAND_NAMES, HANDS, HERO_BONES, bindHero, handShare, heroGeometry, heroJoints, heroSkeleton, setHeroShape, writeHeroBones };

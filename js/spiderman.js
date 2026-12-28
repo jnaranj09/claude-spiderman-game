@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { ISLAND_BOUNDS, streetZ } from './city-config.js';
-import { PersonRig, createSpiderSuitMaterial, createInkOutlineMaterial, heroBind, PERSON_BONES } from './pedestrians.js';
-import { HAND_NAMES, handShare, heroGeometry, heroSkeleton, writeHeroBones } from './hero-body.js';
+import { PersonRig, createSpiderSuitMaterial, createInkOutlineMaterial, PERSON_BONES } from './pedestrians.js';
+import { HAND_NAMES, handShare, heroGeometry, heroJoints, heroSkeleton, writeHeroBones } from './hero-body.js';
 
 // js/spiderman.js
 // Spider-Man: his own skinned body (hero-body.js) in a procedurally painted suit, posed by forward kinematics, and an
@@ -382,7 +382,7 @@ const JOINTS = ['spine', 'neck', 'shL', 'elL', 'shR', 'elR', 'hipL', 'knL', 'ftL
 function buildSpiderManModel(scene) {
   const geometry = heroGeometry(); // (hero-body.js: one skin, for the rig's bones and those writeHeroBones adds)
   // An athletic build; no hair under the mask
-  const rig = new PersonRig({ seed: 1, scale: 1.0, girth: 1.0, hair: 0, bind: heroBind() });
+  const rig = new PersonRig({ seed: 1, scale: 1.0, girth: 1.0, hair: 0, bind: heroJoints() });
   const { skeleton, matrices } = heroSkeleton(rig);
   const mesh = new THREE.SkinnedMesh(geometry, createSpiderSuitMaterial(null, 'paint'));
   mesh.name = 'SpiderMan';

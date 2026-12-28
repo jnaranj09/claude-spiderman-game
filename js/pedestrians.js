@@ -588,8 +588,8 @@ function shoeSkin(z, k) {
   return [toe, toe, 0];
 }
 
-// The hero's build (Spider-Man): every ring of his body, in metres, the way the body editor (body-editor.html)
-// shows and writes it. Head, torso & legs: [height, half width, front depth, back depth, front/back offset] per ring;
+// The hero's build (Spider-Man): every ring of his body, in metres, which tools/build-hero-body.mjs
+// sculpts him from (the body editor stretches what comes out: hero-shape.js). Head, torso & legs: [height, half width, front depth, back depth, front/back offset] per ring;
 // arms: [distance from the shoulder, half width, half depth]; feet: their size. A cartoon superhero: broad traps, deltoids, chest &
 // lats, a narrow waist, big arms & legs, slim ankles, a rounded masked head.
 const HERO_BODY = {

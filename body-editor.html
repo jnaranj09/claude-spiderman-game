@@ -5,8 +5,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
-  /* Layout: a drawing board (one body part, head-on or from the side, with a handle on every ring) beside a column
-     holding the live 3D view and the controls; stacked on a phone. Same night-rooftop look as the lens editor. */
+  /* Layout: him in 3D, lit as in the game, beside a column of sliders by part; on a phone he stays in view above them.
+     Same night-rooftop look as the suit & lens editors. */
   :root {
     --night: #0b1020;
     --panel: #121a31;
@@ -31,7 +31,7 @@
     padding-block: 16px 28px;
   }
   header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; max-width: 1180px; margin: 0 auto 14px; }
-  h1 { font-family: var(--display); font-weight: 400; font-size: clamp(26px, 4vw, 36px); letter-spacing: 0.02em; text-transform: uppercase; margin: 0; line-height: 1; text-wrap: balance; }
+  h1 { font-family: var(--display); font-weight: 400; font-size: clamp(26px, 4vw, 36px); letter-spacing: 0.02em; text-transform: uppercase; margin: 0; line-height: 1; }
   h1 span { color: var(--suit-red); }
   .lede { color: var(--muted); margin: 6px 0 0; max-width: 64ch; }
   .lede a { color: var(--lens); }
@@ -39,40 +39,19 @@
   .status[data-state="ok"] { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--rule)); }
   .status[data-state="warn"] { color: var(--suit-red-ink); border-color: color-mix(in srgb, var(--suit-red) 50%, var(--rule)); }
 
-  .parts { max-width: 1180px; margin: 0 auto 14px; display: flex; flex-wrap: wrap; gap: 8px; }
-  .parts .fix { margin-left: auto; }
-  .parts .fix button, .parts .look button { font: 500 13px/1 var(--body); text-transform: none; letter-spacing: 0; }
-  .fix-note { max-width: 1180px; margin: -4px auto 12px; color: var(--lens); font-size: 13px; }
-  .copy-shape { max-width: 1180px; margin: -4px auto 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; color: var(--muted); font-size: 13px; }
-  .copy-shape select { font: 500 13px/1 var(--body); color: var(--fg); background: var(--panel-2); border: 1px solid var(--rule); border-radius: 7px; padding: 8px 10px; max-width: 100%; }
-  .copy-shape select:focus-visible { outline: 2px solid var(--lens); outline-offset: 2px; }
-  .parts .look button { font: 500 13px/1 var(--body); text-transform: none; letter-spacing: 0; }
-  .parts button { font-family: var(--display); font-size: 16px; letter-spacing: 0.06em; text-transform: uppercase; padding: 9px 14px; }
-
-  .bench { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .bench { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; align-items: start; }
   @media (max-width: 820px) { .bench { grid-template-columns: minmax(0, 1fr); } }
-  .col { display: grid; gap: 16px; min-width: 0; }
   .pane { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; min-width: 0; }
-  .pane-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-bottom: 1px solid var(--rule); }
-  .pane-head h2 { font-family: var(--display); font-weight: 400; font-size: 17px; letter-spacing: 0.06em; text-transform: uppercase; margin: 0; }
-  .hint { color: var(--muted); font-size: 12px; }
-  .seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
-  .seg button { border: 0; border-radius: 0; padding: 7px 12px; }
-  .seg button + button { border-left: 1px solid var(--rule); }
-
-  .stage { position: relative; width: 100%; aspect-ratio: 1 / 1; max-width: 100%; background: #0e1530; touch-action: none; user-select: none; }
+  .viewer { position: sticky; top: 12px; }
+  .stage { position: relative; width: 100%; aspect-ratio: 4 / 5; max-width: 100%; background: #0e1530; touch-action: none; user-select: none; cursor: grab; overflow: hidden; }
+  .stage:active { cursor: grabbing; }
   .stage canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; }
-  .stage img.ref { position: absolute; left: 50%; top: 50%; max-width: none; transform-origin: center; pointer-events: none; }
-  .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-  #viewStage { aspect-ratio: 4 / 3; cursor: grab; }
-  #viewStage:active { cursor: grabbing; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--rule); align-items: center; }
+  .toolbar .lab { color: var(--muted); font-size: 12px; min-width: 40px; }
 
-  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--rule); align-items: center; }
-  .readout { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-left: auto; font-variant-numeric: tabular-nums; }
-
-  button, .file { font: 500 13px/1 var(--body); color: var(--fg); background: var(--panel-2); border: 1px solid var(--rule); border-radius: 7px; padding: 9px 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  button, .file { font: 500 13px/1 var(--body); color: var(--fg); background: var(--panel-2); border: 1px solid var(--rule); border-radius: 7px; padding: 8px 11px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
   button:hover, .file:hover { border-color: #3a4a80; }
-  button:focus-visible, .file:focus-within, input:focus-visible { outline: 2px solid var(--lens); outline-offset: 2px; }
+  button:focus-visible, .file:focus-within, input:focus-visible, summary:focus-visible { outline: 2px solid var(--lens); outline-offset: 2px; }
   button[aria-pressed="true"] { background: color-mix(in srgb, var(--suit-red) 28%, var(--panel-2)); border-color: var(--suit-red); }
   button:disabled { opacity: 0.45; cursor: default; }
   button.primary { background: var(--suit-red); border-color: var(--suit-red); color: #fff; }
@@ -80,21 +59,33 @@
   .file { position: relative; }
   .file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 
-  .controls { display: grid; gap: 14px; padding: 12px; }
-  fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 10px; min-width: 0; }
-  legend { font-family: var(--display); font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 0; margin-bottom: 8px; }
-  .row { display: grid; grid-template-columns: 92px minmax(0, 1fr) 64px; gap: 10px; align-items: center; }
-  .row label { color: var(--muted); font-size: 12.5px; }
+  .controls { display: grid; gap: 0; }
+  details { border-bottom: 1px solid var(--rule); }
+  details:last-child { border-bottom: 0; }
+  summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px; }
+  summary::-webkit-details-marker { display: none; }
+  summary h2 { font-family: var(--display); font-weight: 400; font-size: 16px; letter-spacing: 0.07em; text-transform: uppercase; margin: 0; }
+  summary .chev { color: var(--muted); transition: transform 0.15s; }
+  details[open] summary .chev { transform: rotate(90deg); }
+  .group { display: grid; gap: 9px; padding: 0 12px 14px; }
+  .row { display: grid; grid-template-columns: 108px minmax(0, 1fr) 62px; gap: 10px; align-items: center; }
+  .row label { color: var(--muted); font-size: 12.5px; line-height: 1.2; }
   .row output { font-family: var(--mono); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
   input[type="range"] { width: 100%; accent-color: var(--suit-red); }
+  .row output.changed { color: var(--suit-red-ink); }
+  .group-foot { display: flex; justify-content: flex-end; }
+  .group-foot button { font-size: 12px; padding: 6px 9px; }
   .btns { display: flex; flex-wrap: wrap; gap: 8px; }
   .note { color: var(--muted); font-size: 12px; margin: 0; }
   textarea { width: 100%; min-height: 150px; resize: vertical; font: 12px/1.45 var(--mono); color: var(--fg); background: var(--night); border: 1px solid var(--rule); border-radius: 7px; padding: 10px; box-sizing: border-box; }
   .err { color: var(--suit-red-ink); padding: 12px; margin: 0; }
-  .legend-keys { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: 12px; }
-  .legend-keys i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; border: 2px solid var(--suit-red); }
-  .legend-keys i.back { border-color: var(--lens); }
-  .legend-keys i.mid { border-radius: 2px; border-color: var(--ok); }
+  @media (max-width: 820px) {
+    .viewer { top: 0; z-index: 2; }
+    .stage { aspect-ratio: auto; height: 42vh; }
+    .toolbar { flex-wrap: nowrap; overflow-x: auto; padding: 6px 8px; }
+    .toolbar button { flex: none; }
+    .toolbar .lab { display: none; }
+  }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 
@@ -113,780 +104,382 @@
 <header>
   <div>
     <h1>Spidey <span>Body</span> Editor</h1>
-    <p class="lede">Every handle is one ring of his body. Head-on, drag to set how wide it is and how high it sits; from the side, how far it reaches forward and back. Both sides of him follow. The lenses have <a href="https://claude.ai/artifact/FPugiwF4zQ6FHzUjaAyooY" target="_blank" rel="noopener">their own editor</a>.</p>
+    <p class="lede">Tap a part of him, or open its sliders, and shape it live. Drag to turn him, and try him in the poses: his skin is one piece, so nothing you do here can open a gap. His colours and webbing have the <a href="https://claude.ai/artifact/EBVTzcutwjvBfVSUS6DKFQ" target="_blank" rel="noopener">suit editor</a>.</p>
   </div>
-  <span class="status" id="status" role="status">Loading the body…</span>
+  <span class="status" id="status" role="status">Loading him…</span>
 </header>
 
-<nav class="parts" aria-label="Body part">
-  <button data-part="head" aria-pressed="true">Head</button>
-  <button data-part="torso" aria-pressed="false">Neck &amp; torso</button>
-  <button data-part="arm" aria-pressed="false">Arms</button>
-  <button data-part="leg" aria-pressed="false">Legs</button>
-  <div class="seg fix" role="group" aria-label="Shape for">
-    <button data-fix="rest" aria-pressed="true">Shape: rest</button>
-    <button data-fix="out" aria-pressed="false">Arms out</button>
-    <button data-fix="up" aria-pressed="false">Arms up</button>
-  </div>
-  <div class="seg look" role="group" aria-label="What he wears">
-    <button data-look="plain" aria-pressed="true">Plain cloth</button>
-    <button data-look="suit" aria-pressed="false">Suit</button>
-  </div>
-</nav>
-
-<div class="copy-shape" role="group" aria-label="Copy a shape between rest and the arm poses">
-  <label for="copyWhat">Copy</label>
-  <select id="copyWhat"><option value="part" id="copyWhatPart">this part</option><option value="all">the whole body</option></select>
-  <label for="copyFrom">from</label>
-  <select id="copyFrom"><option value="rest">Rest</option><option value="out" selected>Arms out</option><option value="up">Arms up</option></select>
-  <label for="copyTo">to</label>
-  <select id="copyTo"><option value="rest">Rest</option><option value="out">Arms out</option><option value="up" selected>Arms up</option></select>
-  <button id="copyShapeBtn">Copy</button>
-</div>
-<p class="fix-note" id="fixNote" hidden></p>
 <main class="bench">
-  <section class="pane" aria-labelledby="draw-title">
-    <div class="pane-head">
-      <h2 id="draw-title">Drawing board</h2>
-      <div class="seg" role="group" aria-label="Board view">
-        <button data-board="front" aria-pressed="true">Head-on</button>
-        <button data-board="side" aria-pressed="false">From the side</button>
-      </div>
+  <section class="pane viewer" aria-label="3D view">
+    <div class="stage" id="stage">
+      <canvas id="canvas" aria-hidden="true"></canvas>
     </div>
-    <div class="stage" id="drawStage">
-      <canvas id="boardCanvas" aria-hidden="true"></canvas>
-      <img class="ref" id="refImg" alt="" hidden>
-      <svg id="overlay" aria-label="Body ring handles"></svg>
+    <div class="toolbar" role="group" aria-label="View">
+      <span class="lab">View</span>
+      <button data-view="front">Front</button>
+      <button data-view="three">¾</button>
+      <button data-view="side">Side</button>
+      <button data-view="back">Back</button>
+      <button data-view="whole" aria-pressed="true">Whole</button>
+      <button id="skinBtn" aria-pressed="false">Plain</button>
+      <button id="compareBtn">Hold: before</button>
     </div>
-    <div class="toolbar">
-      <div class="legend-keys" id="keys"></div>
-      <button id="undoBtn" disabled>Undo</button>
-      <span class="readout" id="readout">—</span>
-    </div>
+    <div class="toolbar" role="group" aria-label="Pose" id="poses"><span class="lab">Pose</span></div>
   </section>
 
-  <div class="col">
-    <section class="pane" aria-labelledby="view-title">
-      <div class="pane-head">
-        <h2 id="view-title">3D view</h2>
-        <span class="hint">Drag to turn him</span>
-      </div>
-      <div class="stage" id="viewStage"><canvas id="viewCanvas" aria-hidden="true"></canvas></div>
-      <div class="toolbar">
-        <button data-view="front">Front</button>
-        <button data-view="three">¾</button>
-        <button data-view="side">Side</button>
-        <button data-view="back">Back</button>
-        <button data-view="whole" aria-pressed="false">Whole body</button>
-      </div>
-      <div class="toolbar" role="group" aria-label="Pose">
-        <span class="hint">Pose</span>
-        <button data-pose="stand" aria-pressed="true">Standing</button>
-        <button data-pose="out" aria-pressed="false">Arms out</button>
-        <button data-pose="up" aria-pressed="false">Arms up</button>
-        <button data-pose="reach" aria-pressed="false">Reach</button>
-        <button data-pose="swing" aria-pressed="false">Swing</button>
-        <button data-pose="crouch" aria-pressed="false">Crouch</button>
-      </div>
-    </section>
-
-    <section class="pane controls" aria-label="Settings">
-      <fieldset>
-        <legend>Shoulders</legend>
-        <div class="row"><label for="armRoot">Arm joint</label><input type="range" id="armRoot" min="110" max="210" step="0.5" value="155"><output id="armRootOut" for="armRoot">155 mm</output></div>
-        <div class="row"><label for="armDepth">Joint depth</label><input type="range" id="armDepth" min="0" max="50" step="0.5" value="25"><output id="armDepthOut" for="armDepth">25 mm</output></div>
-        <div class="row"><label for="armpit">Armpit blend</label><input type="range" id="armpit" min="0" max="100" value="80"><output id="armpitOut" for="armpit">80%</output></div>
-        <p class="note">Armpit blend: how much the chest round each shoulder moves with the arm, so a raised arm bends smoothly out of the chest (0 hard crease, 100 the chest follows the arm fully). Joint depth: how far inside the shoulder the arm turns, so a raised arm's top end turns under the shoulder instead of poking out of his side. Arm joint: how far out from his middle each arm hangs. Keep it just inside the shoulder's edge: then a raised arm turns inside the body instead of pulling away from it. Check it with the poses in the 3D view.</p>
-      </fieldset>
-
-      <fieldset>
-        <legend>Feet</legend>
-        <div class="row"><label for="footL">Length</label><input type="range" id="footL" min="50" max="110" value="80"><output id="footLOut" for="footL">80%</output></div>
-        <div class="row"><label for="footW">Width</label><input type="range" id="footW" min="50" max="110" value="70"><output id="footWOut" for="footW">70%</output></div>
-        <div class="row"><label for="footH">Height</label><input type="range" id="footH" min="50" max="110" value="78"><output id="footHOut" for="footH">78%</output></div>
-        <p class="note">Shares of a city pedestrian's shoe.</p>
-      </fieldset>
-
-      <fieldset>
-        <legend>Reference picture (this board)</legend>
-        <div class="btns">
-          <label class="file">Load a picture<input type="file" id="refFile" accept="image/*"></label>
-          <button id="refMoveBtn" aria-pressed="false" disabled>Move picture</button>
-          <button id="refFlipBtn" disabled>Mirror</button>
-          <button id="refClearBtn" disabled>Remove</button>
-        </div>
-        <div class="row"><label for="refOpacity">See-through</label><input type="range" id="refOpacity" min="0" max="100" value="50" disabled><output id="refOpacityOut" for="refOpacity">50%</output></div>
-        <div class="row"><label for="refScale">Size</label><input type="range" id="refScale" min="10" max="400" value="100" disabled><output id="refScaleOut" for="refScale">100%</output></div>
-        <div class="row"><label for="refRotate">Turn</label><input type="range" id="refRotate" min="-45" max="45" step="0.5" value="0" disabled><output id="refRotateOut" for="refRotate">0°</output></div>
-        <p class="note">Head-on and side boards each keep their own picture. Pictures stay on this device and are never saved.</p>
-      </fieldset>
-
-      <fieldset>
-        <legend>Keep it</legend>
-        <div class="btns">
-          <button class="primary" id="saveBtn" disabled>Save for Claude</button>
-          <button id="copyBtn">Copy code</button>
-          <button id="resetPartBtn">Reset this part</button>
-          <button id="resetBtn">Reset everything</button>
-        </div>
-        <p class="note" id="saveNote">Save, then tell Claude “use my body” and it goes into the game.</p>
-        <textarea id="code" readonly hidden aria-label="Body code"></textarea>
-      </fieldset>
-    </section>
-  </div>
+  <section class="pane controls" aria-label="Body settings" id="controls"></section>
 </main>
 
 <script type="module">
 import * as THREE from 'three/webgpu';
-import { HERO_BODY, HERO_FRAME, HERO_BONE_COUNT, PersonRig, heroBind, heroHelperPoses, heroPoseWeights, correctedBody, addHeroMorphs, buildPersonGeometry, createSpiderSuitMaterial, createInkOutlineMaterial } from './js/pedestrians.js';
+import { pass, vec4 } from 'three/tsl';
+import { HERO_SHAPE_DEFAULT, HERO_SHAPE } from './js/hero-shape.js';
+import { HERO_POSE_SET, createHeroPreview } from './js/hero-preview.js';
+import { LightingSystem } from './js/lighting.js';
+import { createPostProcessing } from './js/post-processing.js';
 
 const $ = (id) => document.getElementById(id);
 const status = (text, state = '') => { $('status').textContent = text; $('status').dataset.state = state; };
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const r4 = (v) => Math.round(v * 10000) / 10000;
-const mm = (v) => `${(v * 1000).toFixed(0)}`;
 
-// ---- The body being shaped --------------------------------------------------------------------------------------
-let body = clone(HERO_BODY);
-let part = 'head';
-let board = 'front';
-let selected = null; // { kind, row }
-// Which shape the handles edit: the rest shape, or a pose's correction (ring changes faded in as each arm reaches it)
-let fix = 'rest';
-const FIX_POSE = { out: 'out', up: 'up' };
-// The rings as the board shows them: the rest shape, or with the current pose's correction on top
-function tableFor(k) { return fix === 'rest' ? body[k] : correctedBody(body, (body.poses || {})[fix])[k].map((r) => r.slice()); }
-const history = [];
-const DRAFT_KEY = 'spidey-body-draft';
-function pushHistory() { history.push(clone(body)); if (history.length > 80) history.shift(); $('undoBtn').disabled = false; }
-function saveDraft() { try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ body, at: Date.now(), rev: 2 })); } catch (e) { /* storage off */ } }
-function loadDraft() {
-  try {
-    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
-    if (!d || !validBody(d.body)) return null;
-    // (drafts from before the shoulder settings were put back: drop those three)
-    if (!d.rev) ['armDepth', 'armRootFollow', 'latReach'].forEach((k) => delete d.body[k]);
-    return d;
-  } catch (e) { return null; }
-}
-function validBody(b) {
-  return b && ['head', 'torso', 'arm', 'leg'].every((k) => Array.isArray(b[k]) && b[k].length === HERO_BODY[k].length);
-}
-
-// Where each part's board looks (metres): centre across (x head-on, z from the side), centre height, half size
-const FRAMES = {
-  head: { front: [0, 1.62, 0.16], side: [-0.01, 1.62, 0.16], view: [0, 1.6, 0], dist: 1.0 },
-  torso: { front: [0, 1.2, 0.42], side: [0, 1.2, 0.42], view: [0, 1.2, 0], dist: 2.2 },
-  arm: { front: [0.26, 1.16, 0.36], side: [0, 1.16, 0.36], view: [0.2, 1.15, 0], dist: 2.0 },
-  leg: { front: [0, 0.5, 0.52], side: [0, 0.5, 0.52], view: [0, 0.55, 0], dist: 2.6 }
+// ---- The settings: what each control edits and how it reads -----------------------------------------------------
+// [key, label, min, max, step, unit]: % of the size he was sculpted at, or cm added to it. `zoom`: what to look at (its
+// height, how far to his left) and from how far
+const GROUPS = [
+  { id: 'neck', title: 'Neck', zoom: [1.52, 0, 1.5], rows: [
+    ['neckHeight', 'Height', -4, 6, 0.1, 'cm'],
+    ['neckWidth', 'Width', 65, 140, 1, '%'],
+    ['neckDepth', 'Front to back', 65, 140, 1, '%'],
+    ['traps', 'Neck-to-shoulder muscle', -3, 3, 0.1, 'cm']
+  ], note: 'Height lifts his whole head. The neck-to-shoulder muscle (the traps) makes the slope from his neck steeper or flatter.' },
+  { id: 'head', title: 'Head', zoom: [1.62, 0, 1.3], rows: [
+    ['headWidth', 'Width', 80, 125, 1, '%'],
+    ['headHeight', 'Height', 80, 125, 1, '%'],
+    ['headDepth', 'Front to back', 80, 125, 1, '%']
+  ] },
+  { id: 'shoulders', title: 'Shoulders', zoom: [1.4, 0, 2], rows: [
+    ['shoulderWidth', 'Width', 80, 130, 1, '%'],
+    ['deltoids', 'Shoulder muscle', 70, 140, 1, '%']
+  ], note: 'Width moves his arms out with his shoulders.' },
+  { id: 'chest', title: 'Chest & back', zoom: [1.3, 0, 2], rows: [
+    ['chestWidth', 'Width', 80, 130, 1, '%'],
+    ['chestDepth', 'Front to back', 75, 135, 1, '%'],
+    ['pecs', 'Chest muscle', -2, 4, 0.1, 'cm']
+  ] },
+  { id: 'waist', title: 'Waist & hips', zoom: [1.03, 0, 2], rows: [
+    ['waistWidth', 'Waist width', 70, 130, 1, '%'],
+    ['waistDepth', 'Waist front to back', 70, 130, 1, '%'],
+    ['hipWidth', 'Hip width', 80, 125, 1, '%'],
+    ['hipDepth', 'Hip front to back', 75, 130, 1, '%'],
+    ['buttocks', 'Buttocks', -3, 4, 0.1, 'cm']
+  ] },
+  { id: 'arms', title: 'Arms & hands', zoom: [1.15, 0.2, 2.1], rows: [
+    ['upperArm', 'Upper arm', 65, 150, 1, '%'],
+    ['elbow', 'Elbow', 70, 135, 1, '%'],
+    ['forearm', 'Forearm', 65, 150, 1, '%'],
+    ['wrist', 'Wrist', 70, 140, 1, '%'],
+    ['hand', 'Hand size', 75, 135, 1, '%']
+  ] },
+  { id: 'legs', title: 'Legs & feet', zoom: [0.5, 0, 2.6], rows: [
+    ['thigh', 'Thigh', 70, 130, 1, '%'],
+    ['knee', 'Knee', 70, 135, 1, '%'],
+    ['calf', 'Calf', 65, 145, 1, '%'],
+    ['ankle', 'Ankle', 70, 140, 1, '%'],
+    ['footLength', 'Foot length', 80, 125, 1, '%'],
+    ['footWidth', 'Foot width', 75, 135, 1, '%']
+  ], note: 'How long his arms and legs are isn’t here: his steps, his crawl and his grip on the web are all measured to them.' }
+];
+const UNIT = {
+  cm: { to: (v) => v * 100, from: (v) => v / 100, fmt: (v) => `${v > 0.04 ? '+' : ''}${v.toFixed(1)} cm` },
+  '%': { to: (v) => v * 100, from: (v) => v / 100, fmt: (v) => `${Math.round(v)}%` }
 };
+const ROW_OF = Object.fromEntries(GROUPS.flatMap((g) => (g.rows || []).map((r) => [r[0], r])));
+const GAME = clone(HERO_SHAPE); // (his shape in the game now: hold “before” to see it)
 
-// ---- 3D -----------------------------------------------------------------------------------------------------------
+// ---- State ----------------------------------------------------------------------------------------------------------
+let shape = clone(GAME);
+const DRAFT_KEY = 'spidey-shape-draft';
+function saveDraft() { try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ shape, at: Date.now() })); } catch (e) { /* storage off */ } }
+function loadDraft() { try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); return d && d.shape ? d : null; } catch (e) { return null; } }
+
+// ---- Controls ---------------------------------------------------------------------------------------------------------
+function buildControls() {
+  const root = $('controls');
+  GROUPS.forEach((g, gi) => {
+    const det = document.createElement('details');
+    det.dataset.group = g.id;
+    det.addEventListener('toggle', () => {
+      if (!det.open) return;
+      document.querySelectorAll('[data-group]').forEach((d) => { if (d !== det) d.open = false; });
+      look(g);
+      // (on a phone, its sliders right under him)
+      if (started && matchMedia('(max-width: 820px)').matches) requestAnimationFrame(() => scrollTo({ top: scrollY + det.getBoundingClientRect().top - document.querySelector('.viewer').offsetHeight - 8 }));
+    });
+    const sum = document.createElement('summary');
+    sum.innerHTML = `<h2>${g.title}</h2><span class="chev" aria-hidden="true">›</span>`;
+    det.append(sum);
+    const box = document.createElement('div');
+    box.className = 'group';
+    (g.rows || []).forEach(([key, label, min, max, stepv, unit]) => {
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.innerHTML = `<label for="s-${key}">${label}</label><input type="range" id="s-${key}" min="${min}" max="${max}" step="${stepv}"><output id="o-${key}" for="s-${key}"></output>`;
+      box.append(row);
+    });
+    if (g.note) { const n = document.createElement('p'); n.className = 'note'; n.textContent = g.note; box.append(n); }
+    const foot = document.createElement('div');
+    foot.className = 'group-foot';
+    foot.innerHTML = `<button data-reset="${g.id}">Reset ${g.title.toLowerCase()}</button>`;
+    box.append(foot);
+    det.append(box);
+    root.append(det);
+  });
+  const keep = document.createElement('details');
+  keep.open = true;
+  keep.innerHTML = `<summary><h2>Keep it</h2><span class="chev" aria-hidden="true">›</span></summary>
+    <div class="group">
+      <div class="btns">
+        <button class="primary" id="saveBtn" disabled>Save for Claude</button>
+        <button id="copyBtn">Copy code</button>
+        <button id="resetBtn">Reset everything</button>
+      </div>
+      <p class="note" id="saveNote">Save, then tell Claude “use my body” and it goes into the game.</p>
+      <textarea id="code" readonly hidden aria-label="Body code"></textarea>
+    </div>`;
+  root.append(keep);
+}
+
+function showValues() {
+  for (const [key, , , , , unit] of Object.values(ROW_OF)) {
+    const v = UNIT[unit].to(shape[key]);
+    $(`s-${key}`).value = v;
+    show(key, v, unit);
+  }
+}
+function show(key, v, unit) {
+  const o = $(`o-${key}`);
+  o.textContent = UNIT[unit].fmt(v);
+  o.classList.toggle('changed', Math.abs(shape[key] - GAME[key]) > 1e-6);
+}
+// (once a frame at most, however fast the slider goes)
+let queued = false;
+function apply() {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(() => { queued = false; hero.setShape(shape); dirty = true; });
+}
+
+function wireControls() {
+  for (const [key, , , , , unit] of Object.values(ROW_OF)) {
+    const el = $(`s-${key}`);
+    el.addEventListener('input', () => {
+      shape[key] = r4(UNIT[unit].from(+el.value));
+      show(key, +el.value, unit);
+      apply(); saveDraft();
+    });
+  }
+  document.querySelectorAll('[data-reset]').forEach((b) => b.addEventListener('click', () => {
+    const g = GROUPS.find((x) => x.id === b.dataset.reset);
+    for (const [key] of g.rows) shape[key] = GAME[key];
+    showValues(); apply(); saveDraft();
+    status(`${g.title} back to the game’s`);
+  }));
+  $('resetBtn').addEventListener('click', () => { shape = clone(GAME); showValues(); apply(); saveDraft(); status('Everything back to the game’s'); });
+}
+
+// ---- 3D: the game's lighting, colour grade and his posed body ------------------------------------------------------
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0e1530);
-let geometry = buildPersonGeometry(1, true, body);
-// What he wears: one plain matte cloth (smooth light & shade, so the form reads) or the game's suit
-const suitMaterial = createSpiderSuitMaterial();
-const plainMaterial = new THREE.MeshStandardNodeMaterial({ color: 0x8f9bb8, roughness: 0.82, metalness: 0 });
-const suit = new THREE.Mesh(geometry, plainMaterial);
-const ink = new THREE.Mesh(geometry, createInkOutlineMaterial());
-suit.frustumCulled = ink.frustumCulled = false;
-scene.add(suit, ink);
-const key = new THREE.DirectionalLight(0xffffff, 3.2);
-key.position.set(1.2, 2.8, 2.4);
-key.target.position.set(0, 1, 0);
-scene.add(key, key.target);
-// soft sky & ground light for the plain cloth (the suit's cel shading keeps its own flat ambient)
-scene.add(new THREE.HemisphereLight(0xdfe6ff, 0x3a3f55, 1.1));
-
-// The 3D view: the same body skinned to the game's skeleton (as the game does it), so poses show how a shape holds up
-// when he moves; the drawing board keeps the unposed body its handles belong to
-function skinnedGeometry(g) {
-  const geo = g.clone();
-  const skin = geo.getAttribute('skin');
-  const indices = new Uint16Array(skin.count * 4);
-  const weights = new Float32Array(skin.count * 4);
-  for (let i = 0; i < skin.count; i++) {
-    indices[i * 4] = skin.getX(i);
-    indices[i * 4 + 1] = skin.getY(i);
-    weights[i * 4] = 1 - skin.getZ(i);
-    weights[i * 4 + 1] = skin.getZ(i);
-  }
-  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(indices, 4));
-  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
-  return geo;
+const hero = createHeroPreview();
+scene.add(hero.group);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x51627e, roughness: 0.92 }));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+// A ring of building-coloured walls round him, as in a street: the city mostly hides the sky behind him, and a bright
+// open sky would bloom over him (it doesn't cast shadows or light him: the sun and sky still do)
+const street = new THREE.Mesh(new THREE.CylinderGeometry(22, 22, 60, 48, 1, true), new THREE.MeshStandardMaterial({ color: 0x5a6070, roughness: 0.9, side: THREE.BackSide }));
+street.position.y = 30;
+scene.add(street);
+const camera = new THREE.PerspectiveCamera(30, 4 / 5, 0.05, 2000);
+const orbit = { yaw: 0.5, pitch: -0.05, at: [0.98, 0, 4.2] };
+const WHOLE = [0.98, 0, 4.2];
+function look(g) {
+  orbit.at = g ? g.zoom : WHOLE;
+  document.querySelector('[data-view="whole"]').setAttribute('aria-pressed', String(!g));
+  placeCamera();
 }
-const viewScene = new THREE.Scene();
-viewScene.background = new THREE.Color(0x0e1530);
-const viewKey = key.clone();
-viewScene.add(viewKey, viewKey.target, new THREE.HemisphereLight(0xdfe6ff, 0x3a3f55, 1.1));
-const viewMaterials = { suit: createSpiderSuitMaterial(), plain: new THREE.MeshStandardNodeMaterial({ color: 0x8f9bb8, roughness: 0.82, metalness: 0 }) };
-let viewGeometry = skinnedGeometry(geometry);
-const viewBody = new THREE.SkinnedMesh(viewGeometry, viewMaterials.plain);
-const viewInk = new THREE.SkinnedMesh(viewGeometry, createInkOutlineMaterial());
-const bones = Array.from({ length: HERO_BONE_COUNT }, () => { const b = new THREE.Bone(); b.matrixAutoUpdate = false; b.matrixWorldAutoUpdate = false; return b; });
-viewBody.bind(new THREE.Skeleton(bones), new THREE.Matrix4());
-viewInk.bind(viewBody.skeleton, new THREE.Matrix4());
-viewBody.frustumCulled = viewInk.frustumCulled = false;
-viewScene.add(viewBody, viewInk);
-const rig = new PersonRig({ seed: 1, scale: 1, girth: 1, hair: 0, bind: heroBind(body) });
-
-// Poses: joint angles as the game uses them (x swings a limb forward when negative, z raises the left arm sideways
-// when positive and the right when negative), the pelvis's height and forward tilt
-const J = (o) => Object.fromEntries(['spine', 'neck', 'shL', 'elL', 'shR', 'elR', 'hipL', 'knL', 'ftL', 'hipR', 'knR', 'ftR'].map((k) => [k, { x: (o[k] || [0])[0], y: (o[k] || [0, 0])[1] || 0, z: (o[k] || [0, 0, 0])[2] || 0 }]));
-const POSES = {
-  stand: { pelvis: 0.96, pitch: 0, j: J({}) },
-  out: { pelvis: 0.96, pitch: 0, j: J({ shL: [0, 0, 1.5], shR: [0, 0, -1.5] }) },
-  up: { pelvis: 0.96, pitch: 0, j: J({ shL: [0, 0, 2.9], shR: [0, 0, -2.9] }) },
-  reach: { pelvis: 0.96, pitch: 0, j: J({ shL: [-1.6, 0, 0.1], shR: [-1.6, 0, -0.1], elL: [-0.1], elR: [-0.1] }) },
-  swing: { pelvis: 0.96, pitch: 0.15, j: J({ spine: [0.1], shL: [-0.5, 0, 2.7], elL: [-0.1], shR: [0.4, 0, -0.5], elR: [-1.2], hipL: [-0.9], knL: [1.4], hipR: [0.2], knR: [0.5] }) },
-  crouch: { pelvis: 0.5, pitch: 0.75, j: J({ spine: [0.2], neck: [-1.25], shL: [-0.7, 0, 0.75], elL: [-0.9], shR: [-0.35, 0, -1.25], elR: [-0.25], hipL: [-2.1, 0, 0.45], knL: [2.3], ftL: [0.2], hipR: [-2.1, 0, -0.45], knR: [2.3], ftR: [0.2] }) }
-};
-let pose = 'stand';
-const helpers = [0, 1].map(() => ({ q: new THREE.Quaternion(), t: new THREE.Vector3(), s: 1 }));
-const _q = new THREE.Quaternion(), _t = new THREE.Vector3(), _s = new THREE.Vector3();
-function applyPose() {
-  const P = POSES[pose];
-  rig.bind = heroBind(body);
-  rig.poseFK(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), P.pitch), new THREE.Vector3(0, P.pelvis, 0), P.j, [new THREE.Vector3(), new THREE.Vector3()]);
-  const a = rig.pose;
-  for (let b = 0; b < 15; b++) {
-    const o = b * 8;
-    _q.set(a[o], a[o + 1], a[o + 2], a[o + 3]); _t.set(a[o + 4], a[o + 5], a[o + 6]); _s.setScalar(a[o + 7]);
-    bones[b].matrixWorld.compose(_t, _q, _s);
-  }
-  heroHelperPoses(rig, helpers);
-  helpers.forEach((h, k) => bones[15 + k].matrixWorld.compose(h.t, h.q, _s.setScalar(h.s)));
-  if (viewBody.morphTargetInfluences) {
-    heroPoseWeights(rig, viewBody.morphTargetInfluences);
-    viewBody.morphTargetInfluences.forEach((v, i) => { viewInk.morphTargetInfluences[i] = v; });
-  }
+const VIEWS = { front: 0, three: 0.6, side: 1.57, back: Math.PI };
+function placeCamera() {
+  const [y, x, dist] = orbit.at;
+  // (raised arms in frame; and back a little where the view's narrow or he's crouched under it)
+  const lift = orbit.at === WHOLE && (pose === 'up' || pose === 'swing') ? 0.15 : 0, low = pose === 'crouch' && orbit.at !== WHOLE ? 0.62 : 1;
+  const d = dist * Math.max(1, 0.8 / camera.aspect), h = (y + lift) * low;
+  camera.position.set(x + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * d, Math.max(0.05, h - Math.sin(orbit.pitch) * d), Math.cos(orbit.yaw) * Math.cos(orbit.pitch) * d);
+  camera.lookAt(x, h, 0);
   dirty = true;
 }
-
-let rebuildQueued = false;
-function rebuild() {
-  if (rebuildQueued) return;
-  rebuildQueued = true;
-  requestAnimationFrame(() => {
-    rebuildQueued = false;
-    const g = buildPersonGeometry(1, true, fix === 'rest' ? body : correctedBody(body, (body.poses || {})[fix]));
-    suit.geometry = g;
-    ink.geometry = g;
-    if (geometry !== g) geometry.dispose();
-    geometry = g;
-    const vg = addHeroMorphs(skinnedGeometry(fix === 'rest' ? g : buildPersonGeometry(1, true, body)), body);
-    viewBody.geometry = vg;
-    viewInk.geometry = vg;
-    viewBody.updateMorphTargets();
-    viewInk.updateMorphTargets();
-    // (the renderer bakes a geometry's pose corrections (morph targets) into the shader when it builds it and only
-    // looks again when the material changes: mark them changed, or the 3D view keeps showing the corrections it
-    // first loaded with)
-    [viewMaterials.suit, viewMaterials.plain, viewInk.material].forEach((m) => { m.needsUpdate = true; });
-    viewGeometry.dispose();
-    viewGeometry = vg;
-    applyPose();
-    dirty = true;
-  });
-}
-
-async function makeRenderer(canvas) {
-  const r = new THREE.WebGPURenderer({ canvas, antialias: true });
-  r.toneMapping = THREE.ACESFilmicToneMapping;
-  r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-  await r.init();
-  return r;
-}
-
-const boardCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.05, 10);
-function placeBoardCam() {
-  const [u, v, h] = FRAMES[part][board];
-  boardCam.left = -h; boardCam.right = h; boardCam.top = h; boardCam.bottom = -h;
-  if (board === 'front') { boardCam.position.set(u, v, 4); boardCam.lookAt(u, v, 0); }
-  else { boardCam.position.set(4, v, -u); boardCam.lookAt(0, v, -u); } // from his left: screen right is his back
-  boardCam.updateProjectionMatrix();
-}
-
-const view = new THREE.PerspectiveCamera(30, 4 / 3, 0.05, 30);
-const orbit = { yaw: 0.6, pitch: -0.1, whole: false };
-const VIEWS = { front: [0, -0.05], three: [0.6, -0.1], side: [1.57, -0.05], back: [3.14, -0.08] };
-function placeView() {
-  const f = orbit.whole ? { view: [0, 0.95, 0], dist: 3.6 } : FRAMES[part];
-  const [cx, cy0, cz] = f.view;
-  const cy = cy0 + (!orbit.whole && (pose === 'up' || pose === 'swing') ? 0.25 : 0); // (raised arms in frame)
-  const d = f.dist;
-  view.position.set(cx + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * d, cy - Math.sin(orbit.pitch) * d, cz + Math.cos(orbit.yaw) * Math.cos(orbit.pitch) * d);
-  view.lookAt(cx, cy, cz);
-}
-
-let boardR, viewR;
+let pose = 'stand';
+let renderer, lighting, grade, pipeline;
 let dirty = true;
+let time = 'midday';
+
+// (the lighting bakes its sky reflections over a few frames after a change: keep drawing for a moment)
+let settleUntil = 0;
+function settle(ms = 2000) { settleUntil = performance.now() + ms; }
 function frame() {
-  if (dirty && boardR && viewR) { dirty = false; boardR.render(scene, boardCam); viewR.render(viewScene, view); }
+  if ((dirty || performance.now() < settleUntil) && pipeline) { dirty = false; pipeline.render(); }
   requestAnimationFrame(frame);
 }
-function sizeRenderers() {
-  if (!boardR) return;
-  const a = $('drawStage').getBoundingClientRect();
-  boardR.setSize(a.width, a.height, false);
-  const b = $('viewStage').getBoundingClientRect();
-  viewR.setSize(b.width, b.height, false);
-  view.aspect = b.width / Math.max(1, b.height);
-  view.updateProjectionMatrix();
-  drawOverlay();
-  placeRef();
-  dirty = true;
+function size() {
+  if (!renderer) return;
+  const b = $('stage').getBoundingClientRect();
+  renderer.setSize(b.width, b.height, false);
+  camera.aspect = b.width / Math.max(1, b.height);
+  camera.updateProjectionMatrix();
+  placeCamera();
 }
 
-// ---- Rings on the board ------------------------------------------------------------------------------------------
-// Board coordinates: (s, y), s across the board to the right: x head-on, -z from the side (his front on the left)
-const A = HERO_FRAME.armAbduction;
-const ARM_DIR = new THREE.Vector3(Math.sin(A), -Math.cos(A), 0); // his left arm, hanging
-const ARM_OUT = new THREE.Vector3(Math.cos(A), Math.sin(A), 0); // across it, outwards
-const armCentre = (i) => {
-  const [d, , , ox, oz] = HERO_FRAME.arm[i];
-  const [, sy, sz] = HERO_FRAME.shoulder;
-  const sx = body.armRoot ?? HERO_BODY.armRoot;
-  return new THREE.Vector3(sx, sy, sz).addScaledVector(ARM_DIR, d).add(new THREE.Vector3(ox, 0, oz));
-};
-const legX = () => HERO_FRAME.hipX;
-
-// The handles for the current part & board: { kind, row, s, y, cls }
-function handles() {
-  const out = [];
-  const rows = tableFor(part);
-  rows.forEach((r, i) => {
-    if (part === 'arm') {
-      const c = armCentre(i);
-      if (board === 'front') out.push({ kind: 'armW', row: i, s: c.x + ARM_OUT.x * r[1], y: c.y + ARM_OUT.y * r[1], cls: 'front' });
-      else out.push({ kind: 'armD', row: i, s: -(c.z + r[2]), y: c.y, cls: 'front' });
-      return;
-    }
-    const [y, rx, rzF, rzB, cz] = r;
-    const cx = part === 'leg' ? legX() : 0;
-    if (board === 'front') out.push({ kind: 'w', row: i, s: cx + rx, y, cls: 'front' });
-    else {
-      out.push({ kind: 'f', row: i, s: -(cz + rzF), y, cls: 'front' });
-      out.push({ kind: 'b', row: i, s: -(cz - rzB), y, cls: 'back' });
-      out.push({ kind: 'c', row: i, s: -cz, y, cls: 'mid' });
-    }
-  });
-  return out;
-}
-
-// Outline curves to draw: arrays of [s, y] with a style
-function curves() {
-  const rows = tableFor(part);
-  const solid = [], dashed = [];
-  if (part === 'arm') {
-    if (board === 'front') {
-      solid.push(rows.map((r, i) => { const c = armCentre(i); return [c.x + ARM_OUT.x * r[1], c.y + ARM_OUT.y * r[1]]; }));
-      dashed.push(rows.map((r, i) => { const c = armCentre(i); return [c.x - ARM_OUT.x * r[1], c.y - ARM_OUT.y * r[1]]; }));
-    } else {
-      solid.push(rows.map((r, i) => { const c = armCentre(i); return [-(c.z + r[2]), c.y]; }));
-      dashed.push(rows.map((r, i) => { const c = armCentre(i); return [-(c.z - r[2]), c.y]; }));
-    }
-  } else if (board === 'front') {
-    const cx = part === 'leg' ? legX() : 0;
-    solid.push(rows.map((r) => [cx + r[1], r[0]]));
-    dashed.push(rows.map((r) => [cx - r[1], r[0]]));
-    if (part === 'leg') { dashed.push(rows.map((r) => [-cx + r[1], r[0]]), rows.map((r) => [-cx - r[1], r[0]])); }
-  } else {
-    solid.push(rows.map((r) => [-(r[4] + r[2]), r[0]]), rows.map((r) => [-(r[4] - r[3]), r[0]]));
-  }
-  return { solid, dashed };
-}
-
-const svg = $('overlay');
-const NS = 'http://www.w3.org/2000/svg';
-const el = (name, attrs) => { const e = document.createElementNS(NS, name); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
-const KEYS = {
-  front: '<span><i></i>width &amp; height</span>',
-  side: '<span><i></i>front</span><span><i class="back"></i>back</span><span><i class="mid"></i>move the ring forward / back</span>'
-};
-const ARM_KEYS = { front: '<span><i></i>thickness (head-on)</span>', side: '<span><i></i>thickness (front to back)</span>' };
-
-function drawOverlay() {
-  const [u, v, h] = FRAMES[part][board];
-  svg.setAttribute('viewBox', `${u - h} ${-(v + h)} ${h * 2} ${h * 2}`);
-  svg.setAttribute('preserveAspectRatio', 'none');
-  const mpp = (h * 2) / Math.max(1, svg.getBoundingClientRect().width);
-  svg.replaceChildren();
-  const path = (pts) => pts.map(([s, y], i) => `${i ? 'L' : 'M'}${s} ${-y}`).join(' ');
-  const { solid, dashed } = curves();
-  dashed.forEach((p) => svg.append(el('path', { d: path(p), fill: 'none', stroke: '#cfe4f6', 'stroke-opacity': 0.5, 'stroke-dasharray': `${5 * mpp} ${4 * mpp}`, 'stroke-width': 1.5, 'vector-effect': 'non-scaling-stroke' })));
-  solid.forEach((p) => svg.append(el('path', { d: path(p), fill: 'none', stroke: '#cfe4f6', 'stroke-width': 1.5, 'vector-effect': 'non-scaling-stroke' })));
-  const hs = handles();
-  const colour = { front: '#e0402e', back: '#cfe4f6', mid: '#59d18c' };
-  hs.forEach((hd) => {
-    const isSel = selected && selected.kind === hd.kind && selected.row === hd.row;
-    const r = (isSel ? 8 : hd.cls === 'mid' ? 4.5 : 6) * mpp;
-    const attrs = { fill: isSel ? colour[hd.cls] : '#0b1020', stroke: isSel ? '#ffffff' : colour[hd.cls], 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke' };
-    svg.append(hd.cls === 'mid' ? el('rect', { x: hd.s - r, y: -hd.y - r, width: r * 2, height: r * 2, ...attrs }) : el('circle', { cx: hd.s, cy: -hd.y, r, ...attrs }));
-  });
-  // hit areas on top (bigger, for fingers); the selected handle's last, so it wins where they overlap
-  const order = hs.slice().sort((a, b) => (selected && a.kind === selected.kind && a.row === selected.row ? 1 : 0) - (selected && b.kind === selected.kind && b.row === selected.row ? 1 : 0));
-  order.forEach((hd) => svg.append(el('circle', { cx: hd.s, cy: -hd.y, r: (hd.cls === 'mid' ? 9 : 13) * mpp, fill: 'transparent', 'data-kind': hd.kind, 'data-row': hd.row, style: 'cursor: grab' })));
-  $('keys').innerHTML = part === 'arm' ? ARM_KEYS[board] : KEYS[board];
-  updateReadout();
-}
-
-function updateReadout() {
-  if (!selected) { $('readout').textContent = 'tap or drag a handle'; return; }
-  const r = tableFor(part)[selected.row];
-  const n = r ? tableFor(part).length : 0;
-  if (part === 'arm') $('readout').textContent = `ring ${selected.row + 1}/${n} · ${mm(r[0])} mm down the arm · ${mm(r[1] * 2)} × ${mm(r[2] * 2)} mm`;
-  else $('readout').textContent = `ring ${selected.row + 1}/${n} · height ${mm(r[0])} · width ${mm(r[1] * 2)} · depth ${mm(r[2] + r[3])} mm`;
-}
-
-const toBoard = (ev) => {
-  const [u, v, h] = FRAMES[part][board];
-  const b = svg.getBoundingClientRect();
-  return { s: u - h + ((ev.clientX - b.left) / b.width) * h * 2, y: v + h - ((ev.clientY - b.top) / b.height) * h * 2 };
-};
-
-// Moves a ring's height, staying between its neighbours (rows run top to bottom)
-function setHeight(rows, i, y) {
-  const above = i > 0 ? rows[i - 1][0] - 0.004 : Infinity;
-  const below = i < rows.length - 1 ? rows[i + 1][0] + 0.004 : -Infinity;
-  rows[i][0] = r4(Math.min(above, Math.max(below, y)));
-}
-
-function applyDrag(p) {
-  const rows = tableFor(part);
-  const r = rows[selected.row];
-  const MIN = 0.004;
-  switch (selected.kind) {
-    case 'w': r[1] = r4(Math.max(MIN, Math.abs(p.s - (part === 'leg' ? legX() : 0)))); setHeight(rows, selected.row, p.y); break;
-    case 'f': r[2] = r4(Math.max(MIN, -p.s - r[4])); setHeight(rows, selected.row, p.y); break;
-    case 'b': r[3] = r4(Math.max(MIN, r[4] + p.s)); setHeight(rows, selected.row, p.y); break;
-    case 'c': r[4] = r4(-p.s); break;
-    case 'armW': { const c = armCentre(selected.row); r[1] = r4(Math.max(MIN, (p.s - c.x) * ARM_OUT.x + (p.y - c.y) * ARM_OUT.y)); break; }
-    case 'armD': { const c = armCentre(selected.row); r[2] = r4(Math.max(MIN, -p.s - c.z)); break; }
-  }
-  if (fix !== 'rest') {
-    // keep the pose's correction as changes from the rest shape (rest edits still carry through), only rings that differ
-    body.poses = body.poses || {};
-    const d = (body.poses[fix] = body.poses[fix] || {});
-    d[part] = d[part] || {};
-    rows.forEach((row, i) => {
-      const diff = row.map((v, j) => r4(v - body[part][i][j]));
-      if (diff.some((v) => Math.abs(v) > 0.00005)) d[part][i] = diff; else delete d[part][i];
-    });
-    if (!Object.keys(d[part]).length) delete d[part];
-  }
-}
-
-let drag = null;
-svg.addEventListener('pointerdown', (ev) => {
-  if (refMove) { startRefDrag(ev); return; }
-  const kind = ev.target.getAttribute && ev.target.getAttribute('data-kind');
-  if (!kind) return;
-  selected = { kind, row: +ev.target.getAttribute('data-row') };
-  pushHistory();
-  drag = { id: ev.pointerId, moved: false };
-  svg.setPointerCapture(ev.pointerId);
-  drawOverlay();
-  ev.preventDefault();
-});
-svg.addEventListener('pointermove', (ev) => {
-  if (refDrag) { moveRefDrag(ev); return; }
-  if (!drag || drag.id !== ev.pointerId) return;
-  applyDrag(toBoard(ev));
-  drag.moved = true;
-  drawOverlay();
-  rebuild();
-});
-const endDrag = (ev) => {
-  if (refDrag) { refDrag = null; return; }
-  if (!drag || drag.id !== ev.pointerId) return;
-  if (!drag.moved) history.pop();
-  $('undoBtn').disabled = history.length === 0;
-  drag = null;
-  $('code').value = codeFor(body);
-  saveDraft();
-};
-svg.addEventListener('pointerup', endDrag);
-svg.addEventListener('pointercancel', endDrag);
-
-// ---- Part, board & view switching ----------------------------------------------------------------------------------
 function setPressed(sel, attr, value) { document.querySelectorAll(sel).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset[attr] === value))); }
-document.querySelectorAll('[data-part]').forEach((b) => b.addEventListener('click', () => {
-  part = b.dataset.part; selected = null;
-  setPressed('[data-part]', 'part', part);
-  showCopy();
-  placeBoardCam(); placeView(); drawOverlay(); dirty = true;
-}));
-document.querySelectorAll('[data-board]').forEach((b) => b.addEventListener('click', () => {
-  board = b.dataset.board; selected = null;
-  setPressed('[data-board]', 'board', board);
-  placeBoardCam(); drawOverlay(); showRefForBoard(); dirty = true;
-}));
-document.querySelectorAll('[data-look]').forEach((b) => b.addEventListener('click', () => {
-  suit.material = b.dataset.look === 'suit' ? suitMaterial : plainMaterial;
-  viewBody.material = viewMaterials[b.dataset.look];
-  setPressed('[data-look]', 'look', b.dataset.look);
-  dirty = true;
-}));
-document.querySelectorAll('[data-fix]').forEach((b) => b.addEventListener('click', () => {
-  fix = b.dataset.fix;
-  setPressed('[data-fix]', 'fix', fix);
-  // (by default the copy takes the shape being edited to the other arm pose)
-  if (fix !== 'rest') { $('copyFrom').value = fix; $('copyTo').value = fix === 'out' ? 'up' : 'out'; }
-  selected = null;
-  if (fix !== 'rest') { pose = FIX_POSE[fix]; setPressed('[data-pose]', 'pose', pose); placeView(); applyPose(); if (part === 'head' || part === 'leg') { part = 'arm'; setPressed('[data-part]', 'part', part); placeBoardCam(); placeView(); } }
-  const note = $('fixNote');
-  note.hidden = fix === 'rest';
-  note.textContent = fix === 'rest' ? '' : `Editing his shape with the arms ${fix === 'out' ? 'raised level' : 'overhead'}: the handles change only how he looks as each arm reaches that pose (it fades in on the way). The board shows the body before it's bent; check the result in the 3D view.`;
-  drawOverlay(); rebuild(); showCopy();
-}));
-document.querySelectorAll('[data-pose]').forEach((b) => b.addEventListener('click', () => {
-  pose = b.dataset.pose;
-  setPressed('[data-pose]', 'pose', pose);
-  placeView();
-  applyPose();
-}));
-document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
-  if (b.dataset.view === 'whole') { orbit.whole = !orbit.whole; b.setAttribute('aria-pressed', String(orbit.whole)); }
-  else [orbit.yaw, orbit.pitch] = VIEWS[b.dataset.view];
-  placeView(); dirty = true;
-}));
-let orbitDrag = null;
-$('viewStage').addEventListener('pointerdown', (ev) => { orbitDrag = { x: ev.clientX, y: ev.clientY, yaw: orbit.yaw, pitch: orbit.pitch, id: ev.pointerId }; $('viewStage').setPointerCapture(ev.pointerId); });
-$('viewStage').addEventListener('pointermove', (ev) => {
-  if (!orbitDrag || orbitDrag.id !== ev.pointerId) return;
-  orbit.yaw = orbitDrag.yaw - (ev.clientX - orbitDrag.x) * 0.008;
-  orbit.pitch = Math.max(-1.2, Math.min(0.9, orbitDrag.pitch - (ev.clientY - orbitDrag.y) * 0.006));
-  placeView(); dirty = true;
-});
-['pointerup', 'pointercancel'].forEach((t) => $('viewStage').addEventListener(t, () => { orbitDrag = null; }));
-
-// Feet: three sliders on body.foot
-const FOOT = [['footL', 0], ['footW', 1], ['footH', 2]];
-function showFoot() {
-  if (body.armRoot === undefined) body.armRoot = HERO_BODY.armRoot;
-  delete body.shoulder; // (an older save's joint ball)
-  $('armRoot').value = (body.armRoot * 1000).toFixed(1);
-  $('armRootOut').textContent = `${Math.round(body.armRoot * 1000)} mm`;
-  if (body.armDepth === undefined) body.armDepth = HERO_BODY.armDepth;
-  $('armDepth').value = (body.armDepth * 1000).toFixed(1);
-  $('armDepthOut').textContent = `${Math.round(body.armDepth * 1000)} mm`;
-  if (body.armpit === undefined) body.armpit = HERO_BODY.armpit;
-  $('armpit').value = Math.round(body.armpit * 100);
-  $('armpitOut').textContent = `${Math.round(body.armpit * 100)}%`;
-  if (!body.foot) body.foot = clone(HERO_BODY.foot);
-  FOOT.forEach(([id, k]) => { $(id).value = Math.round(body.foot[k] * 100); $(id + 'Out').textContent = `${Math.round(body.foot[k] * 100)}%`; });
-}
-FOOT.forEach(([id, k]) => {
-  $(id).addEventListener('pointerdown', () => pushHistory());
-  $(id).addEventListener('input', () => {
-    if (!body.foot) body.foot = clone(HERO_BODY.foot);
-    body.foot[k] = +$(id).value / 100;
-    $(id + 'Out').textContent = `${$(id).value}%`;
-    if (part !== 'leg') { part = 'leg'; setPressed('[data-part]', 'part', part); placeBoardCam(); placeView(); }
-    drawOverlay(); rebuild(); saveDraft();
-    $('code').value = codeFor(body);
-  });
-});
-
-$('armDepth').addEventListener('pointerdown', () => pushHistory());
-$('armDepth').addEventListener('input', () => {
-  body.armDepth = r4(+$('armDepth').value / 1000);
-  $('armDepthOut').textContent = `${Math.round(body.armDepth * 1000)} mm`;
-  if (pose === 'stand') { pose = 'swing'; setPressed('[data-pose]', 'pose', pose); }
-  rebuild(); saveDraft();
-  $('code').value = codeFor(body);
-});
-$('armpit').addEventListener('pointerdown', () => pushHistory());
-$('armpit').addEventListener('input', () => {
-  body.armpit = +$('armpit').value / 100;
-  $('armpitOut').textContent = `${$('armpit').value}%`;
-  if (pose === 'stand') { pose = 'out'; setPressed('[data-pose]', 'pose', pose); }
-  rebuild(); saveDraft();
-  $('code').value = codeFor(body);
-});
-$('armRoot').addEventListener('pointerdown', () => pushHistory());
-$('armRoot').addEventListener('input', () => {
-  body.armRoot = r4(+$('armRoot').value / 1000);
-  $('armRootOut').textContent = `${Math.round(body.armRoot * 1000)} mm`;
-  if (part !== 'arm') { part = 'arm'; setPressed('[data-part]', 'part', part); placeBoardCam(); placeView(); }
-  drawOverlay(); rebuild(); saveDraft();
-  $('code').value = codeFor(body);
-});
-
-$('undoBtn').addEventListener('click', () => {
-  if (!history.length) return;
-  body = history.pop();
-  $('undoBtn').disabled = history.length === 0;
-  showFoot(); drawOverlay(); rebuild(); saveDraft();
-});
-$('resetPartBtn').addEventListener('click', () => {
-  if (fix !== 'rest') { pushHistory(); if (body.poses && body.poses[fix]) delete body.poses[fix][part]; drawOverlay(); rebuild(); saveDraft(); status('This part’s correction for the pose is cleared'); return; }
-  pushHistory(); body[part] = clone(HERO_BODY[part]); if (part === 'leg') body.foot = clone(HERO_BODY.foot); if (part === 'arm') { body.armRoot = HERO_BODY.armRoot; body.armpit = HERO_BODY.armpit; body.armDepth = HERO_BODY.armDepth; } showFoot(); drawOverlay(); rebuild(); saveDraft(); status('This part is back to the game’s'); });
-$('resetBtn').addEventListener('click', () => { pushHistory(); body = clone(HERO_BODY); showFoot(); drawOverlay(); rebuild(); saveDraft(); status('Everything is back to the game’s'); });
-
-// ---- Copying a shape between rest and the arm poses ------------------------------------------------------------------
-// Each pose's shape is the rest shape plus its correction, so copying "A to B" makes B look exactly as A does: into a
-// pose it rewrites that pose's correction; into rest it changes the rest shape and rewrites the poses' corrections so
-// they keep looking as they did (except the source pose, which now matches rest)
-const SHAPE_NAMES = { rest: 'Rest', out: 'Arms out', up: 'Arms up' };
-const PART_NAMES = { head: 'the head', torso: 'the neck & torso', arm: 'the arms', leg: 'the legs' };
-function shapeRows(k, s) { return (s === 'rest' ? body[k] : correctedBody(body, (body.poses || {})[s])[k]).map((r) => r.slice()); }
-function setPoseRows(s, k, rows) {
-  body.poses = body.poses || {};
-  const d = (body.poses[s] = body.poses[s] || {});
-  const delta = {};
-  rows.forEach((row, i) => {
-    const diff = row.map((v, j) => r4(v - body[k][i][j]));
-    if (diff.some((v) => Math.abs(v) > 0.00005)) delta[i] = diff;
-  });
-  if (Object.keys(delta).length) d[k] = delta; else delete d[k];
-  if (!Object.keys(d).length) delete body.poses[s];
-}
-function copyShape(from, to, parts) {
-  for (const k of parts) {
-    const src = shapeRows(k, from);
-    if (to === 'rest') {
-      const keep = ['out', 'up'].filter((s) => s !== from).map((s) => [s, shapeRows(k, s)]);
-      body[k] = src;
-      keep.forEach(([s, rows]) => setPoseRows(s, k, rows));
-      if (from !== 'rest') setPoseRows(from, k, src);
-    } else setPoseRows(to, k, src);
+function wireView() {
+  const bar = $('poses');
+  for (const [name, P] of Object.entries(HERO_POSE_SET)) {
+    const b = document.createElement('button');
+    b.dataset.pose = name;
+    b.textContent = P.label;
+    b.setAttribute('aria-pressed', String(name === pose));
+    b.addEventListener('click', () => { pose = name; setPressed('[data-pose]', 'pose', pose); hero.setPose(pose); placeCamera(); });
+    bar.append(b);
   }
-}
-function showCopy() {
-  $('copyWhatPart').textContent = PART_NAMES[part];
-  $('copyShapeBtn').disabled = $('copyFrom').value === $('copyTo').value;
-}
-['copyFrom', 'copyTo'].forEach((id) => $(id).addEventListener('change', showCopy));
-$('copyShapeBtn').addEventListener('click', () => {
-  const from = $('copyFrom').value, to = $('copyTo').value;
-  if (from === to) return;
-  const all = $('copyWhat').value === 'all';
-  pushHistory();
-  copyShape(from, to, all ? ['head', 'torso', 'arm', 'leg'] : [part]);
-  drawOverlay(); rebuild(); saveDraft();
-  $('code').value = codeFor(body);
-  status(`${SHAPE_NAMES[to]} now has ${all ? 'the whole body' : PART_NAMES[part]} of ${SHAPE_NAMES[from]} (Undo takes it back)`, 'ok');
-});
-showCopy();
-
-// ---- Reference pictures (one per board) ----------------------------------------------------------------------------
-const refs = { front: { src: null, scale: 1, rotate: 0, x: 0, y: 0, flip: false, opacity: 0.5 }, side: { src: null, scale: 1, rotate: 0, x: 0, y: 0, flip: false, opacity: 0.5 } };
-let refMove = false, refDrag = null;
-const refControls = ['refMoveBtn', 'refFlipBtn', 'refClearBtn', 'refOpacity', 'refScale', 'refRotate'];
-function placeRef() {
-  const img = $('refImg'); const ref = refs[board];
-  if (!ref.src || img.hidden) return;
-  const stage = $('drawStage').getBoundingClientRect();
-  img.style.width = `${stage.width}px`;
-  img.style.transform = `translate(-50%, -50%) translate(${ref.x * stage.width}px, ${ref.y * stage.height}px) rotate(${ref.rotate}deg) scale(${ref.flip ? -ref.scale : ref.scale}, ${ref.scale})`;
-  img.style.opacity = ref.opacity;
-}
-function showRefForBoard() {
-  const ref = refs[board]; const img = $('refImg');
-  refMove = false; $('refMoveBtn').setAttribute('aria-pressed', 'false');
-  refControls.forEach((id) => { $(id).disabled = !ref.src; });
-  $('refOpacity').value = Math.round(ref.opacity * 100); $('refOpacityOut').textContent = `${Math.round(ref.opacity * 100)}%`;
-  $('refScale').value = Math.round(ref.scale * 100); $('refScaleOut').textContent = `${Math.round(ref.scale * 100)}%`;
-  $('refRotate').value = ref.rotate; $('refRotateOut').textContent = `${ref.rotate}°`;
-  if (ref.src) { img.src = ref.src; img.hidden = false; img.onload = placeRef; placeRef(); } else { img.hidden = true; img.removeAttribute('src'); }
-}
-$('refFile').addEventListener('change', () => {
-  const file = $('refFile').files[0];
-  if (!file) return;
-  refs[board].src = URL.createObjectURL(file);
-  $('refFile').value = '';
-  showRefForBoard();
-  status('Picture loaded · line it up with the body', 'ok');
-});
-const bindRange = (id, out, fn, fmt) => $(id).addEventListener('input', () => { fn(+$(id).value); $(out).textContent = fmt(+$(id).value); placeRef(); });
-bindRange('refOpacity', 'refOpacityOut', (v) => { refs[board].opacity = v / 100; }, (v) => `${v}%`);
-bindRange('refScale', 'refScaleOut', (v) => { refs[board].scale = v / 100; }, (v) => `${v}%`);
-bindRange('refRotate', 'refRotateOut', (v) => { refs[board].rotate = v; }, (v) => `${v}°`);
-$('refFlipBtn').addEventListener('click', () => { refs[board].flip = !refs[board].flip; placeRef(); });
-$('refMoveBtn').addEventListener('click', () => { refMove = !refMove; $('refMoveBtn').setAttribute('aria-pressed', String(refMove)); status(refMove ? 'Drag on the board to move the picture' : 'Drag the handles to shape him'); });
-$('refClearBtn').addEventListener('click', () => { refs[board].src = null; showRefForBoard(); });
-function startRefDrag(ev) { refDrag = { x: ev.clientX, y: ev.clientY, rx: refs[board].x, ry: refs[board].y }; svg.setPointerCapture(ev.pointerId); ev.preventDefault(); }
-function moveRefDrag(ev) {
-  const s = $('drawStage').getBoundingClientRect();
-  refs[board].x = refDrag.rx + (ev.clientX - refDrag.x) / s.width;
-  refs[board].y = refDrag.ry + (ev.clientY - refDrag.y) / s.height;
-  placeRef();
+  document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
+    const v = b.dataset.view;
+    if (v === 'whole') { document.querySelectorAll('[data-group]').forEach((d) => { d.open = false; }); look(null); } else { orbit.yaw = VIEWS[v]; orbit.pitch = -0.05; }
+    placeCamera();
+  }));
+  $('skinBtn').addEventListener('click', () => {
+    const plain = hero.mesh.material !== clay;
+    if (plain) suit = hero.mesh.material;
+    hero.mesh.material = plain ? clay : suit;
+    $('skinBtn').setAttribute('aria-pressed', String(plain));
+    dirty = true;
+  });
+  const before = (on) => { hero.setShape(on ? GAME : shape); dirty = true; };
+  $('compareBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); $('compareBtn').setPointerCapture(e.pointerId); before(true); });
+  ['pointerup', 'pointercancel'].forEach((t) => $('compareBtn').addEventListener(t, () => before(false)));
+  $('compareBtn').addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) before(true); });
+  $('compareBtn').addEventListener('keyup', () => before(false));
+  $('compareBtn').addEventListener('contextmenu', (e) => e.preventDefault());
+  let drag = null;
+  $('stage').addEventListener('pointerdown', (ev) => {
+    drag = { x: ev.clientX, y: ev.clientY, yaw: orbit.yaw, pitch: orbit.pitch, id: ev.pointerId };
+    $('stage').setPointerCapture(ev.pointerId);
+  });
+  $('stage').addEventListener('pointermove', (ev) => {
+    if (!drag || drag.id !== ev.pointerId) return;
+    orbit.yaw = drag.yaw - (ev.clientX - drag.x) * 0.008;
+    orbit.pitch = Math.max(-1.1, Math.min(0.9, drag.pitch - (ev.clientY - drag.y) * 0.006));
+    placeCamera();
+  });
+  $('stage').addEventListener('pointerup', (ev) => {
+    if (drag && Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < 6) tap(ev);
+    drag = null;
+  });
+  $('stage').addEventListener('pointercancel', () => { drag = null; });
 }
 
-// ---- Code & saving ---------------------------------------------------------------------------------------------------
-function codeFor(b) {
-  const rows = (k) => b[k].map((r) => `    [${r.map(r4).join(', ')}]`).join(',\n');
-  const foot = (b.foot || HERO_BODY.foot).map(r4).join(', ');
-  const armRoot = r4(b.armRoot ?? HERO_BODY.armRoot);
-  const armpit = r4(b.armpit ?? HERO_BODY.armpit);
-  const armpitReach = r4(b.armpitReach ?? HERO_BODY.armpitReach);
-  const more = ['latReach', 'armRootFollow', 'armDepth'].map((k) => `  ${k}: ${r4(b[k] ?? HERO_BODY[k])},\n`).join('');
-  const poses = JSON.stringify(b.poses || {});
-  return `const HERO_BODY = {\n  head: [\n${rows('head')}\n  ],\n  torso: [\n${rows('torso')}\n  ],\n  arm: [\n${rows('arm')}\n  ],\n  leg: [\n${rows('leg')}\n  ],\n  armRoot: ${armRoot},\n  armpit: ${armpit},\n  armpitReach: ${armpitReach},\n${more}  poses: ${poses},\n  foot: [${foot}]\n};\n`;
+// Tapped: the part of him under the finger, by where it is on him when he stands
+const clay = new THREE.MeshStandardMaterial({ color: 0xb9bfcc, roughness: 0.75 });
+let suit = null;
+const ray = new THREE.Raycaster();
+function tap(ev) {
+  const s = $('stage').getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2((ev.clientX - s.left) / s.width * 2 - 1, 1 - (ev.clientY - s.top) / s.height * 2), camera);
+  hero.mesh.computeBoundingSphere();
+  const hit = ray.intersectObject(hero.mesh)[0];
+  if (!hit) return;
+  const g = hero.mesh.geometry, part = g.getAttribute('skin').getW(hit.face.a), y = g.getAttribute('paint').getY(hit.face.a), back = g.getAttribute('paint').getZ(hit.face.a) < 0;
+  const id = part === 5 ? 'head' : part === 1 || part === 2 ? 'legs' : part === 4 ? 'arms' : part === 3 ? (y > 1.33 ? 'shoulders' : 'arms')
+    : y > 1.49 || (back && y > 1.47) ? 'neck' : y > 1.41 ? 'shoulders' : y > 1.17 ? 'chest' : 'waist';
+  const det = document.querySelector(`[data-group="${id}"]`);
+  if (!det.open) det.open = true;
 }
-$('copyBtn').addEventListener('click', () => {
-  const text = codeFor(body); const area = $('code'); area.value = text;
-  const fallback = () => { area.hidden = false; area.focus(); area.select(); status('Select-all and copy the code below', 'warn'); };
-  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => status('Code copied', 'ok'), fallback);
-  else fallback();
-});
 
+// ---- Code & saving -----------------------------------------------------------------------------------------------------
+function codeFor(s) {
+  return `const HERO_SHAPE = {\n${Object.keys(HERO_SHAPE_DEFAULT).map((k) => `  ${k}: ${r4(s[k])}`).join(',\n')}\n};\n`;
+}
 let db = null;
-const BODY_DOC = 'body/current';
+const SHAPE_DOC = 'shape/current';
 async function connectStore() {
   try { db = window.claude && window.claude.use ? await window.claude.use('db') : null; } catch (e) { db = null; }
   if (!db) { $('saveNote').textContent = 'Saving for Claude works when this page is open on claude.ai; Copy code works anywhere.'; return; }
   $('saveBtn').disabled = false;
   try {
-    const snap = await db.doc(BODY_DOC).get();
+    const snap = await db.doc(SHAPE_DOC).get();
     const draft = loadDraft();
     if (snap.exists) {
       const saved = snap.data();
       const savedAt = Date.parse(saved.savedAt || '') || 0;
       if (draft && draft.at > savedAt) status('Picked up your unsaved changes');
-      else if (validBody(saved.body)) {
-        body = clone(saved.body);
-        showFoot(); drawOverlay(); rebuild();
-        status(`Loaded the body saved ${new Date(savedAt).toLocaleString()}`, 'ok');
-      }
+      else if (saved.shape) { shape = { ...clone(GAME), ...saved.shape }; showValues(); apply(); status(`Loaded the shape saved ${new Date(savedAt).toLocaleString()}`, 'ok'); }
     }
   } catch (e) { /* first visit or no access */ }
 }
-$('saveBtn').addEventListener('click', async () => {
-  if (!db) return;
-  $('saveBtn').disabled = true;
-  try {
-    await db.doc(BODY_DOC).set({ body: clone(body), savedAt: new Date().toISOString() });
-    status('Saved · tell Claude “use my body”', 'ok');
-  } catch (e) {
-    status(e && e.code === 'not_granted' ? 'Saving isn’t allowed for you here · use Copy code' : 'Couldn’t save · try again or use Copy code', 'warn');
-  } finally { $('saveBtn').disabled = false; }
-});
+function wireKeep() {
+  $('copyBtn').addEventListener('click', () => {
+    const text = codeFor(shape); const area = $('code'); area.value = text;
+    const fallback = () => { area.hidden = false; area.focus(); area.select(); status('Select-all and copy the code below', 'warn'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => status('Code copied', 'ok'), fallback);
+    else fallback();
+  });
+  $('saveBtn').addEventListener('click', async () => {
+    if (!db) return;
+    $('saveBtn').disabled = true;
+    try {
+      await db.doc(SHAPE_DOC).set({ shape: clone(shape), savedAt: new Date().toISOString() });
+      status('Saved · tell Claude “use my body”', 'ok');
+    } catch (e) {
+      status(e && e.code === 'not_granted' ? 'Saving isn’t allowed for you here · use Copy code' : 'Couldn’t save · try again or use Copy code', 'warn');
+    } finally { $('saveBtn').disabled = false; }
+  });
+}
 
-// ---- Start -------------------------------------------------------------------------------------------------------------
+// ---- Start ----------------------------------------------------------------------------------------------------------------
+let started = false;
 async function start() {
+  buildControls();
   const draft = loadDraft();
-  if (draft) { body = draft.body; rebuild(); }
-  showFoot();
-  $('code').value = codeFor(body);
-  placeBoardCam(); placeView(); applyPose();
+  if (draft) shape = { ...clone(GAME), ...draft.shape };
+  showValues(); apply();
+  wireControls(); wireView(); wireKeep();
   try {
-    [boardR, viewR] = await Promise.all([makeRenderer($('boardCanvas')), makeRenderer($('viewCanvas'))]);
+    renderer = new THREE.WebGPURenderer({ canvas: $('canvas'), antialias: true });
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.shadowMap.enabled = true;
+    await renderer.init();
+    lighting = new LightingSystem(scene, renderer);
+    lighting.applyPreset(time, true);
+    const scenePass = pass(scene, camera);
+    grade = createPostProcessing(renderer, scenePass.getTextureNode('output'), vec4(0));
+    grade.applyPreset(time);
+    pipeline = new THREE.RenderPipeline(renderer, grade.outputNode);
   } catch (e) {
+    console.error(e);
     status('This browser can’t draw 3D here', 'warn');
-    $('drawStage').insertAdjacentHTML('afterend', '<p class="err">3D drawing isn’t available in this browser, so the body can’t be shown. Copy code still works.</p>');
+    $('stage').insertAdjacentHTML('afterend', '<p class="err">3D drawing isn’t available in this browser, so he can’t be shown. Copy code still works.</p>');
     return;
   }
-  sizeRenderers();
-  new ResizeObserver(sizeRenderers).observe(document.querySelector('.bench'));
+  hero.setPose(pose);
+  placeCamera();
+  size();
+  new ResizeObserver(size).observe($('stage'));
+  settle(3000);
   requestAnimationFrame(frame);
-  status(draft ? 'Picked up your unsaved changes' : 'Ready · drag a handle');
+  status(draft ? 'Picked up your unsaved changes' : 'Ready · tap a part of him');
+  document.querySelector('[data-group="neck"]').open = true;
   connectStore();
-  window.__bodyEditor = { viewBody, applyPose };
   window.__bodyEditorReady = true;
+  setTimeout(() => { started = true; }, 500);
 }
 start();
 </script>

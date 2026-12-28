@@ -2,12 +2,12 @@
 //
 //   node tools/apply-editor-save.mjs moves|suit|body <save.json> [--write]
 //
-// <save.json> is the editor's saved document ({ moves | style | body, savedAt }), as fetched from its artifact's
-// database (moves/current, suit/current, body/current). Without --write it only lists what would change. Only the
+// <save.json> is the editor's saved document ({ moves | style | shape, savedAt }), as fetched from its artifact's
+// database (moves/current, suit/current, shape/current). Without --write it only lists what would change. Only the
 // numbers are rewritten: the tables' comments and layout stay as they are.
 //   moves -> HERO_MOVES in js/spiderman.js (pose-editor.html)
 //   suit  -> SUIT_STYLE in js/pedestrians.js (suit-editor.html)
-//   body  -> HERO_BODY in js/pedestrians.js (body-editor.html)
+//   body  -> HERO_SHAPE in js/hero-shape.js (body-editor.html)
 import fs from 'node:fs';
 
 const [kind, file, ...flags] = process.argv.slice(2);
@@ -92,42 +92,14 @@ if (kind === 'moves') {
   }
   put(table, text);
 } else if (kind === 'body') {
-  const table = tableOf('js/pedestrians.js', 'HERO_BODY');
+  const table = tableOf('js/hero-shape.js', 'HERO_SHAPE');
   let text = table.text;
-  const body = doc.body, game = table.value;
-  // The rings of each part: [..] per ring, one to a line
-  for (const part of ['head', 'torso', 'arm', 'leg']) {
-    const a = body[part], b = game[part];
-    if (!a) continue;
-    if (a.length !== b.length) throw new Error(`${part}: ${a.length} rings saved, the game has ${b.length}`);
-    let changed = 0;
-    a.forEach((ring, i) => {
-      if (ring.every((v, k) => same(v, b[i][k]))) return;
-      console.log(`${part}[${i}]: [${b[i].map(r4).join(', ')}] -> [${ring.map(r4).join(', ')}]`);
-      changed++;
-    });
-    if (!changed) continue;
-    n += changed;
-    const at = text.indexOf(`  ${part}: [\n`), stop = text.indexOf('\n  ],', at);
-    text = `${text.slice(0, at)}  ${part}: [\n${a.map((ring) => `    [${ring.map(r4).join(', ')}]`).join(',\n')}${text.slice(stop)}`;
-  }
-  for (const key of ['armRoot', 'armpit', 'armpitReach', 'latReach', 'armRootFollow', 'armDepth']) {
-    if (body[key] === undefined || same(body[key], game[key])) continue;
-    console.log(`${key}: ${r4(game[key])} -> ${r4(body[key])}`);
-    text = setNumber(text, key, r4(body[key]));
-    n++;
-  }
-  if (body.foot && !body.foot.every((v, i) => same(v, game.foot[i]))) {
-    console.log(`foot: [${game.foot.map(r4).join(', ')}] -> [${body.foot.map(r4).join(', ')}]`);
-    text = text.replace(/(\bfoot: )\[[^\]]*\]/, `$1[${body.foot.map(r4).join(', ')}]`);
-    n++;
-  }
-  // The corrective shapes per arm pose, as one line
-  const tidy = (poses) => JSON.stringify(poses || {}, (k, v) => (typeof v === 'number' ? r4(v) : v));
-  if (body.poses && tidy(body.poses) !== tidy(game.poses)) {
-    console.log(`poses: ${tidy(game.poses)}\n    -> ${tidy(body.poses)}`);
-    const spaced = tidy(body.poses).replace(/":/g, '": ').replace(/,/g, ', ');
-    text = text.replace(/(\n  poses: )\{.*\},\n/, (m, head) => `${head}${spaced},\n`);
+  for (const key in doc.shape) {
+    const a = doc.shape[key], b = table.value[key];
+    if (b === undefined) { console.log('unknown', key); continue; }
+    if (same(a, b)) continue;
+    console.log(`${key}: ${r4(b)} -> ${r4(a)}`);
+    text = setNumber(text, key, r4(a));
     n++;
   }
   put(table, text);

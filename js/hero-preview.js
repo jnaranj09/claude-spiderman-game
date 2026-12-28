@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { PersonRig, heroBind, createSpiderSuitMaterial, createInkOutlineMaterial } from './pedestrians.js';
-import { handShare, heroGeometry, heroSkeleton, writeHeroBones } from './hero-body.js';
+import { PersonRig, createSpiderSuitMaterial, createInkOutlineMaterial } from './pedestrians.js';
+import { bindHero, handShare, heroGeometry, heroJoints, heroSkeleton, setHeroShape, writeHeroBones } from './hero-body.js';
 
 // js/hero-preview.js
 // Spider-Man as the game draws him (his body, suit & ink outline), posed in a few
@@ -19,9 +19,9 @@ const HERO_POSE_SET = {
   crouch: { label: 'Crouch', pelvis: 0.5, pitch: 0.75, j: J({ spine: [0.2], neck: [-1.25], shL: [-0.7, 0, 0.75], elL: [-0.9], shR: [-0.35, 0, -1.25], elR: [-0.25], hipL: [-2.1, 0, 0.45], knL: [2.3], ftL: [0.2], hipR: [-2.1, 0, -0.45], knR: [2.3], ftR: [0.2] }) }
 };
 
-// { group (add it to a scene), setPose(name), mesh, outline }
+// { group (add it to a scene), setPose(name), setShape(shape), mesh, outline }
 function createHeroPreview() {
-  const rig = new PersonRig({ seed: 1, scale: 1, girth: 1, hair: 0, bind: heroBind() });
+  const rig = new PersonRig({ seed: 1, scale: 1, girth: 1, hair: 0, bind: heroJoints() });
   const { skeleton, matrices } = heroSkeleton(rig);
   const mesh = new THREE.SkinnedMesh(heroGeometry(), createSpiderSuitMaterial(null, 'paint'));
   const outline = new THREE.SkinnedMesh(heroGeometry(), createInkOutlineMaterial());
@@ -32,13 +32,22 @@ function createHeroPreview() {
   const group = new THREE.Group();
   group.add(mesh, outline);
   const hands = [handShare('relaxed'), handShare('relaxed')];
+  let posed = 'stand';
   function setPose(name) {
+    posed = name;
     const P = HERO_POSE_SET[name] || HERO_POSE_SET.stand;
     rig.poseFK(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), P.pitch), new THREE.Vector3(0, P.pelvis, 0), P.j, [new THREE.Vector3(), new THREE.Vector3()]);
     writeHeroBones(rig, null, hands, matrices);
   }
+  // (HERO_SHAPE's settings: see js/hero-shape.js)
+  function setShape(shape) {
+    setHeroShape(shape);
+    rig.bind = heroJoints();
+    bindHero(rig, skeleton);
+    setPose(posed);
+  }
   setPose('stand');
-  return { group, mesh, outline, setPose };
+  return { group, mesh, outline, setPose, setShape };
 }
 
 export { HERO_POSE_SET, createHeroPreview };

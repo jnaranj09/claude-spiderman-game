@@ -33,3 +33,22 @@ test('...and stays closed however he moves: points in the same place go with the
     else seen.set(key, bones.toString('hex'));
   }
 });
+
+test('no setting of the body editor can open his skin, and with none he is as sculpted', () => {
+  const { HERO_SHAPE, HERO_SHAPE_DEFAULT, shapePoints } = loadModule(readFileSync(join(__dirname, '../js/hero-shape.js'), 'utf8'), { globals: { Float32Array } });
+  const position = Float32Array.from({ length: points * 3 }, (_, i) => bytes.readInt16LE(at(Math.floor(i / 3)) + (i % 3) * 2) / 16000);
+  const four = (from) => Array.from({ length: points * 4 }, (_, i) => bytes[at(Math.floor(i / 4)) + from + (i % 4)]);
+  const bones = four(10), weights = four(14).map((w) => w / 255), frame = { arm: 1, leg: 0.16, root: 0.15 };
+  const plain = shapePoints(position, bones, weights, HERO_SHAPE_DEFAULT, frame);
+  assert.ok(plain.every((x, i) => Math.abs(x - position[i]) < 1e-5));
+  for (const [share, metres] of [[1.4, 0.04], [0.7, -0.02]]) {
+    const shape = Object.fromEntries(Object.entries(HERO_SHAPE).map(([k]) => [k, HERO_SHAPE_DEFAULT[k] === 1 ? share : metres]));
+    const shaped = shapePoints(position, bones, weights, shape, frame), seen = new Map();
+    for (let v = 0; v < points; v++) {
+      const now = Array.from(shaped.slice(v * 3, v * 3 + 3));
+      assert.ok(now.every(Number.isFinite));
+      if (!seen.has(place(v))) seen.set(place(v), now);
+      else assert.deepEqual(now, seen.get(place(v)));
+    }
+  }
+});
