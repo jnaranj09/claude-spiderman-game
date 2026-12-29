@@ -237,11 +237,11 @@ fine at a distance and comes apart at the joints up close. His is an artist's: t
 "Superhero" of [Quaternius](https://quaternius.com)'s Universal Base Characters (CC0, kept in `tools/hero-source`), one closed skin.
 `node tools/build-hero-body.mjs` puts it on our skeleton (his joints moved to where ours are, which every pose, step and grip is
 made for), gives him a masked head and boots for his face and toes, slims him from a bodybuilder to an acrobat (`BUILD` in the
-tool), and thins him to where he's curved (about 10,100 triangles, in `js/hero-mesh.js`; `tests/hero-body.test.cjs` checks
+tool), and thins him to where he's curved (about 10,500 triangles, in `js/hero-mesh.js`; `tests/hero-body.test.cjs` checks
 there's nowhere for it to open). He's written down with his arms half raised, so that neither hanging nor reaching up stretches him
 far. Every joint has one
 bone more, turning half as far as the joint does, which the skin goes over by way of, so elbows and knees bend in a curve
-instead of caving in. Neck and shoulders have more: the neck leans from its root and the skull tips on top of it (looking ahead from a crouch, the neck goes on forward where the spine points and only the skull tips up), so that looking
+instead of caving in. Neck and shoulders have more: the neck leans from its root and the skull tips on top of it (looking ahead from a crouch, the neck goes on forward where the spine points and only the skull tips up; what folds in under the skull as it does is filled out again by a bone of its own, so the back of his neck stays one hollow: `NAPE`, in `tools/build-hero-body.mjs` and `js/hero-body.js`), so that looking
 up from a crouch doesn't fold it; and an arm's roll about its own length comes in over the upper arm down to the elbow, not at the
 shoulder, whose cap only swings with it (`writeHeroBones`); his collarbones carry the whole shoulder, arm and all, to where the arm points (`collarbone`: forward for a reach, most across him, up overhead, back behind him, not at all for an arm that hangs), by amounts taken from the artist's animation clips. And he has hands (`HANDS`): closed on a web, pressing the button in
 his palm as he shoots one, flat on a wall, loose at a run (`handShape` in `js/spiderman.js`). He's drawn like the 1990s animated series:

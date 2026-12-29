@@ -28,7 +28,7 @@ test('...and stays closed however he moves: points in the same place go with the
   for (let v = 0; v < points; v++) {
     const bones = bytes.subarray(at(v) + 10, at(v) + 18), key = place(v);
     assert.equal(bones[4] + bones[5] + bones[6] + bones[7], 255);
-    assert.ok(Math.max(...bones.subarray(0, 4)) < 51);
+    assert.ok(Math.max(...bones.subarray(0, 4)) < 52);
     if (seen.has(key)) assert.equal(bones.toString('hex'), seen.get(key));
     else seen.set(key, bones.toString('hex'));
   }
@@ -80,4 +80,23 @@ test('his shoulders go along with a reach, alike on both sides, and stay where t
   assert.ok(go(1, 0, 1, 0)[1] > 0.015);
   assert.ok(go(1, 0, 0, -1)[2] < -0.01);
   for (const way of [[0, 0, 1], [-0.6, 0, 0.8], [0.3, 0.9, 0.3]]) go(1, ...way).forEach((d, i) => assert.ok(Math.abs(d - go(-1, ...way)[i]) < 1e-9));
+});
+
+test('the back of his neck is his neck\'s: a setting for his hands does not move it, and it fills out only as he looks up', () => {
+  const { HERO_SHAPE_DEFAULT, shapePoints } = loadModule(readFileSync(join(__dirname, '../js/hero-shape.js'), 'utf8'), { globals: { Float32Array } });
+  const position = Float32Array.from({ length: points * 3 }, (_, i) => bytes.readInt16LE(at(Math.floor(i / 3)) + (i % 3) * 2) / 16000);
+  const four = (from) => Array.from({ length: points * 4 }, (_, i) => bytes[at(Math.floor(i / 4)) + from + (i % 4)]);
+  const bones = four(10), weights = four(14).map((w) => w / 255);
+  const shaped = shapePoints(position, bones, weights, { ...HERO_SHAPE_DEFAULT, hand: 1.4, wrist: 1.4 }, { arm: 1, leg: 0.16, root: 0.15 });
+  let nape = 0;
+  for (let v = 0; v < points; v++) {
+    if (![0, 1, 2, 3].some((q) => bones[v * 4 + q] === 51 && weights[v * 4 + q] > 0.05)) continue;
+    nape++;
+    for (let q = 0; q < 3; q++) assert.ok(Math.abs(shaped[v * 3 + q] - position[v * 3 + q]) < 1e-5);
+  }
+  assert.ok(nape > 100);
+  const source = readFileSync(join(__dirname, '../js/hero-body.js'), 'utf8');
+  const fill = new Function(`const NAPE_FILL = ${source.match(/NAPE_FILL = (\[[^\]]*\])/)[1]};\n${source.match(/^function napeFill\([\s\S]*?^}/m)[0]}\nreturn napeFill;`)();
+  assert.equal(fill(0.1), 0);
+  for (let a = 0; a < 1.5; a += 0.01) assert.ok(fill(a + 0.01) >= fill(a) && fill(a + 0.01) - fill(a) < 0.0015 && fill(a) < 0.03);
 });

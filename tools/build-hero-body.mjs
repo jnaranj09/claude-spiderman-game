@@ -18,7 +18,7 @@ const source = readFileSync(join(HERE, '../js/pedestrians.js'), 'utf8');
 const BODY = new Function(`return ${source.match(/const HERO_BODY = (\{[\s\S]*?\n\});/)[1]}`)();
 
 const POSE = { arm: 1.0, leg: 0.16 }; // rad out from hanging straight down (as poseFK's shoulders & hips take them)
-const TRIANGLES = +(process.env.TRIANGLES || 9400);
+const TRIANGLES = +(process.env.TRIANGLES || 9700);
 const REST_ARM = 0.14, ELBOW = 0.3, WRIST = 0.545, HIP = [0.09, 0.92, 0], KNEE = 0.42, ANKLE = 0.84; // (down the arm; down the leg)
 const SHOULDER = [BODY.armRoot, 1.43, -0.015];
 
@@ -31,11 +31,22 @@ const BUILD = {
   shoulderOut: 0, neckHeight: 0.006, traps: 0, pecs: 0, buttocks: 0,
   headWidth: 0.97, headHeight: 1, headDepth: 1, hand: 0.95, footWidth: 0.92, footLength: 1
 };
+// The back of his neck, from his skull to his shoulders. It's to be one hollow, however far back his head's tipped, with no
+// second bulge in it: these were solved for together, over every pose that tips it, towards the line drawn in the head editor.
+// `line`: [height, how far out the skin's moved] (m, in his build: slimming his neck had cut in under his skull too);
+// `nod`: where it goes over from his neck to his head (from, over how much); `fold`: [height, share of what fills the fold
+// there as he looks up] (NAPE in js/hero-body.js)
+const NAPE = {
+  line: [[1.470, 0.0000], [1.486, -0.0000], [1.501, 0.0008], [1.517, -0.0040], [1.532, -0.0025], [1.548, -0.0007], [1.563, 0.0013], [1.579, 0.0021], [1.594, 0.0003], [1.610, -0.0012], [1.625, 0.0005], [1.641, 0.0021], [1.656, 0.0010], [1.672, -0.0003], [1.687, 0.0012], [1.703, 0.0000]],
+  nod: [1.499, 0.101],
+  fold: [[1.475, 0.00], [1.491, 0.32], [1.507, 0.38], [1.523, 0.04], [1.539, 0.27], [1.555, 0.69], [1.571, 0.96], [1.587, 1.03], [1.603, 0.93], [1.619, 0.64], [1.635, 0.21], [1.651, 0.00], [1.667, 0.00]]
+};
+const between = (rows, x) => { let i = 0; while (i < rows.length - 2 && x > rows[i + 1][0]) i++; const [[a, p], [b, q]] = [rows[i], rows[i + 1]], t = Math.min(1, Math.max(0, (x - a) / (b - a))); return p + (q - p) * t; };
 
 // ---- Bones, as js/pedestrians.js numbers them (PERSON_BONES and HERO_BONES) -----------------------------------------
 const B = { PELVIS: 0, CHEST: 1, HEAD: 2, ARM: [3, 5], FORE: [4, 6], THIGH: [7, 11], SHIN: [8, 12], FOOT: [9, 13], TOE: [10, 14],
-  SHOULDER: [15, 16], CAP: [47, 48], BELOW: [49, 50], WAIST: 17, ELBOW: [18, 19], KNEE: [20, 21], HIP: [22, 23], NECK: 24, HAND: [25, 26], FINGERS: [27, 37] };
-const BONES = 51;
+  SHOULDER: [15, 16], CAP: [47, 48], BELOW: [49, 50], WAIST: 17, ELBOW: [18, 19], KNEE: [20, 21], HIP: [22, 23], NECK: 24, NAPE: 51, HAND: [25, 26], FINGERS: [27, 37] };
+const BONES = 52;
 const PART = { BODY: 0, LEG: 1, SHOE: 2, ARM: 3, HAND: 4, HEAD: 5 };
 
 // ---- Shapes ----------------------------------------------------------------------------------------------------------
@@ -317,11 +328,17 @@ const armShare = evened(shares.map(onArm), 10), legShare = evened(shares.map(onL
 // reaches forward swings into it, and there's a notch between his shoulder and his biceps)
 const armTurn = evened(armShare.map((a, i) => { const [u, , f] = inArm(points[i]); return Math.min(1, a * (1 + ease(-0.02, 0.03, f) * ease(-0.05, 0, u))); }), 10);
 const DIGITS = ['thumb', 'index', 'middle', 'ring', 'pinky'];
+const atBack = (z) => ease(-0.03, -0.068, z);
 function bones(p, i) {
   const [x, y, z] = p, w = new Float64Array(BONES), k = x >= 0 ? 0 : 1, s = shares[i];
   // trunk: hips, the small of his back, chest, and up his neck
-  const wt = new Float64Array(BONES), up = ease(1.42, 1.5, y + (z + 0.02) * 0.4), nod = ease(1.522, 1.578, y + (z + 0.01) * 0.6);
-  if (up > 0) { wt[B.CHEST] = 1 - up; wt[B.NECK] = up * (1 - nod); wt[B.HEAD] = up * nod; } else over(wt, 1, B.PELVIS, B.WAIST, B.CHEST, ease(0.99, 1.37, y));
+  const wt = new Float64Array(BONES), up = ease(1.42, 1.5, y + (z + 0.02) * 0.4), nodAt = y + (z + 0.01) * 0.6;
+  const front = ease(1.522, 1.578, nodAt), nod = front + (ease(NAPE.nod[0], NAPE.nod[0] + NAPE.nod[1], nodAt) - front) * atBack(z);
+  if (up > 0) {
+    wt[B.CHEST] = 1 - up; wt[B.NECK] = up * (1 - nod); wt[B.HEAD] = up * nod;
+    const nape = Math.min(0.45 * between(NAPE.fold, y) * atBack(z), 0.95 * wt[B.NECK]);
+    wt[B.NAPE] = nape; wt[B.NECK] -= nape;
+  } else over(wt, 1, B.PELVIS, B.WAIST, B.CHEST, ease(0.99, 1.37, y));
   // arm
   const wa = new Float64Array(BONES), hand = onArm(s) ? onHand(s) / onArm(s) : 0;
   const h = inArm(p)[1], rolled = clamp((h - 0.05) / 0.17, 0, 1), bent = ease(ELBOW - 0.062, ELBOW + 0.062, h);
@@ -371,10 +388,12 @@ const lines = points.map((p, i) => {
 });
 const top4 = weights.map((w) => { const t = [...w].map((x, b) => [x, b]).sort((a, b) => b[0] - a[0]).slice(0, 4), s = t.reduce((m, [x]) => m + x, 0); return t.map(([x, b]) => [x / s, b]); });
 const moved = stretchPoints(Float32Array.from(points.flat()), top4.flatMap((t) => t.map((x) => x[1])), top4.flatMap((t) => t.map((x) => x[0])), BUILD, { ...POSE, root: SHOULDER[0] });
-const built = points.map((_, i) => Array.from(moved.subarray(i * 3, i * 3 + 3))), normals = facing(built);
+const built = points.map((_, i) => { const [x, y, z] = moved.subarray(i * 3, i * 3 + 3); return [x, y, z - (y > 1.46 ? between(NAPE.line, y) * atBack(z) : 0)]; }), normals = facing(built);
 
 // ---- Thinned out ------------------------------------------------------------------------------------------------------
-const [kept, error] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(triangles), new Float32Array(built.flat()), 3, new Float32Array(normals.flat()), 3, [0.35, 0.35, 0.35], null, TRIANGLES * 3, 0.01, ['LockBorder']);
+// (not the back of his neck: every pose bends it, and its outline shows)
+const whole = Uint8Array.from(built, ([, y, z]) => (y > 1.5 && y < 1.69 && z < -0.03 ? 1 : 0));
+const [kept, error] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(triangles), new Float32Array(built.flat()), 3, new Float32Array(normals.flat()), 3, [0.35, 0.35, 0.35], whole, TRIANGLES * 3, 0.01, ['LockBorder']);
 console.log(`thinned to ${kept.length / 3} (error ${error})`);
 
 // ---- Cut along the lines between his parts, so that each triangle's all of one (the suit's painted part by part) ------

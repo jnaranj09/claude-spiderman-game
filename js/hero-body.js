@@ -4,7 +4,7 @@ import { HERO_HAND, HERO_MESH, HERO_MESH_POSE } from './hero-mesh.js';
 import { HERO_POINTS, HERO_SHAPE, HERO_SHAPE_DEFAULT, pullPoints, shapePoints, shapedShoulder } from './hero-shape.js';
 
 // js/hero-body.js
-// Spider-Man's body: one skin, an artist's, made ours by tools/build-hero-body.mjs, on the city people's skeleton and 36 bones more.
+// Spider-Man's body: one skin, an artist's, made ours by tools/build-hero-body.mjs, on the city people's skeleton and 37 bones more.
 //
 // The skeleton's joints each turn in one place, and a skin shared between the two bones that meet there caves in as they
 // fold (a cardboard tube's elbow). So at every joint there's one bone more, turning half as far as the joint does: the
@@ -17,7 +17,7 @@ import { HERO_POINTS, HERO_SHAPE, HERO_SHAPE_DEFAULT, pullPoints, shapePoints, s
 // And his hands, which the city's people
 // don't have bones for: a wrist, and two for every finger (HANDS: the shapes they take).
 
-const HERO_BONES = 51;
+const HERO_BONES = 52;
 const HANGING = 0.14; // rad: how far out his arms hang, standing (pedestrians.js: ARM_BIND_ABDUCTION)
 const SIDES = [1, -1];
 const HALF = [ // [the bone, the ones it turns halfway between]
@@ -29,6 +29,16 @@ const HALF = [ // [the bone, the ones it turns halfway between]
 // turn from his chest to his head that it takes; and how much less of one backwards: looking ahead from a crouch, a neck
 // goes on forward where the spine points, and it's the skull that tips up
 const NECK = 24, NECK_ROOT = new THREE.Vector3(0, 1.45, -0.032), SKULL = new THREE.Vector3(0, 0.05, 0), NECK_SHARE = 0.5, NECK_AHEAD = 0.4;
+// (up to there, rad: looking further up than that the neck has to bend back too)
+const NECK_GIVES = 0.44;
+// The back of it, under his skull. As he looks up it's folded in there, skull onto neck; what a neck has inside (muscle, and
+// skin with nowhere to go) fills that out. So does this bone, his neck's own moved out: [from how far back his head's tipped
+// (rad), how far out at most (m), over how much further], and the way out. The skin there goes 0.45 with it, at the most
+const NAPE = 51, NAPE_FILL = [0.25, 0.0225, 0.11], NAPE_WAY = new THREE.Vector3(0, -0.9647, -0.2633);
+function napeFill(back) {
+  const over = Math.max(0, back - NAPE_FILL[0]);
+  return NAPE_FILL[1] * (1 - Math.exp(-over * over / (over + 0.06) / NAPE_FILL[2]));
+}
 // Shoulders: [halfway from his chest to the cap, the cap, below it] for each arm, and the shares of the arm's roll in the last two
 const SHOULDERS = [[15, 47, 49], [16, 48, 50]], ROLL = [0.3, 0.65];
 const SHRUG = 0.025, SETTLE = 0.022; // m
@@ -117,10 +127,11 @@ function writeHeroBones(rig, waist, hands, out) {
   {
     const s = a[BONE.CHEST * 8 + 7], chest = out[BONE.CHEST], skull = _axis.copy(rig.bind[BONE.HEAD]).add(SKULL);
     turned(BONE.CHEST, _q); turned(BONE.HEAD, _qa);
-    const back = Math.max(0, -_v.set(0, 1, 0).applyQuaternion(_qa).applyQuaternion(_qb.copy(_q).invert()).z);
-    _q.slerp(_qa, NECK_SHARE).multiply(_qb.setFromAxisAngle(_v.set(1, 0, 0), NECK_AHEAD * Math.asin(Math.min(1, back))));
+    const back = Math.asin(Math.min(1, Math.max(0, -_v.set(0, 1, 0).applyQuaternion(_qa).applyQuaternion(_qb.copy(_q).invert()).z)));
+    _q.slerp(_qa, NECK_SHARE).multiply(_qb.setFromAxisAngle(_v.set(1, 0, 0), NECK_AHEAD * (back < NECK_GIVES ? back : NECK_GIVES + 0.15 * (1 - Math.exp((NECK_GIVES - back) / 0.15)))));
     _v.copy(NECK_ROOT).applyMatrix4(chest).sub(_t.copy(NECK_ROOT).multiplyScalar(s).applyQuaternion(_q));
     out[NECK].compose(_v, _q, _one.setScalar(s));
+    out[NAPE].compose(_v.add(_t.copy(NAPE_WAY).applyQuaternion(_q).multiplyScalar(s * napeFill(back) / 0.45)), _q, _one);
     _v.copy(skull).applyMatrix4(out[NECK]).sub(_t.copy(skull).multiplyScalar(s).applyQuaternion(_qa));
     out[BONE.HEAD].compose(_v, _qa, _one);
   }
