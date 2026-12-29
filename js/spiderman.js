@@ -215,12 +215,12 @@ const ZIP_TURN_MIN = 0.35;       // rad: a tap with the stick this far off his l
 const ZIP_TURN = 0.8;            // ...turning his flight by up to this much
 const ZIP_TURN_COST = 0.92;      // the share of his speed the turn keeps
 const PELVIS_HEIGHT = 0.96;      // the body's pelvis above the feet, standing
-const WALK_SPEED = 2.8;          // m/s: over the ground faster than this, he's running
+const WALK_SPEED = 2.35;         // m/s: over the ground faster than this, he's jogging or running
 const JOG_SPEED = 5;             // m/s: an easy run
 // The stick a little way out walks him, up to this pace; further than this share of the way he goes over to a jog, this fast,
 // since nobody walks or runs at the paces between, and all the way out it's still a jog. He walks again with it back this much more.
 // Running's its own button (the glide's, on his feet: pressed once, see ent.running): from RUN_EASY up to RUN_SPEED
-const STICK_WALK = 1.9, STICK_WALKS = 0.45, STICK_EASED = 0.07, STICK_JOG = 3.5, STICK_FULL = 4.4;
+const STICK_WALK = 1.9, STICK_WALKS = 0.45, STICK_EASED = 0.07, STICK_JOG = 2.8, STICK_FULL = 3.4;
 const SET_OFF = 11;              // m/s²: how fast he picks up pace to a jog, and slows from one to a walk...
 const PICK_UP = 30;              // ...and from there on to a run
 const RUN_EASY = 9;              // m/s: running, with the stick only just far enough out for it
@@ -3869,20 +3869,22 @@ function gaitPose(t, ent, speed, lean, standing = true) {
     // (each arm swings against its own leg, a moment behind it: less at a stroll; and jogging it's held back by his side,
     // only driving up in front of him as he sprints)
     const sa = Math.sin(turn + i * Math.PI - 0.15);
-    const arm = G.walkArms * mix(0.6, 1, smoothstep01(speed / 2.6)) * sa * walk + (G.runArms * 0.93 * mix(0.58, 1, S.fast) * sa + mix(0.1, -0.15, S.fast)) * run;
+    const arm = G.walkArms * mix(0.6, 1, smoothstep01(speed / 2.6)) * sa * walk + (G.runArms * 0.93 * mix(0.55, 1, S.fast) * sa + mix(0.36, -0.15, S.fast)) * run;
     setPose(t, `sh${side}`, arm - c * 0.6, 0, sign * (0.12 + G.runArmsOut * run + c * 0.5));
-    setPose(t, `el${side}`, -0.2 - (0.22 - 0.13 * sa) * walk - (G.runElbow * mix(0.96, 1, S.fast) - mix(0.26, 0.35, S.fast) * sa) * run, 0, 0);
+    setPose(t, `el${side}`, -0.2 - (0.22 - 0.13 * sa) * walk - (G.runElbow * mix(0.95, 1, S.fast) - mix(0.1, 0.35, S.fast) * sa) * run, 0, 0);
   }
   // (and round a turn his chest goes ahead of his hips, and his eyes ahead of both)
   const look = ent.stride ? ent.stride.look * move : 0;
   const twist = (0.06 * walk + G.runTwist * mix(0.5, 1, S.fast) * run) * s + look * 0.35;
-  setPose(t, 'spine', tip - pitch + c * 0.5, twist, 0);
+  // (jogging, his chest dips a little as each foot takes his weight)
+  const dip = 0.035 * run * (1 - S.fast) * Math.cos(Math.PI * 4 * (strideAt(ent.runPhase, 0) - 0.17));
+  setPose(t, 'spine', tip - pitch + dip + c * 0.5, twist, 0);
   // His head stays level and facing ahead while his chest twists under it. Turning the head back by the twist isn't
   // enough: the chest twists about his leaning spine and the head would turn back about its own, tipped-back axis,
   // and the difference between those two axes comes out as the head rocking from side to side with every step. So
   // the neck undoes the chest's twist exactly (about the chest's own axis) and then nods: that turn-then-nod, written
   // as the nod-turn-tilt angles the joints take
-  const nod = -mix(0.1, 0.22, S.fast) * run - c * 0.3 - pitch * 0.5;
+  const nod = -dip - mix(0.1, 0.22, S.fast) * run - c * 0.3 - pitch * 0.5;
   const sb = Math.sin(look - twist), cb = Math.cos(look - twist), sa = Math.sin(nod), ca = Math.cos(nod);
   setPose(t, 'neck', Math.atan2(sa, cb * ca), Math.asin(sb * ca), Math.atan2(-sb * sa, cb));
   // Standing (poses.stand, shaped in the moves editor). It's laid over the cycle as the difference between the pose

@@ -274,8 +274,8 @@ all of him goes over from the one to the other together, in about a step (`chang
 share, `ent.stride.run`): nobody moves at the paces between, so the stick has none (`paceOf`: a little way out it walks him,
 past there, and all the way, he jogs). Running is a button (`ent.running`: the glide's, on his feet), pressed once: he runs until
 the stick's let go for a moment or it's pressed again, through jumps too; landing at speed without it he comes down to a jog in
-about a second. A jog isn't a slow run but its own: three quick, short steps a second, upright, elbows bent by his sides, heels
-low; the reach, the high heels and the lean come with the pace (`strideFor`'s `fast`).
+about a second. A jog isn't a slow run but its own: two and a half springy steps a second,
+his hips going up and down a tenth of a metre, upright, elbows square, his foot swinging through low to where it lands; the reach, the high heels and the lean come with the pace (`strideFor`'s `fast`).
 Over all of that lies what the forces on him do to him (`moveBody`, set by `HERO_MOVES.body`). It comes from one number, the load he
 feels as the simulation moves him: nothing in free flight, two to four times his weight on a web. He's loose and
 gathered while the strand still hangs in a curve; as it snaps tight the pull runs down him, shoulder, hips, knees, feet,
