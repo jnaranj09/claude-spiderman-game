@@ -160,3 +160,21 @@ test('his skin sculpted by hand stays closed and even, and comes back from its t
   many.forEach((v, i) => assert.ok(Math.abs(v - back[i]) < 1.1e-5, `${i}: ${v} ${back[i]}`));
   assert.ok(unpackMoves('', 3000).every((v) => v === 0));
 });
+
+test('the shoulder of a raised arm bunches up: a ball, a dip, then the biceps, both sides alike, and nothing underneath', () => {
+  const { raisedShoulder } = loadModule(readFileSync(join(__dirname, '../js/hero-shape.js'), 'utf8'), { globals: { Float32Array } });
+  const frame = { arm: 1, leg: 0.16, root: 0.15 }, c = Math.cos(1), s = Math.sin(1);
+  // a point on his arm: how far down it, which way round (from the top), how thick it is there
+  const on = (down, round, r = 0.055) => { const u = r * Math.cos(round); return [0.15 + s * down + c * u, 1.43 - c * down + s * u, -0.015 + r * Math.sin(round)]; };
+  const out = (down, round) => { const by = raisedShoulder(Float32Array.from(on(down, round)), 1, frame), u = c * by[0] + s * by[1]; return u * Math.cos(round) + by[2] * Math.sin(round); };
+  for (const round of [0, -0.8, 0.8]) {
+    assert.ok(out(0.05, round) > 0.006, `a ball over the joint, ${round}: ${out(0.05, round)}`);
+    assert.ok(out(0.05, round) > out(0.135, round) + 0.006, 'a dip under it');
+    assert.ok(out(0.2, round) > out(0.13, round), 'and out again below');
+  }
+  assert.ok(Math.abs(out(0.05, Math.PI)) < 1e-6, 'nothing under his arm');
+  assert.ok(Math.abs(out(0.31, 0)) < 1e-4, 'nothing by his elbow');
+  const p = on(0.06, 0.5), left = raisedShoulder(Float32Array.from(p), 1, frame), right = raisedShoulder(Float32Array.from([-p[0], p[1], p[2]]), -1, frame);
+  assert.deepEqual([...right], [-left[0], left[1], left[2]]);
+  assert.ok(raisedShoulder(Float32Array.from(p), -1, frame).every((v) => v === 0), 'each arm its own');
+});

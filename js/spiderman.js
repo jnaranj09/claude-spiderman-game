@@ -417,6 +417,7 @@ function buildSpiderManModel(scene) {
   outline.name = 'SpiderManOutline';
   outline.bind(mesh.skeleton, new THREE.Matrix4());
   outline.frustumCulled = false;
+  mesh.morphTargetInfluences = outline.morphTargetInfluences = matrices.raised; // (his shoulders bunch up as his arms rise)
   scene.add(outline);
 
   // The entity's mesh: an empty anchor the controller manager moves around (the body is skinned in world space)

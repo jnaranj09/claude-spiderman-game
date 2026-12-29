@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { HERO_BODY, PERSON_BONES as BONE, WAIST_HELPER, heroBind } from './pedestrians.js';
 import { HERO_HAND, HERO_MESH, HERO_MESH_POSE } from './hero-mesh.js';
-import { HERO_POINTS, HERO_SCULPT, HERO_SHAPE, HERO_SHAPE_DEFAULT, movePoints, pullPoints, shapePoints, shapedShoulder, skinHalf, unpackMoves } from './hero-shape.js';
+import { HERO_POINTS, HERO_SCULPT, HERO_SHAPE, HERO_SHAPE_DEFAULT, movePoints, pullPoints, raisedShoulder, shapePoints, shapedShoulder, skinHalf, unpackMoves } from './hero-shape.js';
 
 // js/hero-body.js
 // Spider-Man's body: one skin, an artist's, made ours by tools/build-hero-body.mjs, on the city people's skeleton and 37 bones more.
@@ -143,6 +143,7 @@ function writeHeroBones(rig, waist, hands, out, laid = null) {
     // (from his chest: how the arm's turned since he was sculpted, the way it points, how it swung there, and its roll)
     _arm.copy(chest).invert().multiply(turned(arm, _q)).multiply(_q.setFromAxisAngle(_axis.set(0, 0, 1), -(k ? -1 : 1) * (HERO_MESH_POSE.arm - HANGING)));
     const way = _way.copy(ARM_WAY[k]).applyQuaternion(_arm);
+    if (out.raised) out.raised[k] = raisedBy(way);
     _swing.setFromUnitVectors(ARM_WAY[k], way);
     const across = smooth(-0.3, 0.4, -way.dot(ARM_WAY[k]));
     if (across) _swing.multiply(_qa.setFromAxisAngle(ARM_WAY[k], across * rollOf(_q.copy(_swing).invert().multiply(_qa.setFromUnitVectors(REACH_WAY[k], way)).multiply(TO_REACH[k]), ARM_WAY[k])));
@@ -265,9 +266,24 @@ function heroGeometry() {
   geometry.setIndex(new THREE.BufferAttribute(index, 1));
   shared = geometry;
   shapeGeometry();
+  raiseShoulders(geometry);
   geometry.computeBoundingSphere();
   return geometry;
 }
+
+// How his skin changes as his left arm, and his right, is raised (see raisedShoulder): two shapes the graphics chip adds to his
+// own before the bones move it, each by its arm's share (`raised`, from writeHeroBones)
+function raiseShoulders(geometry) {
+  const at = geometry.getAttribute('position').array, index = geometry.index.array, was = facing(at, index);
+  const frame = { ...HERO_MESH_POSE, root: shapedShoulder(HERO_SHAPE, HERO_BODY.armRoot) }, attribute = (array) => new THREE.BufferAttribute(array, 3);
+  const moves = SIDES.map((side) => raisedShoulder(at, side, frame));
+  geometry.morphAttributes.position = moves.map(attribute);
+  geometry.morphAttributes.normal = moves.map((by) => attribute(facing(at.map((x, i) => x + by[i]), index).map((x, i) => x - was[i])));
+  geometry.morphTargetsRelative = true;
+}
+// How raised an arm is, for that, from the way it points (from his chest): not at all hanging, all of it by the time it's level,
+// a little less overhead (there his shoulder blade does the rest of the lifting)
+const raisedBy = (way) => smooth(-0.88, -0.1, way.y) * (1 - 0.4 * smooth(0.4, 1, way.y)) * HERO_SHAPE.shoulderFlex;
 
 // Which way the surface faces at every point (points in the same place, all alike)
 let welded = null;
@@ -342,6 +358,7 @@ function heroSkeleton(rig) {
     return bone;
   });
   const matrices = bones.map((b) => b.matrixWorld), skeleton = new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4()));
+  matrices.raised = [0, 0]; // (each arm's share of raiseShoulders: his meshes' morphTargetInfluences)
   bindHero(rig, skeleton);
   return { skeleton, matrices };
 }

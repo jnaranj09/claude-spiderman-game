@@ -27,6 +27,7 @@ function createHeroPreview() {
   const outline = new THREE.SkinnedMesh(heroGeometry(), createInkOutlineMaterial());
   mesh.bind(skeleton, new THREE.Matrix4());
   outline.bind(skeleton, new THREE.Matrix4());
+  mesh.morphTargetInfluences = outline.morphTargetInfluences = matrices.raised;
   mesh.frustumCulled = outline.frustumCulled = false;
   mesh.castShadow = true;
   const group = new THREE.Group();

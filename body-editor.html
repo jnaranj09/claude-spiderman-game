@@ -130,7 +130,8 @@ const GROUPS = [
   ] },
   { id: 'shoulders', title: 'Shoulders', zoom: [1.4, 0, 2], rows: [
     ['shoulderWidth', 'Width', 80, 130, 1, '%'],
-    ['deltoids', 'Shoulder muscle', 70, 140, 1, '%']
+    ['deltoids', 'Shoulder muscle', 70, 140, 1, '%'],
+    ['shoulderFlex', 'Bunched up, arm raised', 0, 220, 5, '%']
   ], note: 'Width moves his arms out with his shoulders.' },
   { id: 'chest', title: 'Chest & back', zoom: [1.3, 0, 2], rows: [
     ['chestWidth', 'Width', 80, 130, 1, '%'],
@@ -259,9 +260,9 @@ function size() {
 // Every point of his skin in the world, as he's posed; and how his skin has turned at a point from as sculpted
 function posed() {
   if (skinned) return skinned;
-  const at = attr('position').array, S = hero.mesh.skeleton, out = new Float32Array(at.length), M = S.bones.map((b, i) => new THREE.Matrix4().multiplyMatrices(b.matrixWorld, S.boneInverses[i]).elements);
+  const at = attr('position').array, S = hero.mesh.skeleton, out = new Float32Array(at.length), up = geometry.morphAttributes.position.map((m) => m.array), by = hero.mesh.morphTargetInfluences, M = S.bones.map((b, i) => new THREE.Matrix4().multiplyMatrices(b.matrixWorld, S.boneInverses[i]).elements);
   for (let v = 0; v < at.length / 3; v++) {
-    const x = at[v * 3], y = at[v * 3 + 1], z = at[v * 3 + 2];
+    const [x, y, z] = [0, 1, 2].map((k) => at[v * 3 + k] + by[0] * up[0][v * 3 + k] + by[1] * up[1][v * 3 + k]);
     for (let q = 0; q < 4; q++) { const w = skinWeight[v * 4 + q], m = M[skinIndex[v * 4 + q]]; if (w) for (let k = 0; k < 3; k++) out[v * 3 + k] += w * (m[k] * x + m[4 + k] * y + m[8 + k] * z + m[12 + k]); }
   }
   return (skinned = { at: out, M });

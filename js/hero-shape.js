@@ -8,7 +8,7 @@
 const HERO_SHAPE = {
   headWidth: 0.96, headHeight: 1, headDepth: 1,
   neckWidth: 0.94, neckDepth: 1, neckHeight: 0,
-  shoulderWidth: 1, traps: -0.005, deltoids: 1,
+  shoulderWidth: 1, traps: -0.005, deltoids: 1, shoulderFlex: 1,
   chestWidth: 1, chestDepth: 0.9, pecs: 0.004, lats: -0.011,
   waistWidth: 0.96, waistDepth: 0.93, belt: 0, hipWidth: 0.98, hipDepth: 1, buttocks: -0.015,
   upperArm: 1, elbow: 1, forearm: 1, wrist: 1, hand: 0.9,
@@ -127,6 +127,29 @@ function pullPoints(at, out, pulled) {
   return out;
 }
 
+// The shoulder of a raised arm. The muscle over it lifts the arm by getting shorter, so it bunches up: round over the joint, a
+// dip where it ends halfway down the arm, and the biceps and triceps swelling out again below. Skin that only follows bones
+// does none of that (his arm was an even cone from his neck to his elbow). So this is how far each point goes out from the
+// middle of its arm as the arm's raised: [how far down the arm (m), over how much of it (m), how far out (m), how much nearer
+// the shoulder it is at the front and the back than on top (m)]
+const RAISED = [[0.05, 0.046, 0.0105, 0.01], [0.138, 0.03, -0.004, 0.035], [0.2, 0.036, 0.004, 0.02], [-0.045, 0.024, -0.0035, 0]];
+// (all round the arm but underneath, where it's soft and hangs: full to here, nothing from there on, rad from the top)
+const RAISED_ROUND = [1.25, 2.3];
+function raisedShoulder(at, side, frame) {
+  const out = new Float32Array(at.length), c = Math.cos(frame.arm), s = Math.sin(frame.arm);
+  for (let v = 0; v < at.length; v += 3) {
+    const x = at[v] * side - frame.root, y = at[v + 1] - 1.43, f = at[v + 2] + 0.015, u = c * x + s * y, down = s * x - c * y, r = Math.hypot(u, f);
+    if (at[v] * side <= 0 || down < -0.12 || down > 0.32 || r < 1e-4) continue;
+    const round = Math.abs(Math.atan2(f, u)), t = Math.min(1, Math.max(0, (RAISED_ROUND[1] - round) / (RAISED_ROUND[1] - RAISED_ROUND[0]))), share = t * t * (3 - 2 * t);
+    let far = 0;
+    for (const [where, over, much, nearer] of RAISED) far += much * Math.exp(-(((down - where + nearer * Math.min(1, round / 1.6) ** 2) / over) ** 2));
+    far *= share;
+    const du = far * u / r;
+    out[v] = side * c * du; out[v + 1] = s * du; out[v + 2] = far * f / r;
+  }
+  return out;
+}
+
 // The places on one half of his skin (`at`: as sculpted): for every point of it, which place it's at (`of`) and on which side
 // (1 his left, -1 his right); and the first point at each (`first`). Points in the same place, and both sides, share theirs, so
 // that whatever is done to a place his skin stays closed and he stays even
@@ -171,4 +194,4 @@ function unpackMoves(text, places) {
   return out;
 }
 
-export { HERO_SCULPT, movePoints, packMoves, skinHalf, unpackMoves, HERO_POINTS, pullPoints, HERO_SHAPE, HERO_SHAPE_DEFAULT, shapePoints, shapedShoulder, stretchPoints };
+export { raisedShoulder, HERO_SCULPT, movePoints, packMoves, skinHalf, unpackMoves, HERO_POINTS, pullPoints, HERO_SHAPE, HERO_SHAPE_DEFAULT, shapePoints, shapedShoulder, stretchPoints };
