@@ -107,8 +107,9 @@ const mirrored = (q) => q.set(q.x, -q.y, -q.z, q.w);
 
 // The bones' transforms from the posed skeleton (`rig`), all of them from where he'd be standing with his arms hanging.
 // `waist`: how far the small of his back turns from his hips (or null: halfway to his chest). `hands`: for each hand,
-// how much of each of HANDS it's in (a list, in their order, adding up to 1)
-function writeHeroBones(rig, waist, hands, out) {
+// how much of each of HANDS it's in (a list, in their order, adding up to 1). `laid`: for each hand, if it's laid on
+// something, how it's turned in the world (`turn`), whatever its forearm does, and the share it is (see layHand)
+function writeHeroBones(rig, waist, hands, out, laid = null) {
   const a = rig.pose;
   const turned = (b, q) => q.set(a[b * 8], a[b * 8 + 1], a[b * 8 + 2], a[b * 8 + 3]);
   // a bone turned by `q`, with the joint of bone `b` where the skeleton has it
@@ -170,6 +171,10 @@ function writeHeroBones(rig, waist, hands, out) {
       out[b].multiplyMatrices(on, _m.compose(_v, _q, _one.setScalar(1)));
     };
     _q.setFromAxisAngle(across, mix((h) => h[0]));
+    if (laid && laid[k].share > 0) {
+      turned(k ? BONE.FOREARM_R : BONE.FOREARM_L, _qa).invert().multiply(laid[k].turn);
+      _q.slerp(k ? mirrored(_qa) : _qa, laid[k].share);
+    }
     const hand = out[HAND + k];
     joint(HAND + k, fore, wristAt);
     fingers.forEach((f, i) => {
@@ -182,6 +187,25 @@ function writeHeroBones(rig, waist, hands, out) {
   }
 }
 const _m = new THREE.Matrix4();
+// How a hand (0 his left, 1 his right) is turned, laid palm down on a surface (`down`: the way into it), its fingers
+// pointing `ahead` along it (unit vectors, square to each other); and where its wrist is on a posed skeleton
+const HAND_LONG = wristAt.clone().sub(fingers[2].root).addScaledVector(palm, -wristAt.clone().sub(fingers[2].root).dot(palm)).normalize().negate();
+const _laidFrom = [0, 1].map((k) => {
+  const down = palm.clone().normalize(), ahead = HAND_LONG.clone();
+  if (k) { down.x *= -1; ahead.x *= -1; }
+  return new THREE.Matrix4().makeBasis(down, ahead, new THREE.Vector3().crossVectors(down, ahead)).transpose();
+});
+function layHand(k, down, ahead, out) {
+  return out.setFromRotationMatrix(_m.makeBasis(down, ahead, _v.crossVectors(down, ahead)).multiply(_laidFrom[k]));
+}
+function wristOf(rig, k, out) {
+  const a = rig.pose, o = (k ? BONE.FOREARM_R : BONE.FOREARM_L) * 8;
+  out.copy(wristAt);
+  if (k) out.x *= -1;
+  out.applyQuaternion(_q.set(a[o], a[o + 1], a[o + 2], a[o + 3])).multiplyScalar(a[o + 7]);
+  out.x += a[o + 4]; out.y += a[o + 5]; out.z += a[o + 6];
+  return out;
+}
 // All of one of HANDS, for writeHeroBones
 const handShare = (name) => HAND_NAMES.map((n) => (n === name ? 1 : 0));
 
@@ -319,4 +343,4 @@ function bindHero(rig, skeleton) {
   rig.collarbone = collarbone;
 }
 
-export { HAND_NAMES, HANDS, HERO_BONES, bindHero, handShare, heroGeometry, heroJoints, heroSkeleton, setHeroShape, writeHeroBones };
+export { HAND_NAMES, HANDS, HERO_BONES, bindHero, handShare, heroGeometry, heroJoints, heroSkeleton, layHand, setHeroShape, wristOf, writeHeroBones };

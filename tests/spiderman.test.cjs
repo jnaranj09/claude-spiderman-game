@@ -1499,6 +1499,40 @@ test('crawling sideways off the edge of a wall, he goes round the corner onto th
   assert.ok(ent.position.x > 11 && Math.abs(ent.position.z - 100.42) < 0.3, `crawling on along it (${ent.position.x.toFixed(1)}, ${ent.position.z.toFixed(2)})`);
 });
 
+test('a hand on a wall is on whichever face of it is there, all the way round a corner, and no arm is pulled out straight', () => {
+  const controllers = world(tower());
+  const ent = spiderEntity(0, 0, 97, Math.PI / 2);
+  step(controllers, ent, 4.4, { forward: 0.6 });
+  step(controllers, ent, 0.8, { forward: 1 });
+  controllers.keys.forward = 0;
+  controllers.keys.right = 1;
+  let turning = 0;
+  for (let i = 0; i < 160; i++) {
+    spider.updateSpiderMan(controllers, ent, 1 / 60);
+    const n = new Vector3(), p = ent.position;
+    // (points about him, some of them inside the building: moved out by what it says, they're on its face)
+    for (const [x, z] of [[0.3, 0], [0.6, 0.3], [0.5, -0.4], [0.2, 0.6]]) {
+      const at = new Vector3(p.x + x, p.y + 1, p.z + z), out = spider.wallFace(ent, at, n);
+      const fx = at.x - n.x * out, fz = at.z - n.z * out;
+      const onWest = Math.abs(fx - 10) < 0.05, onNorth = Math.abs(fz - 100) < 0.05;
+      assert.ok(onWest || onNorth, `on a face of it (${fx.toFixed(2)}, ${fz.toFixed(2)})`);
+      if (ent.wall.round.on && onNorth && !onWest) turning++;
+    }
+  }
+  assert.ok(turning > 5, 'and on the next one while he was still going round');
+  assert.ok(ent.wall.nz > 0.9, 'he got round');
+  // A reach comes to its end ever more gently, and never quite straight
+  let last = 0, step1 = 0.01;
+  for (let far = 0.01; far < 1.5; far += 0.01) {
+    const to = far * spider.softReach(far, 0.55, 0);
+    assert.ok(to < 0.55 && to >= last, 'never further than his arm is long');
+    assert.ok(to - last <= step1 + 1e-9, 'slowing all the way');
+    step1 = to - last;
+    last = to;
+  }
+  assert.ok(last > 0.54, 'and most of the way there');
+});
+
 test('round a corner of a wall, or from a run to a hold on it, nothing jumps: his place, his pace, which way he faces', () => {
   const controllers = world(tower());
   for (const way of [{ right: 1 }, { left: 1 }]) {

@@ -69,10 +69,13 @@ wall, slower and splayed, and the sides crawl sideways. Let go of the stick and 
 running out of speed on a wall he slides to a hold on it (`CLING_*`), and at an outside corner he goes round the edge at arm's
 length, turning all the way (`crawlRound`), with the camera setting off for the next face before he gets there (`cameraLead`). Climbing to the
 top vaults onto the roof and crawling down to the street stands him up. The crawl is a stride between a key pose and
-its own mirror image (`crawlUp` climbing and sideways, `crawlDown` head first down, for now a copy of it, in `HERO_MOVES.poses`: both set
-his palms and toes on the wall, the hand and foot that are stepping lifting off it), with its speeds, stride and
+its own mirror image (`crawlUp` climbing and sideways, `crawlDown` head first down, for now a copy of it, in `HERO_MOVES.poses`), with its speeds, stride and
 turn-over in `HERO_MOVES.crawl`, and its own `snap` and `settle` for how his joints follow the stride (the feel's
-springs are too soft for a cycle this quick: they left his hands going half as far as the poses reach). All of it can
+springs are too soft for a cycle this quick: they left his hands going half as far as the poses reach). The poses
+say where along the wall his hands and feet go; how far out from it is worked out as he's drawn (`holdWall`): a palm that holds is
+flat on the wall's face, fingers up it, a foot is on its toes with its heel off, and the hand and foot on their way to the next hold
+are a little clear of it. A hold also stays where it was taken while he goes by it, so nothing slides under his hands and nothing
+goes into the building, round corners, on a web's pull and into the perch too. All of it can
 be shaped in the moves editor (Wall crawl), where the wall goes by at his real speed, he turns over at the game's
 rate, and each crawl setting sets off its own demonstration as it's dragged. A **double click of the stick** while crawling turns him round to **perch on the wall**: his back to it,
 hips against it, on both feet and one hand, looking down at the street (the camera looks down with him). Push the

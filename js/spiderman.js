@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { ISLAND_BOUNDS, streetZ } from './city-config.js';
 import { PersonRig, createSpiderSuitMaterial, createInkOutlineMaterial, PERSON_BONES } from './pedestrians.js';
-import { HAND_NAMES, handShare, heroGeometry, heroJoints, heroSkeleton, writeHeroBones } from './hero-body.js';
+import { HAND_NAMES, handShare, heroGeometry, heroJoints, heroSkeleton, layHand, wristOf, writeHeroBones } from './hero-body.js';
 import { FOOT, BALL, cadence as strideCadence, strideFor, runShare, strideAt, phaseAt, footAt, hipsAt, reach, armsAt, rolled } from './hero-stride.js';
 
 // js/spiderman.js
@@ -422,7 +422,8 @@ function buildSpiderManModel(scene) {
   // The entity's mesh: an empty anchor the controller manager moves around (the body is skinned in world space)
   const root = new THREE.Group();
   root.name = 'PlayerSpiderMan';
-  return { root, mesh, outline, matrices, rig, waist: new THREE.Quaternion(), grips: [handShare('relaxed'), handShare('relaxed')], hands: [new THREE.Vector3(), new THREE.Vector3()] };
+  return { root, mesh, outline, matrices, rig, waist: new THREE.Quaternion(), grips: [handShare('relaxed'), handShare('relaxed')], hands: [new THREE.Vector3(), new THREE.Vector3()],
+    laid: [0, 1].map(() => ({ turn: new THREE.Quaternion(), share: 0 })) }; // (his hands on a wall: see holdWall)
 }
 
 const _boneQ = new THREE.Quaternion();
@@ -961,6 +962,8 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
       // (how near one he is, 0 .. 1)
       cornering: 0,
       round: { on: false, s: 0, edge: 0, gap: 0, length: 0, x: 0, z: 0, nx: 0, nz: 0, tx: 0, tz: 0, dir: 1 } },
+    // His hands and feet on the wall as he crawls (left hand, right hand, left foot, right foot): see holdWall
+    hold: { on: 0, near: 0, angle: 0, x: 0, y: 0, z: 0, passed: null, limbs: [0, 1, 2, 3].map(() => ({ off: new THREE.Vector3(), was: new THREE.Vector3(), by: new THREE.Vector3(), turn: new THREE.Quaternion(), toes: new THREE.Quaternion(), n: new THREE.Vector3(), push: new THREE.Vector3(), free: 1, on: 0, share: 0, down: false, from: [0, 0], drift: [0, 0] })) },
     // Running along / up a wall: direction (in the wall's plane) and speed
     // (side: which way his chest turns sliding along it, +1 or -1 round the wall's normal from the way he's going)
     wallRun: { dx: 0, dy: 1, dz: 0, speed: 0 },
@@ -5801,6 +5804,195 @@ function moveHand(model, i, to) {
   rig.writeBone(fore, _armQ[1], _armE);
   hand.addVectors(_armE, _armF);
 }
+// ---- His hands and feet on a wall. The crawl's poses say where along the wall each of them goes; how far out from it is
+// worked out here, from his own skin: a hand or a foot that holds is on the wall's face, palm flat and fingers up it (or the
+// ball of the foot, heel off it), and one on its way to its next hold is a little clear of it. (Angles alone can't: they'd
+// have to be right to the centimetre for every body shape and every moment between two poses.) One that holds also stays
+// where it took hold, the wall going by under him: so it lands a little further on than the pose has it, and is let go of a
+// little further back, by however much the pose fell short of the wall's own pace over the last hold
+const HOLD_SPAN = 1.0;             // rad of his stride: a hold lasts this long either side of the middle of the pull
+const HOLD_TAKES = 0.4;            // rad: ...taking hold and letting go over this much of it
+const HOLD_LANDS = [0.2, 0.75];    // the share of that a hand, and a foot, lands ahead by (his arms reach no higher; his legs, no lower)
+const HOLD_WIDE = 0.85;            // ...and of what the pose moves in or out over a hold (his hands go up nearer his head than they come down)
+const HOLD_LATE = [0.045, 0.045];  // s: how far his arms, and his legs, are behind the stride's own pose
+const HOLD_CLEAR = [0.4, 0.55];    // m off the wall halfway to the next hold, for each radian of the crawl's `lift`s
+const HOLD_REACH = 0.35;           // m: no further than this from where the pose has it
+const HOLD_ROUND = 0.32;           // m: how far out to his side a hand goes to get past his shoulder
+const HOLD_TIME = 0.22;            // s: ...taking hold of the wall as he gets to it
+const HOLD_FAR = 0.25;             // m: he goes for a wall this near where the pose has his hand or foot (and ever less for one further)
+const HOLD_EASE = 15;              // 1/s: ...and letting go of it
+const PALM_DEEP = 0.046, BALL_DEEP = 0.03, HAND_LENGTH = 0.17; // m: his wrist, and the ball of his foot, over what they're on
+const FOOT_ON_WALL = 0.7;          // rad: how far his heel's off it
+const _holdN = new THREE.Vector3(), _holdUp = new THREE.Vector3(), _holdOut = new THREE.Vector3(), _holdGo = new THREE.Vector3(), _holdSide = new THREE.Vector3(), _holdBy = new THREE.Vector3();
+const _holdAt = new THREE.Vector3(), _holdTo = new THREE.Vector3(), _holdFace = new THREE.Vector3(), _holdWay = new THREE.Vector3(), _holdInto = new THREE.Vector3();
+const _holdQ = new THREE.Quaternion(), _holdBack = new THREE.Quaternion(), _holdToes = new THREE.Quaternion(), _holdWayQ = new THREE.Quaternion();
+const _holdX = new THREE.Vector3();
+const _holdM = new THREE.Matrix4();
+// The wall's face by a point next to him: `n`, the way out of it, and the distance from it to the point. On his way round a
+// corner, whichever of its two faces that is
+function wallFace(ent, at, n) {
+  const w = ent.wall, R = w.round, p = ent.position;
+  if (!R.on) {
+    n.set(w.nx, 0, w.nz);
+    return (at.x - p.x) * w.nx + (at.z - p.z) * w.nz + WALL_GAP;
+  }
+  const x = at.x - (R.x + R.tx * R.edge - R.nx * WALL_GAP), z = at.z - (R.z + R.tz * R.edge - R.nz * WALL_GAP);
+  const old = x * R.nx + z * R.nz, next = x * R.tx + z * R.tz;
+  if (next > old) { n.set(R.tx, 0, R.tz); return next; }
+  n.set(R.nx, 0, R.nz);
+  return old;
+}
+// How far a limb `whole` metres long goes towards something `far` off, `deep` of that square to the wall: all the way, but
+// over its last `HOLD_SOFT` ever less, so that it never comes to its end with a snap. As a share of the way along the wall
+const HOLD_SOFT = 0.1;             // m
+function softReach(far, whole, deep) {
+  const from = whole - HOLD_SOFT;
+  if (far <= from) return 1;
+  const to = whole - HOLD_SOFT * Math.exp((from - far) / HOLD_SOFT);
+  return Math.sqrt(Math.max(0, to * to - deep * deep) / Math.max(1e-6, far * far - deep * deep));
+}
+// Brings the end of a limb (`to`) as much nearer its root as softReach has it, along the wall whose way out is `n`
+function withinReach(to, root, whole, n, share) {
+  _holdX.subVectors(to, root);
+  const deep = _holdX.dot(n), k = softReach(_holdX.length(), whole, deep);
+  if (k < 1) to.addScaledVector(_holdX.addScaledVector(n, -deep), (k - 1) * share);
+}
+function holdWall(ent, model, dt) {
+  const H = ent.hold, w = ent.wall, rig = model.rig, C = HERO_MOVES.crawl, p = ent.position;
+  const crawling = ent.state === 'wall', live = ent.body.idle <= 0.25 || Boolean(H.passed);
+  const ease = 1 - Math.exp(-dt * HOLD_EASE);
+  // (perched he has his back to it, and pulled along it by a web he's stretched out over it: his hands and feet are where
+  // those poses have them, but still never go into it)
+  const want = crawling ? (1 - smoothstep01(w.perchTurn)) * (1 - wallZipShare(ent)) : 0;
+  // (how far he's gone along the wall since the last frame)
+  _holdBy.set(p.x - H.x, p.y - H.y, p.z - H.z);
+  if (H.passed) _holdBy.set(-w.nz * H.passed[0], H.passed[1], w.nx * H.passed[0]);
+  if (_holdBy.length() > 1) _holdBy.set(0, 0, 0); // (put somewhere else altogether)
+  H.x = p.x; H.y = p.y; H.z = p.z;
+  if (!crawling && (H.on < 0.004 || !live)) {
+    H.on = H.near = 0;
+    for (const f of H.limbs) { f.off.set(0, 0, 0); f.by.set(0, 0, 0); f.share = 0; f.down = false; }
+    for (const h of model.laid) h.share = 0;
+    return;
+  }
+  H.near = !crawling ? 0 : live ? Math.min(1, H.near + dt / HOLD_TIME) : 1;
+  const near = smoothstep01(H.near);
+  H.on = crawling ? want * near : H.on * (1 - ease);
+  // (turning over, hands and feet don't hold him back: they go round with him)
+  const turning = live && dt > 0 ? smoothstep01((Math.abs(wrapAngle(w.angle - H.angle)) / dt - 0.8) / 2.5) : 0;
+  H.angle = w.angle;
+  _holdUp.set(0, 1, 0).applyQuaternion(ent.bodyQuat);
+  _holdBack.copy(ent.bodyQuat).invert();
+  const s = Math.sin(w.angle), going = smoothstep01((w.move - 0.15) / 0.8), pace = w.move * C.stride, down = crawlDownShare(w.angle);
+  _holdGo.set(-w.nz * s, Math.cos(w.angle), w.nx * s);
+  _holdSide.set(-w.nz * Math.cos(w.angle), -s, w.nx * Math.cos(w.angle));
+  for (let i = 0; i < 4; i++) {
+    const f = H.limbs[i], hand = i < 2, side = i % 2; // (0 his left, 1 his right)
+    if (hand) wristOf(rig, side, _holdAt); else readBone(rig, PERSON_BONES[LEG_BONES[side][3]], _holdToes, _holdAt);
+    let share = 0;
+    if (crawling) {
+      // Where it is in its own hold, or on its way to the next (his left hand and right foot go on together)
+      const u = wrapAngle(ent.climbPhase - (live ? pace * HOLD_LATE[hand ? 0 : 1] : 0) - (hand === (side === 0) ? Math.PI : 0));
+      const onward = Math.abs(u) < HOLD_SPAN ? 0 : (u > 0 ? u - HOLD_SPAN : u + TAU - HOLD_SPAN) / (TAU - 2 * HOLD_SPAN);
+      const clear = Math.sin(Math.PI * onward) * going, holds = onward === 0 || going < 0.02;
+      // Along the wall: held where it is, or on to where it'll land
+      if (!live) f.off.set(0, 0, 0);
+      else {
+        const grip = (going < 0.02 ? 1 : smoothstep01((HOLD_SPAN - Math.abs(u)) / HOLD_TAKES)) * (1 - turning) * f.on;
+        if (holds !== f.down) {
+          const along = f.off.dot(_holdGo), across = f.off.dot(_holdSide);
+          if (holds) { f.from[0] = along; f.from[1] = across; }
+          else if (going > 0.9 && turning === 0) { f.drift[0] += (f.from[0] - along - f.drift[0]) * 0.5; f.drift[1] += (f.from[1] - across - f.drift[1]) * 0.5; }
+        }
+        if (grip > 0) f.off.addScaledVector(_holdWay.copy(f.was).add(p).sub(_holdAt).sub(_holdBy), grip);
+        _holdWay.copy(_holdGo).multiplyScalar(f.drift[0] * HOLD_LANDS[hand ? 0 : 1]).addScaledVector(_holdSide, f.drift[1] * HOLD_WIDE);
+        f.off.lerp(_holdWay, (1 - grip) * (1 - Math.exp(-dt * pace * 0.75)));
+        if (f.off.length() > HOLD_REACH) f.off.setLength(HOLD_REACH);
+      }
+      f.down = holds;
+      f.was.copy(_holdAt).sub(p);
+      // Out from it
+      f.free = hand && zipWebOut(ent) && (ent.zip.side > 0 ? 0 : 1) === side ? 0 : live ? Math.min(1, f.free + dt / HOLD_TIME) : 1; // (the hand a web's coming from has let go)
+      const reached = _holdTo.copy(_holdAt).addScaledVector(f.off, H.on);
+      const from = wallFace(ent, reached, _holdN), on = H.on * f.free * (1 - smoothstep01((from - HOLD_FAR) / 0.3)); // (round a corner, not a face out of his reach)
+      share = on * (1 - 0.5 * clear);
+      f.on = on;
+      // (a hand that isn't laid flat on it needs room for its fingers)
+      const deep = hand ? PALM_DEEP + (1 - on) * HAND_LENGTH * Math.max(0, -_holdWay.subVectors(model.hands[side], _holdAt).normalize().dot(_holdN)) : BALL_DEEP;
+      let out = mix(from, deep + clear * (hand ? HOLD_CLEAR[0] * mix(C.lift, C.liftDown, down) : HOLD_CLEAR[1] * C.footLift), on);
+      if (out < deep) out = mix(out, deep, near);
+      const other = live && H.on > 0.5 ? Math.min(1, 4 * (1 - f.n.dot(_holdN))) * Math.exp(-dt * HOLD_EASE) : 0; // (from one face to the other)
+      _holdN.multiplyScalar(out - from).lerp(f.push, other);
+      f.push.copy(_holdN);
+      _holdTo.add(_holdN);
+      wallFace(ent, _holdAt, _holdN);
+      f.by.copy(_holdTo).sub(_holdAt).applyQuaternion(_holdBack);
+      // ...and how it's turned, flat to it
+      if (live && H.on > 0.5) _holdN.lerp(f.n, Math.exp(-dt * HOLD_EASE)).normalize();
+      f.n.copy(_holdN);
+      _holdInto.copy(_holdN).negate();
+      if (hand) {
+        readBone(rig, PERSON_BONES[ARM_BONES[side][1]], _holdQ, _holdWay);
+        _holdWay.subVectors(_holdTo, _holdWay).normalize().addScaledVector(_holdUp, 0.3);
+        layHand(side, _holdInto, _holdWay.addScaledVector(_holdN, -_holdWay.dot(_holdN)).normalize(), _holdQ);
+        f.turn.copy(_holdBack).multiply(_holdQ);
+      } else {
+        // (his toes up it and out, flat; his foot behind them, heel off it)
+        _holdWay.set(side === 0 ? 0.65 : -0.65, 0.75, 0).applyQuaternion(ent.bodyQuat);
+        _holdWay.addScaledVector(_holdN, -_holdWay.dot(_holdN)).normalize();
+        f.toes.copy(_holdBack).multiply(faceAlong(_holdN, _holdWay, _holdQ));
+        const c = Math.cos(FOOT_ON_WALL), sn = Math.sin(FOOT_ON_WALL);
+        _holdFace.copy(_holdN).multiplyScalar(c).addScaledVector(_holdWay, sn);
+        _holdWay.multiplyScalar(c).addScaledVector(_holdN, -sn);
+        f.turn.copy(_holdBack).multiply(faceAlong(_holdFace, _holdWay, _holdQ));
+      }
+      f.share = share;
+    } else {
+      // Off it: back into the pose
+      f.by.multiplyScalar(1 - ease);
+      f.share *= 1 - ease;
+      f.down = false;
+      _holdTo.copy(f.by).applyQuaternion(ent.bodyQuat).add(_holdAt);
+    }
+    if (hand) {
+      const laid = model.laid[side];
+      laid.share = f.share;
+      laid.turn.copy(ent.bodyQuat).multiply(f.turn);
+      readBone(rig, PERSON_BONES[ARM_BONES[side][0]], _holdQ, _holdFace);
+      readBone(rig, PERSON_BONES[ARM_BONES[side][1]], _holdQ, _holdWay);
+      // (a pose that swings his arm down right through the wall, hauling himself along it by a web, has its hand brought a
+      // long way back out of it: it goes round by his side, not squeezed past his shoulder)
+      const far = crawling ? smoothstep01((f.push.length() - 0.15) / 0.2) * (1 - smoothstep01(w.perchTurn)) : 0;
+      if (far > 0) {
+        _handTo.set(side === 0 ? 1 : -1, 0, 0).applyQuaternion(ent.bodyQuat);
+        _handOff.subVectors(_holdTo, _holdFace);
+        const past = _handOff.dot(_handTo);
+        _holdTo.addScaledVector(_handTo, HOLD_ROUND * far * smoothstep01(1 - Math.sqrt(Math.max(0, _handOff.lengthSq() - past * past)) / 0.5));
+      }
+      withinReach(_holdTo, _holdFace, _holdFace.distanceTo(_holdWay) + _holdWay.distanceTo(_holdAt), f.n, f.share);
+      // (his wrist isn't quite on the line from his elbow to his palm, which is what an arm's moved by)
+      for (let n = 0; n < 3; n++) moveHand(model, side, _handTo.copy(_holdTo).sub(wristOf(rig, side, _holdAt)).add(model.hands[side]));
+      // (his elbow goes out to his side with it)
+      if (far > 0) turnElbow(model, side, _handTo.set(side === 0 ? 0.5 : -0.5, -0.6, -0.8).applyQuaternion(ent.bodyQuat), far);
+    } else {
+      // (his ankle goes where that puts the ball of his foot)
+      readBone(rig, PERSON_BONES[LEG_BONES[side][2]], _holdQ, _holdFace);
+      _holdAt.sub(_holdFace).applyQuaternion(_holdWayQ.copy(_holdQ).invert());
+      _holdQ.slerp(_holdWayQ.copy(ent.bodyQuat).multiply(f.turn), f.share);
+      _holdToes.slerp(_holdWayQ.copy(ent.bodyQuat).multiply(f.toes), f.share);
+      _holdTo.sub(_holdAt.applyQuaternion(_holdQ));
+      readBone(rig, PERSON_BONES[LEG_BONES[side][0]], _holdWayQ, _holdAt);
+      readBone(rig, PERSON_BONES[LEG_BONES[side][1]], _holdWayQ, _holdWay);
+      withinReach(_holdTo, _holdAt, _holdAt.distanceTo(_holdWay) + _holdWay.distanceTo(_holdFace), f.n, f.share);
+      _holdTo.sub(_holdFace);
+      moveFoot(rig, side, _holdTo, _holdQ, _holdToes, 1);
+    }
+  }
+}
+// A foot's turn: `up` through the top of it, `ahead` to its toes (unit vectors, square to each other)
+function faceAlong(up, ahead, out) {
+  return out.setFromRotationMatrix(_holdM.makeBasis(_holdX.crossVectors(up, ahead), up, ahead));
+}
 // Lifts a whole arm, shoulder and all, `by` metres along `up`
 function shrug(model, i, up, by) {
   const a = model.rig.pose;
@@ -6561,10 +6753,11 @@ function updateSpiderManVisuals(ent, dt, active) {
   stepFeet(ent, model, dt);
   if (ent.stride.on > 0 && !ent.feet.still) placeStride(ent, model, dt); else ent.stride.was = false;
   for (let i = 0; i < 2; i++) { const f = ent.stride.feet[i]; readBone(model.rig, PERSON_BONES[LEG_BONES[i][2]], _legQ[0], f.at); f.set = true; }
+  holdWall(ent, model, dt);
   armsToWebs(ent, model, dt);
   layBack(ent, model, dt);
   shapeHands(ent, model, dt);
-  writeHeroBones(model.rig, model.waist, model.grips, model.matrices);
+  writeHeroBones(model.rig, model.waist, model.grips, model.matrices, model.laid);
   if (leaned) standFromHips(ent);
   takeOffForces(ent);
 
@@ -6683,6 +6876,8 @@ function updateSpiderManVisuals(ent, dt, active) {
 }
 
 export {
+  softReach,
+  wallFace,
   cadence, angleDiff, hardTurn, turnBend,
   HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, GROUND_JUMP, SETTLE_DOWN, changeGait, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, wallZipLift, SLING_DRAW, TRICKS, FLAIL_SHOWN, flailPose, feelLoad, feelWeb, moveBody, supple, passedOn, heldOn, tugRate,
   createSpiderManEntity, createSpiderManState, updateSpiderMan, updateSpiderManVisuals, resetSpiderMan,
