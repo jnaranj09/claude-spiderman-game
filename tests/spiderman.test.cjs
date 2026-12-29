@@ -2518,6 +2518,38 @@ test('jumping, he is off at once, but seen to push first, and then caught up; th
   assert.equal(ent.pushBelow, 0);
 });
 
+test('landing to a stop he comes down on both feet, stays on them, sinks and comes back up; the stick takes him out of it at once', () => {
+  const jump = (then, secs) => {
+    const controllers = world([]), ent = spiderEntity(0, 0, 0, 0);
+    step(controllers, ent, 0.3, {});
+    step(controllers, ent, 1 / 60, { up: true });
+    assert.ok(ent.hop.on && !ent.hop.ran, 'jumping, from standing');
+    while (ent.state === 'air') step(controllers, ent, 1 / 60, {});
+    assert.ok(!ent.hop.on && ent.settle.time >= 0 && ent.settle.hard > 0.5, 'landed, both feet down');
+    const from = ent.position.z;
+    step(controllers, ent, secs, then);
+    return [ent, ent.position.z - from];
+  };
+  const [stood, went] = jump({}, 0.2);
+  assert.ok(Math.hypot(stood.velocity.x, stood.velocity.z) < 0.05 && went < 0.7, `stopped over his feet, ${went} m on`);
+  assert.ok(stood.settle.time >= 0);
+  assert.equal(jump({}, 1.2)[0].settle.time, -1, 'and up again');
+  const [ran] = jump({ forward: 1 }, 0.1);
+  assert.equal(ran.settle.time, -1);
+  assert.ok(ran.velocity.length() > 1, 'off again');
+  // Off a run, the foot that's down pushes him up and the other knee leads; a web ends it
+  const controllers = world([]), ent = spiderEntity(0, 0, 0, 0);
+  step(controllers, ent, 1.5, { forward: 1 });
+  const down = stride.strideAt(ent.runPhase, 0) < 0.5 ? 0 : 1;
+  step(controllers, ent, 1 / 60, { forward: 1, up: true });
+  assert.ok(ent.hop.on && ent.hop.ran);
+  assert.ok(ent.hop.lead === (down === 0 ? -1 : 1) || Math.abs(stride.strideAt(ent.runPhase, down) - 0.5) < 0.1);
+  step(controllers, ent, 0.2, { forward: 1 });
+  ent.gliding = true;
+  step(controllers, ent, 1 / 60, { forward: 1 });
+  assert.equal(ent.hop.on, false);
+});
+
 test('on foot, a foot that is down stays where it is, at any pace, and his hips come down onto it running', () => {
   const G = spider.HERO_MOVES.gait, TURN = Math.PI * 2;
   for (const speed of [0.8, 1.4, 2.2, 2.8, 4, 6, 9, 13, 18]) {
@@ -2556,6 +2588,11 @@ test('coming down into a run he lands on the foot that is ahead, and strides on 
     ent.stride.feet[ahead].at.z = 0.3; ent.stride.feet[1 - ahead].at.z = -0.2;
     for (let i = 0; ent.state === 'air' && i < 200; i++) step(controllers, ent, 1 / 60, { forward: 1 });
     assert.equal(ent.state, 'ground');
-    assert.ok(stride.strideAt(ent.runPhase, ahead) < 0.06, `${stride.strideAt(ent.runPhase, ahead)}`);
+    // (that foot's step begins as he lands or a moment after: he takes a hard landing in quicker, shorter steps)
+    const at = stride.strideAt(ent.runPhase, ahead);
+    assert.ok(at < 0.06 || at > 0.88, `${at}`);
+    assert.ok(ent.stride.quick > 1.2, `${ent.stride.quick}`);
+    step(controllers, ent, 1.5, { forward: 1 });
+    assert.ok(ent.stride.quick < 1.02, 'and is soon back to his own');
   }
 });

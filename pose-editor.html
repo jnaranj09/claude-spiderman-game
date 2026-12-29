@@ -174,7 +174,7 @@
 <script type="module">
 import * as THREE from 'three/webgpu';
 import { pass, vec4 } from 'three/tsl';
-import { HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, createSpiderManEntity, updateSpiderManVisuals, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, SLING_DRAW, TRICKS, FLAIL_SHOWN, feelLoad, cadence } from './js/spiderman.js';
+import { HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, createSpiderManEntity, updateSpiderManVisuals, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, SLING_DRAW, TRICKS, FLAIL_SHOWN, feelLoad, cadence, GROUND_JUMP, SETTLE_DOWN } from './js/spiderman.js';
 import { LightingSystem } from './js/lighting.js';
 import { createPostProcessing } from './js/post-processing.js';
 
@@ -206,6 +206,12 @@ const onWeb = (style) => (ent, u, side) => {
 const inAir = (style) => (ent, u, side) => {
   ent.position.set(0, 1.2, 0); ent.state = 'air'; ent.airStyle = style; ent.nextSide = side;
   ent.velocity.set(0, -u, 16);
+};
+// (a jump off the ground is posed by how fast he's still going up)
+const JUMP_TIME = { label: 'Taking off to landing', min: -1, max: 1, fmt: (u) => (u < -0.4 ? 'taking off' : u > 0.4 ? 'coming down' : 'top') };
+const hopping = (ran) => (ent, u, side) => {
+  ent.position.set(0, 1.2, 0); ent.state = 'air'; ent.nextSide = side; ent.velocity.set(0, -u * GROUND_JUMP, ran ? 14 : 6);
+  Object.assign(ent.hop, { on: true, ran, lead: side }); ent.goesOn = ran ? 1 : 0;
 };
 const MOVES = [
   { id: 'gait', label: 'Walk & run', group: 'gait', time: { label: 'Stride', min: 0, max: 1, loop: true, fmt: (u) => `${Math.round(u * 100)}%`, period: (m) => TAU / cadence(m.pace) },
@@ -356,7 +362,14 @@ const MOVES = [
     time: { label: 'Rising to falling', min: -9, max: 9, fmt: (u) => (u < -1 ? 'rising' : u > 1 ? 'falling' : 'top') }, set: inAir('float'), air: 'float' },
   { id: 'airArrow', label: 'Between webs: arrow', poses: ['airArrow', 'airSpread'], at: [-9, 9], sided: true,
     time: { label: 'Rising to falling', min: -9, max: 9, fmt: (u) => (u < -1 ? 'rising' : u > 1 ? 'falling' : 'top') }, set: inAir('arrow'), air: 'arrow' },
-  { id: 'push', label: 'Pushing off (a jump, off a wall)', poses: ['airPush'], sided: true,
+  { id: 'jumprun', label: 'Jump: from a run', poses: ['jumpOff', 'jumpTop', 'jumpDown'], at: [-1, 0, 1], sided: true, time: JUMP_TIME, set: hopping(true),
+    note: 'Up off one foot with the other knee driven ahead of him, gathered in over the top, then the leg he’ll run on from reaching for the ground. The top is shared with the jump from standing.' },
+  { id: 'jumpstand', label: 'Jump: from standing', poses: ['jumpUp', 'jumpTop', 'jumpStop'], at: [-1, 0, 1], sided: true, time: JUMP_TIME, set: hopping(false),
+    note: 'Up off both feet, arms swung up, gathered in over the top, then both feet out ahead of him to stop on. He comes down this way from a run too, if you let the stick go. The top is shared with the jump from a run.' },
+  { id: 'landstop', label: 'Landing: to a stop', poses: ['landGive'], sided: true, from: 'fall',
+    set: (ent, u, side) => { Object.assign(ent.settle, { time: SETTLE_DOWN, hard: 1, lead: side }); },
+    note: 'As far down as he goes over both feet, landing from a full jump. In the game his feet stay where they landed, he takes this long to get here (about a sixth of a second) and half a second to push himself back up. A smaller drop goes only part of the way.' },
+  { id: 'push', label: 'Pushing off (off a wall)', poses: ['airPush'], sided: true,
     set: (ent, u, side) => { ent.position.set(0, 1.2, 0); ent.state = 'air'; ent.nextSide = side; ent.velocity.set(0, 9, 8); ent.pushed = 0.1; },
     note: 'The long line he makes for a moment as he pushes off, before he goes into how he carries himself in the air. In the game his knees bend first, with his feet still down.' },
   { id: 'land', label: 'About to land', poses: ['airLand'], sided: true,
@@ -407,6 +420,7 @@ const MOVES = [
 const POSE_LABEL = {
   stand: 'Standing', crouch: 'Start (undrawn)', slingBrace: 'Braced (drawn)', perch: 'Perch', brake: 'Brake', brakeRun: 'Skid', heroLanding: 'Knee and fist', wallPerch: 'Perched', wallZip: 'Reaching', wallZipPull: 'Hauled through',
   swingPumpDown: 'Going down', swingPumpUp: 'Going up', swingTuckDown: 'Knees coming up (down)', swingTuckUp: 'Crouch, web hand low (up)', swingStrideDown: 'Mid-step (down)', swingStrideUp: 'High kick (up)', swingLayoutDown: 'Arched, legs trailing (down)', swingLayoutUp: 'One knee up (up)',
+  jumpOff: 'Off one foot', jumpUp: 'Off both feet', jumpTop: 'Top: gathered in', jumpDown: 'Reaching, to run on', jumpStop: 'Feet ahead, to stop', landGive: 'Sunk over his feet',
   airPush: 'Pushing off', airLand: 'Feet reaching for the ground', airWall: 'Feet up to the wall', airReach: 'Rising: reach', airFloat: 'Top: float', airArrow: 'Arrow', airSpread: 'Falling: spread', diveSwan: 'Swan (slow)', diveDart: 'Dart (fast)',
   redirectWhirl: 'Spinning, drawn in', redirectOpen: 'Thrown open', sideYank: 'Hauled over', sideYankOut: 'Opening out', pullOverAim: 'Both arms up', pullOver: 'Knees up, over it',
   swingTurn: 'Pulled round', redirectAim: 'Throwing it', redirectBoth: 'On both webs', redirectSweep: 'Round on the new one',
@@ -741,7 +755,7 @@ function buildControls() {
   // (the crawl follows its own snap and settle, above, not the feel's)
   if (!move.crawl && !move.onWall) box.append(section('Feel of the motion', FEEL_ROWS.map((r) => tableRow(HERO_MOVES.feel, r)), false,
     'Applies to every move. Snap: how fast his joints get to a pose. Settle: below 1 they overshoot a little and settle, lower is bouncier. Both only show when the pose changes suddenly: on a swing or between webs press Play a whole swing; on a held pose, Replay into pose. Lean into turns and Head leads turns show with Turning on.'));
-  if (move.web || move.air || ['push', 'land', 'meetwall', 'hero', 'brake', 'skid', 'gait'].includes(move.id)) box.append(section('What the forces do to his body', BODY_ROWS.map((r) => tableRow(HERO_MOVES.body, r)), false,
+  if (move.web || move.air || ['push', 'jumprun', 'jumpstand', 'landstop', 'land', 'meetwall', 'hero', 'brake', 'skid', 'gait'].includes(move.id)) box.append(section('What the forces do to his body', BODY_ROWS.map((r) => tableRow(HERO_MOVES.body, r)), false,
     'What the swing does to him, on top of the poses: loose before the web is tight, jerked long as it catches, loose again as he lets go. It shows in the game and when you press Play a whole swing; a held pose is always exactly as you set it. Legs pulled in are held firm, legs stretched out go with the pull: Muscles sets how much. Weight is for his jumps, landings, setting off and stopping, in the game only. 100% is as it’s meant, 0% none of it.'));
 }
 function buildPoseKeys() {
@@ -843,6 +857,7 @@ function placeCamera(dt) {
 function resetEnt() {
   ent.state = 'ground'; ent.position.set(0, 0, 0); ent.velocity.set(0, 0, 0); ent.heading = 0; ent.crouch = 0; ent.speed = 0;
   ent.web.phase = 'none'; ent.web.climbHands = ent.web.climbStop = -1; ent.web.climbShare = 0; ent.zip.time = ent.zip.anim = -1; ent.flip = 1; ent.gliding = ent.diving = false; ent.landing = -1;
+  ent.hop.on = false; ent.settle.time = -1; ent.goesOn = 0;
   ent.landIn = ent.wallIn = ent.pushed = Infinity; ent.pushLag = ent.pushBelow = 0;
   ent.sling.phase = 'none'; ent.sling.draw = 0; ent.perch.on = ent.perch.going = false; ent.stickYaw = null;
   ent.turnPull = ent.turnBent = 0; ent.second.live = ent.second.on = ent.second.turning = ent.second.swapped = ent.second.whirl = false; ent.second.move = 'turn'; ent.second.share = ent.second.gone = 0;

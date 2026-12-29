@@ -31,9 +31,9 @@ function cadence(speed, G) {
 }
 
 // The stride at `speed`: how far he goes in one, how much of it a foot is down and how far he goes over it meanwhile, and
-// how much of a run it is (0: a walk)
-function strideFor(speed, G) {
-  const far = Math.max(1e-4, speed * TAU / cadence(speed, G));
+// how much of a run it is (0: a walk). `quick`: his legs going round that much quicker, on shorter strides
+function strideFor(speed, G, quick = 1) {
+  const far = Math.max(1e-4, speed * TAU / cadence(speed, G) / quick);
   const run = smooth((speed - 2) / 5);
   const longest = mix(0.84, 0.92, smooth((speed - 5) / 10));
   // (walking, a foot is down for six tenths of a stride, until his leg can't reach that far)

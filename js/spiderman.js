@@ -240,6 +240,9 @@ const SLING_STEP_LIFT = 0.075;    // m: how high the foot comes
 const SLING_STEP_AT = 0.13;       // m: how far a foot gets from where his pose wants it before it steps
 const SLING_STEP_APART = 0.17;    // m: how near the other foot it can come down, side to side
 const HERO_LANDING_FALL = 15 * KICK; // m/s: landing from a fall faster than this (a drop of 5 m or so), he lands on a knee and a fist
+const SETTLE_SPEED = 7.5;         // m/s: landing slower than this, with no more wanted of him, he stops on the spot where his feet come down...
+const SETTLE_FALL = 5;            // m/s: ...from more than a step down...
+const SETTLE_TIME = 0.85;         // s: ...and this long after he's up again
 const HERO_LANDING_HOLD = 0.6;    // s: and holds it this long (or until he's moving off)
 // The tricks he does between webs. Each is a little choreography: the poses he goes through (`pose`: [when, one of
 // HERO_MOVES.poses], `when` from 0 to 1, ready for the next web; 'from' is however he was as it began), and turns laid
@@ -307,7 +310,11 @@ const SWING_BOTH_SHARE = 0.4;    // and the share of those webs that he rides th
 const GAIT_SNAP = 19;            // how quickly his joints follow the walk and run cycle (the feel's Snap, if that's quicker): fixed, so a soft feel doesn't smooth his stride away
 const GAIT_SETTLE = 0.72;        // and the damping they follow it with
 const LANDING_SNAP = 17;         // and how quickly they give as he lands, which is a blow, not a change of pose...
+const LANDING_STEPS = 0.8;        // how much quicker his steps are as he lands running...
+const LANDING_STEPS_FADE = 3.2;  // 1/s: ...and how soon they're back to his own
 const LANDING_SHOCK = 0.3;       // ...for this long after it (s; longer down on a knee, or held back by his webs)
+const SETTLE_SNAP = 26;          // onto both feet and down over them...
+const HOP_SNAP = 15;             // and through the shapes of a jump off the ground
 const TRICK_SNAP = 20;           // and how quickly he goes from one shape of a trick to the next...
 const TRICK_CARRY = 0.3;         // (and how much of a trick's first turn he has from the start, off a web: the rest builds on what the swing itself gave him)
 const TRICK_EASE = 9;            // ...and, to begin with, into it
@@ -988,6 +995,9 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     freeTime: 0,    // s: with his hands free and nothing going on
     flown: -1, coast: 0.6, // s: since he let go of the last web; and how long he's been left between webs lately
     landIn: Infinity, wallIn: Infinity, wallOn: 0, // s: till he comes down, or meets a wall, as he's going; and how squarely
+    // Off the ground on his own legs: jumping, which knee leads (1 his left, -1 his right), whether he ran into it; whether
+    // he's going to run on as he lands (0 .. 1); and landing to a stop, s since he came down, how hard, and his braking (m/s²)
+    hop: { on: false, lead: 1, ran: false }, goesOn: 0, settle: { time: -1, hard: 0, brake: 0, lead: 1 },
     pushed: Infinity, pushFrom: 0, pushDip: 0, pushLag: 0, pushBelow: 0, // s: since he pushed off; from how high; how much he bends for it (0 .. 1), and m: how far behind himself that has him, at most and now
     impact: 0,      // how hard he has just come down, or been caught by his web (0 .. 1), for the follow camera to take up (see cameras.js)
     crouch: 0,
@@ -1002,7 +1012,7 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     plantLevel: 0,
     // (and his stride: how much of him's in it, how high it has his hips, where he's looking round a turn, and where each
     // foot is over where the stride alone would have it. See placeStride)
-    stride: { on: 0, hips: 0, look: 0, foot: 0, turned: 0, sunk: 0, was: false, lastShare: 0, speed: 0, last: null, feet: [0, 1].map(() => ({ set: false, down: false, x: 0, z: 0, yaw: 0, pitch: 0, toes: 0, rise: 0, at: new THREE.Vector3(), off: new THREE.Vector3() })) },
+    stride: { on: 0, hips: 0, look: 0, foot: 0, turned: 0, sunk: 0, quick: 1, quickWas: 1, low: 0, was: false, lastShare: 0, speed: 0, last: null, feet: [0, 1].map(() => ({ set: false, down: false, x: 0, z: 0, yaw: 0, pitch: 0, toes: 0, rise: 0, at: new THREE.Vector3(), off: new THREE.Vector3() })) },
     runPhase: 0,
     climbPhase: 0,
     bodyQuat: new THREE.Quaternion(),
@@ -1127,7 +1137,8 @@ function resetSpiderMan(ent) {
   releaseSplat(ent);
   dropSling(ent);
   dropBrake(ent);
-  ent.landing = -1;
+  ent.landing = ent.settle.time = -1;
+  ent.hop.on = false;
   ent.gliding = ent.diving = false;
   ent.webCooldown = 0;
   ent.crouch = 0;
@@ -2442,7 +2453,11 @@ function groundJump(ent) {
   ent.webCooldown = 0.12;
   ent.sling.wait = 0;
   ent.tookOff = true;
-  pushOff(ent, hs > WALK_SPEED ? 0.6 : 1);
+  // (running, he goes up off the foot that's down, the other knee driven up ahead of him; standing, off both)
+  const H = ent.hop;
+  H.on = true; H.ran = hs > WALK_SPEED;
+  H.lead = H.ran ? (strideAt(ent.runPhase, 0) < 0.5 ? -1 : 1) : -H.lead;
+  pushOff(ent, H.ran ? 0.6 : 1);
 }
 
 // The slingshot's web from one hand (s: 1 his left, -1 his right): a fan of rays ahead and out to that side, aimed
@@ -2906,7 +2921,7 @@ function updateSpiderMan(controllers, ent, dt) {
       // He sets off at a walk and breaks into a run: quickly up to walking pace, gently on from there to a jog, then
       // quickly again. A landing that needs no webs keeps its momentum for a moment, then settles into a run
       const gentle = target > along && along >= WALK_SPEED && along < JOG_SPEED;
-      const rate = gentle ? WALK_ACCEL : Math.abs(along) > RUN_SPEED ? 16 : 30;
+      const rate = ent.settle.time >= 0 && target < along ? ent.settle.brake : gentle ? WALK_ACCEL : Math.abs(along) > RUN_SPEED ? 16 : 30;
       along += Math.max(-rate * dt, Math.min(rate * dt, target - along));
     }
     v.set(fx * along, 0, fz * along);
@@ -2914,9 +2929,11 @@ function updateSpiderMan(controllers, ent, dt) {
     if (target > 0.1 && Math.hypot(_paceBefore.x, _paceBefore.z) < 0.2) {
       const back = (f) => (f.at.x - p.x) * fx + (f.at.z - p.z) * fz, [l, r] = ent.stride.feet;
       ent.stride.foot = l.set && r.set && Math.abs(back(l) - back(r)) > 0.03 ? (back(l) > back(r) ? 0 : 1) : 1 - ent.stride.foot;
-      ent.runPhase = phaseAt(0.25, ent.stride.foot);
+      // (and one well out ahead of him has more of its step to go)
+      const f = ent.stride.feet[ent.stride.foot];
+      ent.runPhase = phaseAt(f.set ? mix(0.25, 0.04, smoothstep01((back(f) - 0.08) / 0.16)) : 0.25, ent.stride.foot);
     }
-    if (target > 0.1 || Math.abs(along) > 0.5) ent.runPhase += dt * cadence(Math.abs(along));
+    if (target > 0.1 || Math.abs(along) > 0.5) ent.runPhase += dt * cadence(Math.abs(along)) * ent.stride.quick;
     p.x += v.x * dt;
     p.z += v.z * dt;
     const ground = groundAt(controllers, p.x, p.z, p.y);
@@ -3201,10 +3218,15 @@ function updateSpiderMan(controllers, ent, dt) {
         // (he comes down on the foot that's further ahead, and his stride goes on from there)
         const [l, r] = ent.stride.feet, front = Math.sin(ent.heading) * (l.at.x - r.at.x) + Math.cos(ent.heading) * (l.at.z - r.at.z);
         ent.stride.foot = Math.abs(front) > 0.02 ? (front > 0 ? 0 : 1) : 1 - ent.stride.foot;
-        ent.runPhase = phaseAt(0.01, ent.stride.foot);
+        // (running on out of a fall, he takes it in a few quick, low steps: at that pace a foot's down for no time at all,
+        // and one step would have him sinking in mid-air. The first comes down as he does, from where he had it)
+        ent.stride.quick = 1 + LANDING_STEPS * ent.crouch * smoothstep01((landed - WALK_SPEED) / 6);
+        ent.runPhase = phaseAt(mix(0.01, -0.09, smoothstep01((ent.stride.quick - 1) / 0.3)), ent.stride.foot);
         if (landed > BRAKE_MIN_SPEED) startBrake(ent, landed, runsOn(wantYaw, stickMag, v));
         // (a long drop without that much pace: down on a knee and a fist)
         else if (fallBefore < -HERO_LANDING_FALL) ent.landing = 0;
+        // (coming down to stop: onto both feet, held where they land, and he sinks over them: see settlePose)
+        else if (landed < SETTLE_SPEED && stickMag < 0.3 && fallBefore < -SETTLE_FALL) startSettle(ent, landed, -fallBefore, (l.at.x + r.at.x) * 0.5 - p.x, (l.at.z + r.at.z) * 0.5 - p.z);
       }
     }
   } else if (ent.state === 'whip') {
@@ -3637,6 +3659,15 @@ function updateSpiderMan(controllers, ent, dt) {
   // (and the webs that held him back as he landed only hold on the ground)
   if (ent.state !== 'ground' && ent.brake.time >= 0) dropBrake(ent);
   if (ent.state !== 'ground') perch.going = perch.on = false;
+  if (ent.settle.time >= 0) {
+    ent.settle.time += dt;
+    // (running on before he's up, he comes up out of it as he goes)
+    if (ent.state === 'ground' && stickMag > 0.12) ent.stride.low = SETTLE_LOW * settleShare(ent);
+    if (ent.state !== 'ground' || stickMag > 0.12 || ent.perch.going || ent.perch.on || ent.settle.time > SETTLE_TIME) ent.settle.time = -1;
+  }
+  ent.stride.quick = ent.state === 'ground' ? 1 + (ent.stride.quick - 1) * Math.exp(-dt * LANDING_STEPS_FADE) : 1;
+  ent.goesOn += ((stickMag > 0.3 ? 1 : 0) - ent.goesOn) * (1 - Math.exp(-dt * 14));
+  if (ent.state !== 'air' || web.phase !== 'none' || ent.gliding || ent.diving || ent.flip < 1 || zip.anim >= 0 || v.y < -1.25 * GROUND_JUMP) ent.hop.on = false;
   if (ent.landing >= 0) {
     ent.landing += dt;
     if (ent.state !== 'ground' || ent.landing > HERO_LANDING_HOLD || Math.hypot(v.x, v.z) > JOG_SPEED) ent.landing = -1;
@@ -3789,7 +3820,7 @@ function bump(x, half) {
 // loosely walking; running, elbows bent square and pumping, the chest turning against the hips
 const _step = {}, _leg = {}, _stepWas = {};
 function gaitPose(t, ent, speed, lean, standing = true) {
-  const G = HERO_MOVES.gait, S = strideFor(speed, G), run = S.run;
+  const G = HERO_MOVES.gait, S = strideFor(speed, G, ent.stride ? ent.stride.quick : 1), run = S.run;
   const move = Math.min(1, speed / 1.2);
   const walk = move * (1 - run);
   const stride = 0.8 + 0.2 * Math.min(1, speed / 13) + 0.12 * smoothstep01((speed - 12) / 7);
@@ -4028,6 +4059,25 @@ const HERO_MOVES = {
     // Just pushed off (a jump, off a wall, flung by the slingshot): one long line from his toes to the hand thrown up ahead
     airPush: { spine: [-0.16, -0.15, 0], neck: [-0.12, 0.1, 0], shL: [-2.35, 0, 0.4], elL: [-0.3, 0, 0], shR: [0.55, 0, -0.45], elR: [-0.4, 0, 0],
       hipL: [0.05, 0, 0.08], knL: [0.22, 0, 0], ftL: [0.8, 0, 0], hipR: [0.42, 0, -0.08], knR: [0.14, 0, 0], ftR: [0.85, 0, 0] },
+    // A jump off the ground (see hopPose), the left knee leading: off a run, up off his right leg, the left knee and the
+    // right arm driven up ahead...
+    jumpOff: { spine: [0.02, 0.22, 0], neck: [-0.1, -0.15, 0], shL: [0.75, 0, 0.42], elL: [-0.85, 0, 0], shR: [-1.75, 0, -0.3], elR: [-0.75, 0, 0],
+      hipL: [-1.35, 0, 0.06], knL: [1.45, 0, 0], ftL: [0.25, 0, 0], hipR: [0.42, 0, -0.04], knR: [0.12, 0, 0], ftR: [0.85, 0, 0] },
+    // ...or from standing, off both, both arms swung up...
+    jumpUp: { spine: [-0.12, 0, 0], neck: [-0.15, 0, 0], shL: [-2.05, 0, 0.55], elL: [-0.45, 0, 0], shR: [-1.85, 0, -0.6], elR: [-0.55, 0, 0],
+      hipL: [-0.12, 0, 0.1], knL: [0.2, 0, 0], ftL: [0.8, 0, 0], hipR: [0.12, 0, -0.1], knR: [0.15, 0, 0], ftR: [0.85, 0, 0] },
+    // ...gathered in over the top: that knee up, the other leg folded under him, one arm out ahead and one to the side...
+    jumpTop: { spine: [0.42, 0.12, 0], neck: [-0.2, -0.1, 0], shL: [-0.05, 0, 1.0], elL: [-0.45, 0, 0], shR: [-0.75, 0, -0.8], elR: [-0.5, 0, 0],
+      hipL: [-1.7, 0, 0.22], knL: [2.15, 0, 0], ftL: [0.45, 0, 0], hipR: [-0.6, 0, -0.18], knR: [1.6, 0, 0], ftR: [0.6, 0, 0] },
+    // ...and on the way down: the leg he'll run on from reaching for the ground, arms out wide, eyes on where he'll land...
+    jumpDown: { spine: [0.18, 0.08, 0], neck: [0.02, -0.05, 0], shL: [-0.1, 0, 1.15], elL: [-0.4, 0, 0], shR: [-0.35, 0, -1.1], elR: [-0.4, 0, 0],
+      hipL: [-0.85, 0, 0.08], knL: [0.5, 0, 0], ftL: [0.1, 0, 0], hipR: [0.05, 0, -0.08], knR: [0.95, 0, 0], ftR: [0.5, 0, 0] },
+    // ...or, to stop, both of them, out ahead of him
+    jumpStop: { spine: [0.32, 0.06, 0], neck: [-0.02, -0.05, 0], shL: [-0.2, 0, 1.15], elL: [-0.4, 0, 0], shR: [-0.4, 0, -1.1], elR: [-0.4, 0, 0],
+      hipL: [-1.1, 0, 0.17], knL: [0.75, 0, 0], ftL: [0.12, 0, 0], hipR: [-0.8, 0, -0.17], knR: [0.62, 0, 0], ftR: [0.2, 0, 0] },
+    // Landed, and sunk as far as he goes over both feet: folded forward, one arm out ahead low, the other out behind him
+    landGive: { spine: [0.62, 0.1, 0], neck: [-0.62, -0.08, 0], shL: [0.35, 0, 0.75], elL: [-0.55, 0, 0], shR: [-0.75, 0, -0.55], elR: [-0.6, 0, 0],
+      hipL: [-1.9, 0, 0.26], knL: [1.9, 0, 0], ftL: [-0.3, 0, 0], hipR: [-1.5, 0, -0.24], knR: [2.35, 0, 0], ftR: [-0.65, 0, 0], lean: [0.3, 0, 0] },
     // A dive as it begins: a swan dive, arms out wide, back arched, legs together...
     diveSwan: { spine: [-0.2, 0, 0], neck: [-0.5, 0, 0], shL: [0.15, 0, 1.4], elL: [-0.1, 0, 0], shR: [0.15, 0, -1.4], elR: [-0.1, 0, 0],
       hipL: [0.15, 0, 0.04], knL: [0.1, 0, 0], ftL: [0.7, 0, 0], hipR: [0.2, 0, -0.04], knR: [0.3, 0, 0], ftR: [0.7, 0, 0] },
@@ -4294,6 +4344,43 @@ function airPose(t, ent) {
   }
 }
 
+// A jump off the ground, from the way up to the way down, by how fast he's still going up: off his toes in one line, then
+// gathered in over the top, one knee up and his arms out, then opened again, legs reaching for the ground: the one that
+// comes down first ahead, if he'll run on, or both, out ahead of him to stop on
+function hopPose(t, ent) {
+  const H = ent.hop, P = HERO_MOVES.poses, up = Math.max(-1, Math.min(1, ent.velocity.y / GROUND_JUMP)), down = hopDown(up);
+  addPose(t, P.jumpTop, 1, H.lead);
+  overPose(t, H.ran ? P.jumpOff : P.jumpUp, hopOff(up), H.lead);
+  if (down <= 0) return;
+  overPose(t, P.jumpDown, down, H.lead);
+  overPose(t, P.jumpStop, down * (1 - hopOn(ent)), H.lead);
+}
+const hopOff = (up) => smoothstep01((up - 0.05) / 0.75), hopDown = (up) => smoothstep01((-0.02 - up) / 0.72);
+// (at any pace he runs on for a few steps, whatever's asked of him)
+const hopOn = (ent) => Math.max(ent.goesOn, smoothstep01((Math.hypot(ent.velocity.x, ent.velocity.z) - SETTLE_SPEED) / 2));
+// Come down to stop: his feet stay where they landed (see stepFeet), ahead of him, and he's stopped by the time he's over
+// them. He goes on down over them, folding at hips and knees, arms coming down after, and pushes himself back up
+function startSettle(ent, landed, fall, x, z) {
+  const T = ent.settle, ahead = Math.max(0.12, Math.min(0.55, x * Math.sin(ent.heading) + z * Math.cos(ent.heading)));
+  T.time = 0;
+  T.hard = Math.min(1, 0.2 + 0.8 * smoothstep01((fall - SETTLE_FALL * 0.6) / GROUND_JUMP));
+  T.brake = Math.max(30, Math.min(110, landed * landed / (2 * Math.max(0.1, ahead - 0.09))));
+  T.lead = ent.stride.foot === 0 ? 1 : -1;
+  ent.crouch = 0;
+}
+const SETTLE_DOWN = 0.17;        // s: how long he's going down...
+const SETTLE_UP = 0.55;          // ...and coming up;
+const SETTLE_LOW = 0.3;          // m: how far down he is at the bottom of it, as he runs on out of it
+const SETTLE_HOLD = 0.38;        // and how long his feet stay just where they landed
+function settleShare(ent) {
+  const T = ent.settle;
+  return T.time < 0 ? 0 : T.hard * (1 - smoothstep01((T.time - SETTLE_DOWN) / SETTLE_UP));
+}
+function settlePose(t, ent) {
+  gaitPose(t, ent, 0, STAND_LEAN);
+  overPose(t, HERO_MOVES.poses.landGive, settleShare(ent), ent.settle.lead);
+}
+
 // Coming off a push he's still in the long line of it, and he's ready for what he's about to hit before he hits it: his
 // feet are under him as he comes down, or up ahead of him for a wall
 function meetWhatsComing(t, ent) {
@@ -4468,6 +4555,8 @@ function targetPose(ent, t) {
     addPose(t, P.perch, 1);
   } else if (ent.state === 'ground' && ent.landing >= 0) {
     addPose(t, P.heroLanding, 1);
+  } else if (ent.settle.time >= 0) {
+    settlePose(t, ent);
   } else if (ent.state === 'ground') {
     gaitPose(t, ent, Math.hypot(v.x, v.z), STAND_LEAN + Math.sin(performance.now() * 0.002) * 0.02);
   } else if (ent.state === 'wallrun') {
@@ -4594,6 +4683,11 @@ function targetPose(ent, t) {
     balance(t, ent);
   } else if (ent.flip < 1) {
     trickPose(t, ent);
+  } else if (ent.hop.on) {
+    hopPose(t, ent);
+    balance(t, ent);
+    const wall = readyForWall(ent);
+    if (wall > 0) overPose(t, P.airWall, wall, ent.nextSide > 0 ? 1 : -1);
   } else {
     airPose(t, ent);
     balance(t, ent);
@@ -4716,7 +4810,8 @@ function bodyOrientation(ent, out) {
     const pitch = Math.max(-0.9, Math.min(0.5, Math.atan2(v.y, Math.max(h, 1)) * 0.55));
     const lean = zipping(ent) ? mix(HERO_MOVES.zip.leanStart, HERO_MOVES.zip.leanEnd, zipAlong(ent, 'flow'))
       : Math.max(-0.35, Math.min(0.95, AIR_LEAN * Math.min(1, h / 25) - Math.sin(pitch) * 0.8));
-    const ready = mix(mix(lean, 0.12, readyToLand(ent)), -0.4, readyForWall(ent));
+    const hop = ent.hop.on ? Math.max(-1, Math.min(1, v.y / GROUND_JUMP)) : 0;
+    const ready = mix(ent.hop.on ? mix(mix(0.16, ent.hop.ran ? 0.2 : 0.04, hopOff(hop)), 0.04, hopDown(hop)) : mix(lean, 0.12, readyToLand(ent)), -0.4, readyForWall(ent));
     _by.set(0, Math.cos(ready), 0).addScaledVector(_bz, Math.sin(ready));
     // On a web his up turns to the line of the web (facing his heading, square to it, so always along the arc),
     // eased in over the first half second; a web still flying out draws him a little towards it already
@@ -4963,7 +5058,7 @@ const STRIDE_APART = [0.085, 0.045]; // m: his feet to either side of his line, 
 const _stepQ = new THREE.Quaternion(), _stepToes = new THREE.Quaternion(), _stepAt = new THREE.Vector3(), _stepUp = new THREE.Vector3();
 function placeStride(ent, model, dt) {
   const R = ent.stride, rig = model.rig, p = ent.position, G = HERO_MOVES.gait;
-  const speed = Math.hypot(ent.velocity.x, ent.velocity.z), S = strideFor(speed, G), was = R.was ? strideFor(R.speed, G) : S, live = ent.body.idle <= 0.25;
+  const speed = Math.hypot(ent.velocity.x, ent.velocity.z), S = strideFor(speed, G, R.quick), was = R.was ? strideFor(R.speed, G, R.quickWas) : S, live = ent.body.idle <= 0.25;
   const fx = Math.sin(ent.heading), fz = Math.cos(ent.heading);
   // (leaning over into a turn, or back against stopping, his feet are out the other way from under him)
   _stepUp.set(0, 1, 0).applyQuaternion(ent.bodyQuat);
@@ -4981,7 +5076,7 @@ function placeStride(ent, model, dt) {
       if (f.off.length() > 1.2) f.off.set(0, 0, 0); // (put somewhere else altogether)
       f.down = false;
     }
-    f.off.y *= Math.exp(-dt * (f.off.y < 0 && !_step.down ? 40 : 16));
+    f.off.y *= Math.exp(-dt * (f.off.y < 0 && !_step.down ? 40 : ent.groundTime < 0.12 && ent.stride.quick > 1.1 ? 50 : 16));
     let rise = 0;
     if (live && _step.down) {
       if (!f.down) { f.down = true; f.x = x + fx * _step.flat + f.off.x; f.z = z + fz * _step.flat + f.off.z; }
@@ -5010,14 +5105,15 @@ function placeStride(ent, model, dt) {
       _stepToes.setFromAxisAngle(_legAxis, f.yaw).multiply(_legTurn.setFromAxisAngle(_legB, _step.toes)), Math.max(R.on, live ? R.turned : 0));
   }
   R.was = R.on > 0;
-  R.speed = speed;
+  R.speed = speed; R.quickWas = R.quick;
 }
 // How much of him's in his stride, and how far his legs have given under him to a landing
 function takeStride(ent, dt) {
   const R = ent.stride, going = ent.state === 'ground' ? ent.gaitShare : 0;
-  R.on = ent.state !== 'ground' || ent.brake.time >= 0 || ent.landing >= 0 || ent.perch.on ? 0 : ent.body.idle > 0.25 ? going : R.on + (going - R.on) * (1 - Math.exp(-dt * 22));
+  R.on = ent.state !== 'ground' || ent.brake.time >= 0 || ent.landing >= 0 || ent.settle.time >= 0 || ent.perch.on ? 0 : ent.body.idle > 0.25 ? going : R.on + (going - R.on) * (1 - Math.exp(-dt * 22));
   if (R.on < 0.004) R.on = 0;
-  R.sunk = _forced ? 0.3 * given(ent) * (ent.body.giveLegs ?? 1) : 0;
+  R.low *= Math.exp(-dt * 5.5);
+  R.sunk = _forced ? 0.42 * given(ent) * (ent.body.giveLegs ?? 1) + R.low : 0;
   const turning = ent.state === 'ground' ? Math.max(-0.55, Math.min(0.55, ent.turnRate * 0.16)) : 0;
   R.look += (turning - R.look) * (1 - Math.exp(-dt * 9));
 }
@@ -5028,7 +5124,7 @@ const _strideJoints = { spine: { x: 0, y: 0, z: 0 }, hipL: { x: 0, y: 0, z: 0 },
 function strideHips(ent, pelvis) {
   const on = ent.stride.on;
   if (on <= 0) return false;
-  const S = strideFor(Math.hypot(ent.velocity.x, ent.velocity.z), HERO_MOVES.gait), turn = armsAt(S, ent.runPhase), over = Math.cos(turn);
+  const S = strideFor(Math.hypot(ent.velocity.x, ent.velocity.z), HERO_MOVES.gait, ent.stride.quick), turn = armsAt(S, ent.runPhase), over = Math.cos(turn);
   _strideHips.y = -mix(0.1, 0.17, S.run) * Math.sin(turn) * on;
   _strideHips.z = -mix(0.055, 0.075, S.run) * over * on;
   _strideKeep.copy(ent.bodyQuat);
@@ -5146,7 +5242,7 @@ function moveFoot(rig, i, off, foot = null, toes = null, share = 1) {
 const STAND_STEP = { time: 0.2, lift: 0.05, at: 0.045, turned: 0.5 };
 const SLING_STEP = { time: SLING_STEP_TIME, lift: SLING_STEP_LIFT, at: SLING_STEP_AT, turned: Infinity };
 function standsStill(ent) {
-  return ent.state === 'ground' && ent.body.idle <= 0.25 && Math.hypot(ent.velocity.x, ent.velocity.z) < 0.05 && !ent.perch.on && !ent.perch.going && ent.brake.time < 0 && ent.landing < 0;
+  return ent.state === 'ground' && ent.body.idle <= 0.25 && (ent.settle.time >= 0 || Math.hypot(ent.velocity.x, ent.velocity.z) < 0.05) && !ent.perch.on && !ent.perch.going && ent.brake.time < 0 && ent.landing < 0;
 }
 function stepFeet(ent, model, dt) {
   const F = ent.feet, rig = model.rig, still = !F.stepping && standsStill(ent), step = still ? STAND_STEP : SLING_STEP;
@@ -5190,7 +5286,7 @@ function stepFeet(ent, model, dt) {
     F.since += dt;
     const far = F.each.map((f, i) => Math.max(Math.hypot(f.x - _ankles[i].x, f.z - _ankles[i].z), still ? Math.abs(angleDiff(f.yaw, ent.heading)) * step.at / step.turned : 0));
     const next = far[0] > far[1] ? 0 : 1;
-    if (F.since > SLING_STEP_GAP && far[next] > step.at) {
+    if (F.since > SLING_STEP_GAP && far[next] > step.at && !(ent.settle.time >= 0 && ent.settle.time < SETTLE_HOLD)) {
       const f = F.each[next];
       f.t = 0; f.fromX = f.x; f.fromZ = f.z; f.fromYaw = f.yaw;
     }
@@ -5216,7 +5312,7 @@ function stepFeet(ent, model, dt) {
       if (f.t >= 1) { f.t = -1; F.since = 0; }
     }
     if (still) {
-      const k = Math.exp(-dt * 14);
+      const k = Math.exp(-dt * (ent.settle.time >= 0 && ent.settle.time < SETTLE_DOWN ? 34 : 14));
       f.high *= k; f.pitch *= k; f.toes *= k;
       lift += f.high + rolled(f.pitch, _step).y - rolled(0, _leg).y;
       f.yaw = ent.heading + Math.max(-0.9, Math.min(0.9, angleDiff(f.yaw, ent.heading)));
@@ -6094,7 +6190,7 @@ function moveBody(ent, dt) {
     B.giveSpeed = (B.giveSpeed + (ent.crouch - B.give) * GIVE_RATE * GIVE_RATE * h) / (1 + 2 * 0.62 * GIVE_RATE * h);
     B.give += B.giveSpeed * h;
     B.giveLegs = (B.giveLegs ?? 1) + ((givesChest(ent) ? 0 : 1) - (B.giveLegs ?? 1)) * (1 - Math.exp(-h * 10));
-    const speeding = afoot ? (B.load.x * Math.sin(ent.heading) + B.load.z * Math.cos(ent.heading)) * F.weight : 0;
+    const speeding = afoot ? (ent.settle.time >= 0 ? 0.35 : 1) * (B.load.x * Math.sin(ent.heading) + B.load.z * Math.cos(ent.heading)) * F.weight : 0;
     const leaning = Math.max(-LEAN_MOST, Math.min(LEAN_MOST * 0.8, speeding * 0.3));
     B.leanSpeed = (B.leanSpeed + (leaning - B.lean) * LEAN_RATE * LEAN_RATE * h) / (1 + 2 * 0.6 * LEAN_RATE * h);
     B.lean += B.leanSpeed * h;
@@ -6307,7 +6403,9 @@ function updateSpiderManVisuals(ent, dt, active) {
   // (and so is a climb up the web: hands going one over the other three times a second)
   const climbSnap = swinging && web.phase === 'attached' ? HERO_MOVES.climb.snap * web.climbShare : 0;
   // (and what has to be there in time to be seen: the shock of a landing taken in his legs, the tuck of a somersault)
-  const sharp = ent.state === 'ground' && (ent.landing >= 0 || ent.brake.time >= 0 || ent.groundTime < LANDING_SHOCK) ? LANDING_SNAP
+  const sharp = ent.state === 'ground' && (ent.landing >= 0 || ent.brake.time >= 0 || (ent.groundTime < LANDING_SHOCK && ent.settle.time < 0)) ? LANDING_SNAP
+    : ent.settle.time >= 0 ? mix(SETTLE_SNAP, 11, smoothstep01((ent.settle.time - SETTLE_DOWN) / 0.2))
+    : ent.hop.on ? HOP_SNAP
     : ent.state === 'air' && ent.flip >= 1 && Math.max(pushing(ent), readyToLand(ent), readyForWall(ent)) > 0 ? mix(F.stiffness, LANDING_SNAP, Math.max(pushing(ent), readyToLand(ent), readyForWall(ent)))
     : ent.state === 'air' && ent.flip < 1 ? mix(TRICK_EASE, TRICK_SNAP, smoothstep01(ent.flip * ent.trickTime / 0.2)) : 0;
   // (and a crawl: a stride or two a second, followed at the crawl's own quickness and damping)
@@ -6386,6 +6484,8 @@ function updateSpiderManVisuals(ent, dt, active) {
   ent.footing = planted ? ent.footing + (1 - ent.footing) * (1 - Math.exp(-dt * 14)) : 0;
   if (planted) plantFeet(ent, model, ent.footing, dt);
   easeHips(ent, model, dt);
+  // (pushing off, he goes up on his toes: they push him up, not through the floor)
+  if (ent.hop.on && ent.pushed < PUSH_OFF + PUSH_CATCH) { const under = ent.pushFrom - lowestSole(model.rig, 0, 1, 0); if (under > 0) liftBody(model, 0, under, 0); }
   pullShoulder(ent, model);
   handsOnWeb(ent, model, dt);
   stepFeet(ent, model, dt);
@@ -6514,7 +6614,7 @@ function updateSpiderManVisuals(ent, dt, active) {
 
 export {
   cadence, angleDiff, hardTurn, turnBend,
-  HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, wallZipLift, SLING_DRAW, TRICKS, FLAIL_SHOWN, flailPose, feelLoad, feelWeb, moveBody, supple, passedOn, heldOn, tugRate,
+  HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, GROUND_JUMP, SETTLE_DOWN, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, wallZipLift, SLING_DRAW, TRICKS, FLAIL_SHOWN, flailPose, feelLoad, feelWeb, moveBody, supple, passedOn, heldOn, tugRate,
   createSpiderManEntity, createSpiderManState, updateSpiderMan, updateSpiderManVisuals, resetSpiderMan,
   perchOnRooftop, clipCameraToBuildings, findAnchor, rayBox, footprintContains
 };

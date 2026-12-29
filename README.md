@@ -285,7 +285,10 @@ up (`workHips`). A change of pose starts there and runs outwards, elbows and kne
 what's free of him balances (`balance`). **Off the web** the same goes for his own weight (`body.weight`): he looks half a second ahead (`lookAhead`) and gets
 his feet under him to land, or up ahead of him for a wall; his legs give to the landing and push back up; jumping, he leaves the ground
 at once, as the button asks, but is drawn bending and pushing with his feet still down for a tenth of a second (`jumpLag`; the camera waits with him); and he leans into
-setting off and back against stopping. **Landing fast** (over 22 m/s across the ground), he sticks a web from each hand to the floor behind him and they stop
+setting off and back against stopping. **Jumping** (`hopPose`), he goes up off the foot that's down with the other knee driven ahead, or off both from
+standing, gathers in over the top and opens again for the ground: the leg he'll run on from reaching, or both feet out ahead of him if you've
+let the stick go. Landing to a stop (`startSettle`, `settlePose`) his feet stay just where they land; he stops over them, sinks for a sixth of a second and pushes himself
+back up. Landing at a run he sinks onto the leading leg and comes up out of it over a few quick, short steps (`stride.quick`). **Landing fast** (over 22 m/s across the ground), he sticks a web from each hand to the floor behind him and they stop
 him within a few metres. With the stick held he isn't stopping: he turns side on and skids, one web out behind him from his
 trailing hand (`poses.brakeRun`), losing only what he has over a run, and the leg that trailed swings through into his first stride.
 **On foot** (`js/hero-stride.js`), a stride starts from the floor. A foot that's down stays where it came down, however he speeds up,
