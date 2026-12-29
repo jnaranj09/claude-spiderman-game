@@ -176,10 +176,11 @@ const GROUPS = [
   { id: 'waist', title: 'Waist & hips', zoom: [1.03, 0, 2], rows: [
     ['waistWidth', 'Waist width', 70, 130, 1, '%'],
     ['waistDepth', 'Waist front to back', 70, 130, 1, '%'],
+    ['belt', 'Sides at the belt', -4, 2, 0.1, 'cm'],
     ['hipWidth', 'Hip width', 80, 125, 1, '%'],
     ['hipDepth', 'Hip front to back', 75, 130, 1, '%'],
     ['buttocks', 'Buttocks', -3, 4, 0.1, 'cm']
-  ] },
+  ], note: 'Waist width is his narrowest part, just above the belt; Sides at the belt is the wider part right under it. The number is for each side: −1 cm takes 1 cm off the left and 1 cm off the right.' },
   { id: 'arms', title: 'Arms & hands', zoom: [1.15, 0.2, 2.1], rows: [
     ['upperArm', 'Upper arm', 65, 150, 1, '%'],
     ['elbow', 'Elbow', 70, 135, 1, '%'],
@@ -471,7 +472,7 @@ const PRESETS = [
   ['Nape', 'trunk', 1.535, 180, 0.06], ['Neck, side', 'trunk', 1.52, 95, 0.05], ['Throat', 'trunk', 1.5, 0, 0.05], ['Neck to shoulder', 'trunk', 1.475, 100, 0.06],
   ['Chest', 'trunk', 1.33, 35, 0.09], ['Breastbone', 'trunk', 1.32, 0, 0.07], ['Upper back', 'trunk', 1.39, 180, 0.09], ['Shoulder blade', 'trunk', 1.35, 145, 0.09], ['Ribs', 'trunk', 1.22, 90, 0.09], ['Back, side', 'trunk', 1.24, 130, 0.09],
   ['Lat, upper', 'trunk', 1.33, 108, 0.06], ['Lat, widest', 'trunk', 1.28, 108, 0.06], ['Lat, lower', 'trunk', 1.18, 112, 0.06],
-  ['Stomach', 'trunk', 1.12, 0, 0.09], ['Waist', 'trunk', 1.1, 90, 0.08], ['Waist, back', 'trunk', 1.1, 130, 0.08], ['Small of the back', 'trunk', 1.09, 180, 0.08], ['Hip', 'trunk', 0.97, 90, 0.09], ['Lower belly', 'trunk', 0.98, 0, 0.08], ['Buttock', 'trunk', 0.92, 155, 0.09],
+  ['Stomach', 'trunk', 1.12, 0, 0.09], ['Waist', 'trunk', 1.1, 90, 0.08], ['Waist, back', 'trunk', 1.1, 130, 0.08], ['Small of the back', 'trunk', 1.09, 180, 0.08], ['Belt, side', 'trunk', 1.04, 90, 0.07], ['Belt, back', 'trunk', 1.04, 135, 0.07], ['Hip', 'trunk', 0.97, 90, 0.09], ['Lower belly', 'trunk', 0.98, 0, 0.08], ['Buttock', 'trunk', 0.92, 155, 0.09],
   ['Chin', 'trunk', 1.555, 0, 0.045], ['Jaw', 'trunk', 1.575, 65, 0.05], ['Cheek', 'trunk', 1.63, 70, 0.06], ['Forehead', 'trunk', 1.71, 0, 0.07], ['Back of head', 'trunk', 1.67, 180, 0.08], ['Crown', 'trunk', 1.745, 180, 0.08]
 ];
 let raw = null; // his skin as sculpted: { at, out (which way it faces), index, skinIndex, skinWeight, once (one of each place) }

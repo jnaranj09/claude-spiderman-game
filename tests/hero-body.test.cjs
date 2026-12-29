@@ -90,6 +90,17 @@ test('the builder of his skin knows every setting of his shape that adds to it',
   for (const key in HERO_SHAPE_DEFAULT) if (HERO_SHAPE_DEFAULT[key] === 0) assert.ok(build.includes(`${key}: `), `${key} (without it every point comes out as no number at all)`);
 });
 
+test('his sides at the belt go in or out by themselves, both alike: not his waist, his hips or his chest', () => {
+  const { shapePoints, HERO_SHAPE_DEFAULT } = loadModule(readFileSync(join(__dirname, '../js/hero-shape.js'), 'utf8'), { globals: { Float32Array } });
+  const moved = (x, y) => {
+    const [a, b] = [0, -0.02].map((belt) => shapePoints(Float32Array.from([x, y, 0]), [0, 0, 0, 0], [1, 0, 0, 0], { ...HERO_SHAPE_DEFAULT, belt }, { arm: 1, leg: 0.16, root: 0.15 }));
+    return b[0] - a[0];
+  };
+  assert.ok(moved(0.12, 1.045) < -0.019, 'the belt goes in by what it says');
+  assert.ok(Math.abs(moved(0.12, 1.045) + moved(-0.12, 1.045)) < 1e-7, 'on both sides');
+  for (const y of [1.15, 0.94, 1.3]) assert.ok(Math.abs(moved(0.12, y)) < 0.0005 + 0.003 * (y === 0.94), `and he stays as he was at ${y}`);
+});
+
 test('his lats go in or out by themselves: the sides of his back, not his waist, his chest or his arms', () => {
   const { HERO_SHAPE_DEFAULT, shapePoints } = loadModule(readFileSync(join(__dirname, '../js/hero-shape.js'), 'utf8'), { globals: { Float32Array } });
   const go = (x, y, z, bone = 1) => {

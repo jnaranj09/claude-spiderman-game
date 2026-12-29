@@ -10,7 +10,7 @@ const HERO_SHAPE = {
   neckWidth: 0.94, neckDepth: 1, neckHeight: 0,
   shoulderWidth: 1, traps: -0.005, deltoids: 1,
   chestWidth: 1, chestDepth: 0.9, pecs: 0.004, lats: -0.011,
-  waistWidth: 0.96, waistDepth: 0.93, hipWidth: 0.98, hipDepth: 1, buttocks: -0.015,
+  waistWidth: 0.96, waistDepth: 0.93, belt: 0, hipWidth: 0.98, hipDepth: 1, buttocks: -0.015,
   upperArm: 1, elbow: 1, forearm: 1, wrist: 1, hand: 0.9,
   thigh: 1, knee: 1, calf: 1, ankle: 1, footLength: 0.87, footWidth: 0.9
 };
@@ -21,7 +21,7 @@ const HERO_POINTS = [
   [0.0833, 1.6402, 0.0184, -0.0038, 0.0001, -0.0001, 0.06]
 ];
 // (exactly as sculpted)
-const HERO_SHAPE_DEFAULT = Object.fromEntries(Object.keys(HERO_SHAPE).map((k) => [k, ['neckHeight', 'traps', 'pecs', 'lats', 'buttocks'].includes(k) ? 0 : 1]));
+const HERO_SHAPE_DEFAULT = Object.fromEntries(Object.keys(HERO_SHAPE).map((k) => [k, ['neckHeight', 'traps', 'pecs', 'lats', 'belt', 'buttocks'].includes(k) ? 0 : 1]));
 
 const ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // A value that goes smoothly through [where, value]...
@@ -78,6 +78,8 @@ function stretchPoints(at, bones, weights, S, { arm, leg, root }) {
     tz += S.pecs * hump(x - 0.08, 0.075) * hump(y - 1.35, 0.065) * ease(0.02, 0.08, z);
     // (his lats: the sides of his back, from under his arms down to his waist, in or out, and his ribs beside them. Not his chest)
     tx += S.lats * hump(y - 1.265, 0.06) * (x / 0.15) * ease(0.09, 0.02, z);
+    // (and his sides at the belt, over his hip bones: between what the waist's width moves and what the hips' does)
+    tx += S.belt * hump(y - 1.045, 0.05) * (x / 0.12);
     tz -= S.buttocks * hump(x - 0.075, 0.08) * hump(y - 0.92, 0.085) * ease(-0.02, -0.08, z);
     // An arm: out from the line down its middle
     let ax = x, ay = y, az = z;
