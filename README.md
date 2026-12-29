@@ -268,7 +268,10 @@ alone, so no setting can open it, and moves his shoulders', head's and fingers' 
 his steps and grips are measured to. The suit's every setting (colours, where red meets blue, webbing, spiders) is `SUIT_STYLE`, shaped live in
 `suit-editor.html` on his posed body under the game's own lighting and grade. His skeleton's 15 bones are posed by forward kinematics from joint
 angles that each move (swing, walk, run, crawl up, crawl down, zip, trick) eases between; his feet are then
-placed on the floor (or the wall) by moving the whole posed body. On foot he sets off at a walk and breaks into a run.
+placed on the floor (or the wall) by moving the whole posed body. On foot he either walks or runs, and
+all of him goes over from the one to the other together, in about a step (`changeGait`: his feet, hips, arms and back by one
+share, `ent.stride.run`): nobody moves at the paces between, so the stick has none (`paceOf`: a little way out it walks him,
+past there he jogs, and on up to a sprint). A jog is upright, with his elbows bent by his sides; the lean comes with the pace.
 Over all of that lies what the forces on him do to him (`moveBody`, set by `HERO_MOVES.body`). It comes from one number, the load he
 feels as the simulation moves him: nothing in free flight, two to four times his weight on a web. He's loose and
 gathered while the strand still hangs in a curve; as it snaps tight the pull runs down him, shoulder, hips, knees, feet,

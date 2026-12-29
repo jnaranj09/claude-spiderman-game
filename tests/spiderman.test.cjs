@@ -711,7 +711,7 @@ test('the wall crawl is two key poses and its own settings, all of them set from
   const climbed = () => {
     const controllers = world(tower());
     const ent = spiderEntity(0, 0, 0, Math.PI / 2);
-    step(controllers, ent, 2, { forward: 0.6 });
+    step(controllers, ent, 3, { forward: 0.6 });
     assert.equal(ent.state, 'wall');
     const y = ent.position.y, phase = ent.climbPhase;
     step(controllers, ent, 1, { forward: 1 });
@@ -2577,6 +2577,35 @@ test('on foot, a foot that is down stays where it is, at any pace, and his hips 
     else if (speed < 2) assert.ok(S.down > 0.5 && mid > between + 0.005, `walking, up over the leg he stands on ${at}`);
   }
   for (const foot of [0, 1]) assert.ok(Math.abs(stride.strideAt(stride.phaseAt(0.3, foot), foot) - 0.3) < 1e-9);
+});
+
+test('he walks or he jogs: all of him goes over from the one to the other together, in about a step', () => {
+  const steady = (forward) => { const controllers = world([]), ent = spiderEntity(0, 0, 0, 0); step(controllers, ent, 1.5, { forward }); return ent; };
+  const on = (controllers, ent, seconds, forward) => { for (let i = 0; i < Math.round(seconds * 60); i++) { step(controllers, ent, 1 / 60, { forward }); spider.changeGait(ent, 1 / 60); } };
+  const pace = (ent) => Math.hypot(ent.velocity.x, ent.velocity.z);
+  // The stick a little way out walks him, further and he jogs; there's no paces between
+  for (let stick = 0.15; stick <= 1; stick += 0.05) {
+    const speed = pace(steady(stick));
+    assert.ok(speed < 2 || speed > 3.4, `${speed.toFixed(1)} m/s at ${stick.toFixed(2)} of the stick is neither`);
+  }
+  // (and with it held just where the one goes over to the other he keeps to what he's doing)
+  { const controllers = world([]), ent = spiderEntity(0, 0, 0, 0); on(controllers, ent, 1, 0.42); assert.ok(pace(ent) < 2); on(controllers, ent, 1, 0.5); on(controllers, ent, 1, 0.42); assert.ok(pace(ent) > 3.4); }
+  assert.ok(pace(steady(0.2)) < pace(steady(0.4)) && pace(steady(0.5)) < pace(steady(0.8)) && Math.abs(pace(steady(1)) - 18) < 0.1);
+  const at = (speed, run) => stride.strideFor(speed, spider.HERO_MOVES.gait, 1, run);
+  assert.ok(at(1.9).run === 0 && at(3.4).run === 1);
+  // Pushed right out from standing, or on from a walk, he's into a jog within half a second, and never quicker than he can
+  for (const before of [0, 0.35]) {
+    const controllers = world([]), ent = spiderEntity(0, 0, 0, 0);
+    on(controllers, ent, before ? 1 : 0.2, before);
+    assert.ok(ent.stride.run < 0.01);
+    let last = pace(ent), most = 0;
+    for (let i = 0; i < 24; i++) { on(controllers, ent, 1 / 60, 0.5); most = Math.max(most, (pace(ent) - last) * 60); last = pace(ent); }
+    assert.ok(ent.stride.run > 0.85, `${ent.stride.run}`);
+    assert.ok(most < 20, `${most} m/s²`);
+    // (and back to a walk again)
+    on(controllers, ent, 0.7, 0.3);
+    assert.ok(ent.stride.run < 0.05 && pace(ent) < 2, `${ent.stride.run}`);
+  }
 });
 
 test('coming down into a run he lands on the foot that is ahead, and strides on from it', () => {
