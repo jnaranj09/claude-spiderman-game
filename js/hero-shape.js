@@ -9,10 +9,10 @@ const HERO_SHAPE = {
   headWidth: 1, headHeight: 1, headDepth: 1,
   neckWidth: 1, neckDepth: 1, neckHeight: 0,
   shoulderWidth: 1, traps: 0, deltoids: 1,
-  chestWidth: 1, chestDepth: 0.9, pecs: 0.004, lats: 0,
-  waistWidth: 1, waistDepth: 1, hipWidth: 1, hipDepth: 1, buttocks: 0,
-  upperArm: 1, elbow: 1, forearm: 1, wrist: 1, hand: 1,
-  thigh: 1, knee: 1, calf: 1, ankle: 1, footLength: 1, footWidth: 1
+  chestWidth: 1, chestDepth: 0.9, pecs: 0.004, lats: -0.011,
+  waistWidth: 0.96, waistDepth: 0.93, hipWidth: 0.98, hipDepth: 1, buttocks: -0.015,
+  upperArm: 1, elbow: 1, forearm: 1, wrist: 1, hand: 0.9,
+  thigh: 1, knee: 1, calf: 1, ankle: 1, footLength: 0.87, footWidth: 0.9
 };
 // Places on his skin pulled by hand (the editor's points), both sides alike:
 // [x, y, z (his left side, as sculpted), moved by x, y, z, how far round it the skin comes along] (m)

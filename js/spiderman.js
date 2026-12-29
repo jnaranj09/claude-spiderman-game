@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { ISLAND_BOUNDS, streetZ } from './city-config.js';
 import { PersonRig, createSpiderSuitMaterial, createInkOutlineMaterial, PERSON_BONES } from './pedestrians.js';
 import { HAND_NAMES, handShare, heroGeometry, heroJoints, heroSkeleton, writeHeroBones } from './hero-body.js';
-import { cadence as strideCadence, strideFor, strideAt, phaseAt, footAt, hipsAt, reach, armsAt, rolled } from './hero-stride.js';
+import { FOOT, BALL, cadence as strideCadence, strideFor, strideAt, phaseAt, footAt, hipsAt, reach, armsAt, rolled } from './hero-stride.js';
 
 // js/spiderman.js
 // Spider-Man: his own skinned body (hero-body.js) in a procedurally painted suit, posed by forward kinematics, and an
@@ -391,6 +391,7 @@ function buildSpiderManModel(scene) {
   const geometry = heroGeometry(); // (hero-body.js: one skin, for the rig's bones and those writeHeroBones adds)
   // An athletic build; no hair under the mask
   const rig = new PersonRig({ seed: 1, scale: 1.0, girth: 1.0, hair: 0, bind: heroJoints() });
+  FOOT.long = rig.bind[PERSON_BONES.TOE_L].z / BALL; // (as long as his feet are made: js/hero-shape.js)
   const { skeleton, matrices } = heroSkeleton(rig);
   const mesh = new THREE.SkinnedMesh(geometry, createSpiderSuitMaterial(null, 'paint'));
   mesh.name = 'SpiderMan';
@@ -5014,7 +5015,7 @@ function footLow(rig, i, nx, ny, nz) {
   let low = Infinity;
   _soleQ.set(a[o], a[o + 1], a[o + 2], a[o + 3]);
   for (let k = 0; k < 2; k++) {
-    _sole.set(ankle.x, 0, ankle.z + (k === 0 ? -0.07 : 0.2)).multiplyScalar(a[o + 7]).applyQuaternion(_soleQ);
+    _sole.set(ankle.x, 0, ankle.z + (k === 0 ? -0.07 : 0.2) * FOOT.long).multiplyScalar(a[o + 7]).applyQuaternion(_soleQ);
     low = Math.min(low, (_sole.x + a[o + 4]) * nx + (_sole.y + a[o + 5]) * ny + (_sole.z + a[o + 6]) * nz);
   }
   return low;

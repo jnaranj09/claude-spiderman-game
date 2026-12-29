@@ -28,7 +28,7 @@ const BUILD = {
   trunk: [[0.9, 0.88, 0.93], [1.0, 0.86, 0.91], [1.1, 0.87, 0.91], [1.2, 0.88, 0.91], [1.31, 0.87, 0.91], [1.43, 0.84, 0.91], [1.505, 0.84, 0.88]],
   arm: [[0.04, 0.8, 0.84], [0.16, 0.8, 0.82], [0.24, 0.82, 0.84], [0.3, 0.84, 0.86], [0.36, 0.8, 0.82], [0.45, 0.82, 0.84], [0.53, 0.9, 0.9]],
   leg: [[0.06, 0.92, 0.92], [0.22, 0.87, 0.88], [0.34, 0.87, 0.88], [0.42, 0.88, 0.9], [0.52, 0.88, 0.9], [0.65, 0.88, 0.9], [0.78, 0.94, 0.94]],
-  shoulderOut: 0, neckHeight: 0.006, traps: 0, pecs: 0, buttocks: 0,
+  shoulderOut: 0, neckHeight: 0.006, traps: 0, pecs: 0, lats: 0, buttocks: 0,
   headWidth: 0.97, headHeight: 1, headDepth: 1, hand: 0.95, footWidth: 0.92, footLength: 1
 };
 // The back of his neck, from his skull to his shoulders. It's to be one hollow, however far back his head's tipped, with no
@@ -209,6 +209,18 @@ const smoothed = (share, times) => {
   smoothed(shares.map((s, i) => toe(points[i], s)), 6);
   const near = neighbours(), front = points.map((p) => ease(0.09, 0.03, Math.abs(p[0])) * ease(0.82, 0.86, p[1]) * ease(1.0, 0.95, p[1]) * ease(0.0, 0.03, p[2]));
   for (let n = 0; n < 25; n++) points = points.map((p, i) => (front[i] ? p.map((x, q) => x + (near[i].reduce((t, j) => t + points[j][q], 0) / near[i].length - x) * 0.6 * front[i]) : p));
+}
+
+// The outside of his foot, one easy line from his heel to his toes: the knuckle of his little toe stood out of it, just
+// behind where the boot takes over. [how far ahead of his ankle, how far out his foot's edge was there, and is to be] (m)
+{
+  const EDGE = [[0, 0.0409, 0.0409], [0.02, 0.0446, 0.0441], [0.03, 0.0467, 0.0455], [0.04, 0.0491, 0.0467], [0.05, 0.0534, 0.0479], [0.06, 0.0576, 0.0488], [0.07, 0.061, 0.0495], [0.08, 0.0591, 0.0500], [0.09, 0.0565, 0.0502], [0.1, 0.0523, 0.0500], [0.11, 0.0494, 0.0492], [0.12, 0.048, 0.048]];
+  points = points.map((p, i) => {
+    const [u, h, f] = inLeg(p), t = Math.min(1, sum(shares[i], 'foot', 'ball') * 2) * ease(0.82, 0.87, h);
+    if (!t || u <= 0) return p;
+    const at = out(HIP, POSE.leg, [u * (1 + (between(EDGE.map(([d, was, now]) => [d, now / was]), f) - 1) * t), h, f]);
+    return [at[0] * Math.sign(p[0]), at[1], at[2]];
+  });
 }
 
 // ---- His arms: fullest by the armpit and thinner all the way to the elbow, as the artist's are: no belly under them when

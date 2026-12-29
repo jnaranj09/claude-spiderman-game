@@ -16,6 +16,7 @@ const LEG = (THIGH + SHIN) * 0.995;
 const BENT = 0.765;                  // (and as long as one gets that's swinging)
 const ANKLE = 0.08;                  // the ankle over the sole, how far behind it the heel is, and the ball of the foot ahead
 const HEEL = 0.07, BALL = 0.135;
+const FOOT = { long: 1 };             // (his foot's length, as a share of the one those are for)
 const TOUCH = 3.35;                  // where in his cycle (ent.runPhase) the left foot comes down
 const TAU = Math.PI * 2;
 
@@ -55,7 +56,7 @@ function phaseAt(u, foot) {
 // The ankle over a foot that's down, pitched by `pitch`: it rolls over its heel with its toes up, and over the ball of the
 // foot with its heel up. `z` is from where it is with the foot flat
 function rolled(pitch, out) {
-  const s = Math.sin(pitch), c = Math.cos(pitch), pivot = pitch > 0 ? -BALL : HEEL;
+  const s = Math.sin(pitch), c = Math.cos(pitch), pivot = (pitch > 0 ? -BALL : HEEL) * FOOT.long;
   out.z = pivot * c + ANKLE * s - pivot;
   out.y = ANKLE * c - pivot * s;
   return out;
@@ -153,4 +154,4 @@ function armsAt(S, phase) {
   return (strideAt(phase, 0) - mix(0.95, S.down + (1 - S.down) * 0.742, S.run)) * TAU + Math.PI / 2;
 }
 
-export { cadence, strideFor, strideAt, phaseAt, footAt, hipsAt, reach, rolled, armsAt };
+export { FOOT, BALL, cadence, strideFor, strideAt, phaseAt, footAt, hipsAt, reach, rolled, armsAt };

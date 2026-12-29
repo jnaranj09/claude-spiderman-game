@@ -68,6 +68,28 @@ test('no setting of the body editor can open his skin, and with none he is as sc
   }
 });
 
+test('the outside of his foot is one easy line, from his heel out to the ball of his foot and in to his toes', () => {
+  const read = (v) => [0, 1, 2].map((q) => bytes.readInt16LE(at(v) + q * 2) / 16000);
+  const edge = (z) => {
+    let far = 0;
+    for (let t = 0; t < corners; t += 3) for (let q = 0; q < 3; q++) {
+      const [a, b] = [read(index[t + q]), read(index[t + (q + 1) % 3])];
+      if (a[0] <= 0 || b[0] <= 0 || a[1] > 0.1 || b[1] > 0.1 || (a[2] < z) === (b[2] < z)) continue;
+      far = Math.max(far, a[0] + (b[0] - a[0]) * (z - a[2]) / (b[2] - a[2]));
+    }
+    return far;
+  };
+  const line = Array.from({ length: 13 }, (_, i) => edge(0.02 + i * 0.01));
+  for (let i = 1; i < line.length - 1; i++) assert.ok(line[i - 1] + line[i + 1] - 2 * line[i] < 0.0015, `it doesn't turn back out, ${(0.02 + i * 0.01).toFixed(2)} m ahead: ${line.map((x) => (x * 100).toFixed(1))}`);
+  assert.ok(Math.max(...line) - line[0] < 0.009, `${line.map((x) => (x * 100).toFixed(1))}`);
+});
+
+test('the builder of his skin knows every setting of his shape that adds to it', () => {
+  const { HERO_SHAPE_DEFAULT } = loadModule(readFileSync(join(__dirname, '../js/hero-shape.js'), 'utf8'), { globals: { Float32Array } });
+  const build = readFileSync(join(__dirname, '../tools/build-hero-body.mjs'), 'utf8').match(/^const BUILD = \{[\s\S]*?^\};/m)[0];
+  for (const key in HERO_SHAPE_DEFAULT) if (HERO_SHAPE_DEFAULT[key] === 0) assert.ok(build.includes(`${key}: `), `${key} (without it every point comes out as no number at all)`);
+});
+
 test('his lats go in or out by themselves: the sides of his back, not his waist, his chest or his arms', () => {
   const { HERO_SHAPE_DEFAULT, shapePoints } = loadModule(readFileSync(join(__dirname, '../js/hero-shape.js'), 'utf8'), { globals: { Float32Array } });
   const go = (x, y, z, bone = 1) => {

@@ -97,6 +97,7 @@ shapeHandJoints();
 function heroJoints() {
   const joints = heroBind({ armRoot: shapedShoulder(HERO_SHAPE, HERO_BODY.armRoot) });
   joints[BONE.HEAD].y += HERO_SHAPE.neckHeight;
+  for (const toe of [BONE.TOE_L, BONE.TOE_R]) joints[toe].z *= HERO_SHAPE.footLength; // (his toes bend where his foot now does)
   return joints;
 }
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
