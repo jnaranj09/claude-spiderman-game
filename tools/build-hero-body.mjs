@@ -200,12 +200,13 @@ const smoothed = (share, times) => {
   for (let n = 0; n < 25; n++) points = points.map((p, i) => (front[i] ? p.map((x, q) => x + (near[i].reduce((t, j) => t + points[j][q], 0) / near[i].length - x) * 0.6 * front[i]) : p));
 }
 
-// ---- His triceps: full from the armpit down to his elbow, where the artist's goes nearly straight, and no dip under his
-// shoulder on the outside of his arm; and on its inside the front of his shoulder swells out from the crease beside his
-// chest and runs on into his biceps, so that a reach is round there too: [how far down it, how much of its length, which way round it (0: outside, PI: under;
-// towards the front, positive), how much of the way round, by how much]
-for (const [h, long, turn, round, by] of [[0.15, 0.062, -2.75, 0.95, 0.011], [0.25, 0.036, -2.85, 0.9, 0.011], [0.15, 0.05, 0.1, 0.9, 0.018], [0.335, 0.045, 0, 0.8, -0.004],
-  [0.04, 0.06, 2.2, 1.1, 0.04], [0.13, 0.065, 2.8, 1.0, 0.034]]) {
+// ---- His arms: fullest by the armpit and thinner all the way to the elbow, as the artist's are: no belly under them when
+// they reach (his triceps drawn up behind, and in at the elbow), no dip under his shoulder on the outside, and on the
+// inside the front of his shoulder swells out from the crease beside his chest and runs on into his biceps: [how far down
+// the arm, how much of its length, which way round it (0: outside, PI: inside; towards the front, positive), how much of
+// the way round, by how much]
+for (const [h, long, turn, round, by] of [[0.12, 0.07, -2.0, 0.8, -0.016], [0.24, 0.045, -2.85, 0.9, -0.007], [0.15, 0.05, 0.1, 0.9, 0.018], [0.335, 0.045, 0, 0.8, -0.004],
+  [0.04, 0.06, 2.2, 1.1, 0.046], [0.14, 0.07, 2.8, 0.8, 0.03], [0.31, 0.045, 3.0, 0.9, -0.012]]) {
   points = points.map((p, i) => {
     const a = onArm(shares[i]);
     if (a < 0.02) return p;
