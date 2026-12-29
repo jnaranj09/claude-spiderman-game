@@ -71,11 +71,12 @@ length, turning all the way (`crawlRound`), with the camera setting off for the 
 top vaults onto the roof and crawling down to the street stands him up. The crawl is a stride between a key pose and
 its own mirror image (`crawlUp` climbing and sideways, `crawlDown` head first down, for now a copy of it, in `HERO_MOVES.poses`), with its speeds, stride and
 turn-over in `HERO_MOVES.crawl`, and its own `snap` and `settle` for how his joints follow the stride (the feel's
-springs are too soft for a cycle this quick: they left his hands going half as far as the poses reach). The poses
-say where along the wall his hands and feet go; how far out from it is worked out as he's drawn (`holdWall`): a palm that holds is
-flat on the wall's face, fingers up it, a foot is on its toes with its heel off, and the hand and foot on their way to the next hold
-are a little clear of it. A hold also stays where it was taken while he goes by it, and
-the hand goes back up the same straight line, not round in the arc an arm makes between two poses (`HOLD_WIDE`: how far out that line is), so nothing slides under his hands and nothing
+springs are too soft for a cycle this quick: they left his hands going half as far as the poses reach). Where his hands and feet
+go on the wall isn't the poses' (between two of them an arm swings round in an arc) but points of their own, in `HERO_MOVES.hold`: where a hand takes hold,
+just outside his head, where it lets go by his shoulder, where it passes on its way back up, and the same for his feet. `holdWall` puts them there as he's drawn: a palm that
+holds is flat on the wall's face, a foot is on its toes with its heel off, and the hand and foot on their way to the next hold are a little clear of it. A hold stays where it was
+taken while he goes by it; as it can't move out to his side, he shifts his weight over towards the hand that's reaching instead (`holdSway`). His hands point on up the wall
+with only a little of his forearm's lean (`HAND_LEAN`), his wrists giving as his elbows swing out, so nothing slides under his hands and nothing
 goes into the building, round corners, on a web's pull and into the perch too. All of it can
 be shaped in the moves editor (Wall crawl), where the wall goes by at his real speed, he turns over at the game's
 rate, and each crawl setting sets off its own demonstration as it's dragged. A **double click of the stick** while crawling turns him round to **perch on the wall**: his back to it,

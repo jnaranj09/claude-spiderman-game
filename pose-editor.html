@@ -942,9 +942,7 @@ function frame(now) {
     // (he turns to the way the slider says as he does in the game, and played, the wall goes by under him)
     const step = dt * (playing ? speed : 1);
     crawl.angle += (extras.crawlDir - crawl.angle) * (1 - Math.exp(-step * HERO_MOVES.crawl.turn));
-    // (his hands and feet hold on to it as it does: see holdWall in spiderman.js)
-    ent.hold.passed = null;
-    if (playing) { const [vx, vy] = crawlVelocity(); crawl.x += vx * step; crawl.y += vy * step; ent.hold.passed = [vx * step, vy * step]; }
+    if (playing) { const [vx, vy] = crawlVelocity(); crawl.x += vx * step; crawl.y += vy * step; }
     wallGrid.position.x = -(((crawl.x % 1) + 1) % 1);
     wallGrid.position.y = -(((crawl.y % 1) + 1) % 1);
   } else if (move.wallZip) {
@@ -1036,7 +1034,7 @@ const r4 = (v) => Math.round(v * 10000) / 10000;
 function rounded(moves) {
   const out = clone(moves);
   for (const name in out.poses) for (const joint in out.poses[name]) out.poses[name][joint] = out.poses[name][joint].map(r4);
-  for (const g of ['gait', 'tilt', 'wallRun', 'wallPerch', 'wallZip', 'swing', 'crawl', 'climb', 'zip', 'feel', 'body']) for (const k in out[g]) out[g][k] = r4(out[g][k]);
+  for (const g of ['gait', 'tilt', 'wallRun', 'wallPerch', 'wallZip', 'swing', 'crawl', 'hold', 'climb', 'zip', 'feel', 'body']) for (const k in out[g]) out[g][k] = r4(out[g][k]);
   return out;
 }
 let db = null;

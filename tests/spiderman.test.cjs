@@ -1533,6 +1533,37 @@ test('a hand on a wall is on whichever face of it is there, all the way round a 
   assert.ok(last > 0.54, 'and most of the way there');
 });
 
+test('crawling, his hands and feet go between their own points, still on the wall while they hold it, and his hands point on up it', () => {
+  const H = spider.HERO_MOVES.hold, stride = spider.HERO_MOVES.crawl.stride, at = (u, hand) => ({ ...spider.holdPath(u, hand, {}) });
+  for (const hand of [true, false]) {
+    const top = hand ? H.topY : H.footTop, low = hand ? H.lowY : H.footLow, span = spider.holdSpan(top, low);
+    assert.ok(Math.abs(at(-span, hand).up - top) < 1e-9 && Math.abs(at(span, hand).up - low) < 1e-9, 'takes hold at the one, lets go at the other');
+    let was = null;
+    for (let u = -Math.PI; u <= Math.PI + 1e-9; u += 0.01) {
+      const p = at(u, hand);
+      // (his hands go by how far over he is, his feet are put back by it)
+      const over = hand ? p.out + spider.holdSway(u + Math.PI) : p.out;
+      if (was) {
+        assert.ok(Math.hypot(p.up - was.up, p.out - was.out) < 0.02, 'never jumping');
+        if (p.onward === 0 && was.onward === 0) {
+          assert.ok(Math.abs(p.up - was.up + 0.01 / stride) < 1e-6, 'going by at the pace he climbs');
+          assert.ok(Math.abs(over - was.over) < 1e-6, 'and not out to his side');
+        }
+      }
+      was = { ...p, over };
+    }
+  }
+  assert.ok(Math.abs(at(Math.PI, true).out - H.backX) < 1e-9, 'and by its third point on the way back up');
+  let last = 0;
+  for (let a = 0; a <= Math.PI + 1e-9; a += 0.01) {
+    const lean = spider.handLean(a);
+    if (a < 1.2) assert.ok(lean <= 0.25 && lean <= a + 1e-9, 'only a little in towards him, however far his forearm is');
+    assert.ok(lean >= last - 1e-9 && lean - last < 0.03 && Math.abs(spider.handLean(-a) + lean) < 1e-9, 'evenly, the same on both sides');
+    last = lean;
+  }
+  assert.ok(Math.abs(last - Math.PI) < 0.02, 'but an arm hanging down has its hand down too');
+});
+
 test('round a corner of a wall, or from a run to a hold on it, nothing jumps: his place, his pace, which way he faces', () => {
   const controllers = world(tower());
   for (const way of [{ right: 1 }, { left: 1 }]) {
