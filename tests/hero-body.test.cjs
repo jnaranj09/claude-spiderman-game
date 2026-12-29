@@ -68,6 +68,18 @@ test('no setting of the body editor can open his skin, and with none he is as sc
   }
 });
 
+test('his lats go in or out by themselves: the sides of his back, not his waist, his chest or his arms', () => {
+  const { HERO_SHAPE_DEFAULT, shapePoints } = loadModule(readFileSync(join(__dirname, '../js/hero-shape.js'), 'utf8'), { globals: { Float32Array } });
+  const go = (x, y, z, bone = 1) => {
+    const [a, b] = [0, -0.02].map((lats) => shapePoints(Float32Array.from([x, y, z]), [bone, 0, 0, 0], [1, 0, 0, 0], { ...HERO_SHAPE_DEFAULT, lats }, { arm: 1, leg: 0.16, root: 0.15 }));
+    assert.ok(Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 1e-9);
+    return b[0] - a[0];
+  };
+  assert.ok(go(0.158, 1.27, -0.05) < -0.018 && go(0.158, 1.27, -0.05) > -0.024);
+  assert.ok(Math.abs(go(-0.158, 1.27, -0.05) + go(0.158, 1.27, -0.05)) < 1e-6, 'alike on both sides');
+  for (const at of [[0.11, 1.12, 0], [0.08, 1.33, 0.1], [0, 1.27, -0.1], [0.2, 1.3, -0.02, 3]]) assert.ok(Math.abs(go(...at)) < 1e-3, `${at}: ${go(...at)}`);
+});
+
 test('his shoulders go along with a reach, alike on both sides, and stay where they are for an arm that hangs', () => {
   const source = readFileSync(join(__dirname, '../js/hero-body.js'), 'utf8');
   const parts = [/^const smooth = .*$/m, /^const COLLARBONE = .*$/m, /^function collarbone\([\s\S]*?^}/m].map((r) => source.match(r)[0]);

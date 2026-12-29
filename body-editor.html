@@ -170,8 +170,9 @@ const GROUPS = [
   { id: 'chest', title: 'Chest & back', zoom: [1.3, 0, 2], rows: [
     ['chestWidth', 'Width', 80, 130, 1, '%'],
     ['chestDepth', 'Front to back', 75, 135, 1, '%'],
-    ['pecs', 'Chest muscle', -2, 4, 0.1, 'cm']
-  ] },
+    ['pecs', 'Chest muscle', -2, 4, 0.1, 'cm'],
+    ['lats', 'Lats (sides of the back)', -4, 2, 0.1, 'cm']
+  ], note: 'The lats run from under his arms down to his waist. The number is for each side: −1 cm takes 1 cm off the left and 1 cm off the right. Look at him from the back while you move it.' },
   { id: 'waist', title: 'Waist & hips', zoom: [1.03, 0, 2], rows: [
     ['waistWidth', 'Waist width', 70, 130, 1, '%'],
     ['waistDepth', 'Waist front to back', 70, 130, 1, '%'],
@@ -469,6 +470,7 @@ const PRESETS = [
   ['Knee', 'leg', 0.42, 90, 0.06], ['Back of knee', 'leg', 0.42, -90, 0.06], ['Calf', 'leg', 0.55, -90, 0.08], ['Calf, outside', 'leg', 0.54, 0, 0.07], ['Calf, inside', 'leg', 0.55, 180, 0.07], ['Shin', 'leg', 0.58, 90, 0.07], ['Ankle', 'leg', 0.77, 0, 0.05], ['Heel', 'leg', 0.86, -90, 0.05], ['Foot, top', 'leg', 0.84, 80, 0.05],
   ['Nape', 'trunk', 1.535, 180, 0.06], ['Neck, side', 'trunk', 1.52, 95, 0.05], ['Throat', 'trunk', 1.5, 0, 0.05], ['Neck to shoulder', 'trunk', 1.475, 100, 0.06],
   ['Chest', 'trunk', 1.33, 35, 0.09], ['Breastbone', 'trunk', 1.32, 0, 0.07], ['Upper back', 'trunk', 1.39, 180, 0.09], ['Shoulder blade', 'trunk', 1.35, 145, 0.09], ['Ribs', 'trunk', 1.22, 90, 0.09], ['Back, side', 'trunk', 1.24, 130, 0.09],
+  ['Lat, upper', 'trunk', 1.33, 108, 0.06], ['Lat, widest', 'trunk', 1.28, 108, 0.06], ['Lat, lower', 'trunk', 1.18, 112, 0.06],
   ['Stomach', 'trunk', 1.12, 0, 0.09], ['Waist', 'trunk', 1.1, 90, 0.08], ['Waist, back', 'trunk', 1.1, 130, 0.08], ['Small of the back', 'trunk', 1.09, 180, 0.08], ['Hip', 'trunk', 0.97, 90, 0.09], ['Lower belly', 'trunk', 0.98, 0, 0.08], ['Buttock', 'trunk', 0.92, 155, 0.09],
   ['Chin', 'trunk', 1.555, 0, 0.045], ['Jaw', 'trunk', 1.575, 65, 0.05], ['Cheek', 'trunk', 1.63, 70, 0.06], ['Forehead', 'trunk', 1.71, 0, 0.07], ['Back of head', 'trunk', 1.67, 180, 0.08], ['Crown', 'trunk', 1.745, 180, 0.08]
 ];
