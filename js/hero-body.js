@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { HERO_BODY, PERSON_BONES as BONE, WAIST_HELPER, heroBind } from './pedestrians.js';
 import { HERO_HAND, HERO_MESH, HERO_MESH_POSE } from './hero-mesh.js';
-import { HERO_POINTS, HERO_SHAPE, HERO_SHAPE_DEFAULT, pullPoints, shapePoints, shapedShoulder } from './hero-shape.js';
+import { HERO_POINTS, HERO_SCULPT, HERO_SHAPE, HERO_SHAPE_DEFAULT, movePoints, pullPoints, shapePoints, shapedShoulder, skinHalf, unpackMoves } from './hero-shape.js';
 
 // js/hero-body.js
 // Spider-Man's body: one skin, an artist's, made ours by tools/build-hero-body.mjs, on the city people's skeleton and 37 bones more.
@@ -292,26 +292,40 @@ function facing(at, index) {
 }
 // His skin put in the shape of HERO_SHAPE. (Its normals were taken from the sculpture itself, finer than its triangles
 // can tell: they're turned by as much as the triangles have)
-let sculpted = null;
+let sculpted = null, moves = null; // (moves: HERO_SCULPT's, unpacked)
+// ...as he was sculpted: his points (`at`), and the places on one half of them
+function heroSkin() {
+  heroGeometry();
+  if (!sculpted) keepSculpted();
+  return sculpted;
+}
+function keepSculpted() {
+  const at = shared.getAttribute('position').array.slice();
+  sculpted = { at, normals: shared.getAttribute('normal').array.slice(), facing: facing(at, shared.index.array), half: skinHalf(at) };
+}
 function shapeGeometry() {
   const position = shared.getAttribute('position'), normal = shared.getAttribute('normal'), index = shared.index.array;
   if (!sculpted) {
-    if (!HERO_POINTS.length && Object.keys(HERO_SHAPE).every((k) => HERO_SHAPE[k] === HERO_SHAPE_DEFAULT[k])) return;
-    sculpted = { at: position.array.slice(), normals: normal.array.slice(), facing: facing(position.array, index) };
+    if (!HERO_POINTS.length && !HERO_SCULPT.moves && Object.keys(HERO_SHAPE).every((k) => HERO_SHAPE[k] === HERO_SHAPE_DEFAULT[k])) return;
+    keepSculpted();
   }
   position.array.set(shapePoints(sculpted.at, shared.getAttribute('skinIndex').array, shared.getAttribute('skinWeight').array, HERO_SHAPE,
     { ...HERO_MESH_POSE, root: HERO_BODY.armRoot }));
   pullPoints(sculpted.at, position.array, HERO_POINTS);
+  if (!moves && HERO_SCULPT.moves) moves = unpackMoves(HERO_SCULPT.moves, sculpted.half.first.length);
+  if (moves) movePoints(sculpted.half, position.array, moves);
   const now = facing(position.array, index);
   for (let v = 0; v < position.count; v++) {
     _v.fromArray(sculpted.normals, v * 3).add(_t.fromArray(now, v * 3)).sub(_t.fromArray(sculpted.facing, v * 3)).normalize().toArray(normal.array, v * 3);
   }
   position.needsUpdate = normal.needsUpdate = true;
 }
-// Changes his shape (for the editor: whoever has him posed binds him again, with bindHero)
-function setHeroShape(shape, points = null) {
+// Changes his shape (for the editor: whoever has him posed binds him again, with bindHero). `by`: how far each place on half of
+// him is moved (see skinHalf)
+function setHeroShape(shape, points = null, by = null) {
   for (const key in HERO_SHAPE) if (Number.isFinite(shape[key])) HERO_SHAPE[key] = shape[key];
   if (points) HERO_POINTS.splice(0, HERO_POINTS.length, ...points);
+  if (by) moves = by;
   shapeHandJoints();
   if (shared) shapeGeometry();
 }
@@ -343,4 +357,4 @@ function bindHero(rig, skeleton) {
   rig.collarbone = collarbone;
 }
 
-export { HAND_NAMES, HANDS, HERO_BONES, bindHero, handShare, heroGeometry, heroJoints, heroSkeleton, layHand, setHeroShape, wristOf, writeHeroBones };
+export { HAND_NAMES, HANDS, HERO_BONES, bindHero, handShare, heroGeometry, heroJoints, heroSkeleton, heroSkin, layHand, setHeroShape, wristOf, writeHeroBones };

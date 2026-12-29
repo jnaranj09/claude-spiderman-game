@@ -20,6 +20,9 @@ const HERO_POINTS = [
   [0, 1.5499, 0.0782, 0, -0.0115, -0.0011, 0.045],
   [0.0833, 1.6402, 0.0184, -0.0038, 0.0001, -0.0001, 0.06]
 ];
+// His skin moved by hand, place by place (the editor's sculpting tools): how far each place on his left half goes, both sides
+// alike, packed by packMoves ('': nowhere)
+const HERO_SCULPT = { moves: '' };
 // (exactly as sculpted)
 const HERO_SHAPE_DEFAULT = Object.fromEntries(Object.keys(HERO_SHAPE).map((k) => [k, ['neckHeight', 'traps', 'pecs', 'lats', 'belt', 'buttocks'].includes(k) ? 0 : 1]));
 
@@ -124,4 +127,48 @@ function pullPoints(at, out, pulled) {
   return out;
 }
 
-export { HERO_POINTS, pullPoints, HERO_SHAPE, HERO_SHAPE_DEFAULT, shapePoints, shapedShoulder, stretchPoints };
+// The places on one half of his skin (`at`: as sculpted): for every point of it, which place it's at (`of`) and on which side
+// (1 his left, -1 his right); and the first point at each (`first`). Points in the same place, and both sides, share theirs, so
+// that whatever is done to a place his skin stays closed and he stays even
+function skinHalf(at) {
+  const n = at.length / 3, of = new Uint16Array(n), side = new Int8Array(n), first = [], seen = new Map();
+  for (let v = 0; v < n; v++) {
+    side[v] = at[v * 3] < 0 ? -1 : 1;
+    const key = `${at[v * 3] * side[v]},${at[v * 3 + 1]},${at[v * 3 + 2]}`;
+    if (!seen.has(key)) { seen.set(key, first.length); first.push(v); }
+    of[v] = seen.get(key);
+  }
+  return { of, side, first };
+}
+// Moves every place of `out` by its own `moves` (x out from his middle, y, z: m)
+function movePoints(half, out, moves) {
+  for (let v = 0; v < half.of.length; v++) {
+    const o = half.of[v] * 3;
+    out[v * 3] += moves[o] * half.side[v]; out[v * 3 + 1] += moves[o + 1]; out[v * 3 + 2] += moves[o + 2];
+  }
+  return out;
+}
+// ...as text and back: 0.02 mm to a step, two bytes each (runs of nothing are told by how long they are)
+const MOVE_STEP = 0.00002;
+function packMoves(moves) {
+  const words = [];
+  for (let i = 0; i < moves.length;) {
+    const v = Math.max(-32000, Math.min(32000, Math.round(moves[i] / MOVE_STEP)));
+    if (v) { words.push(v); i++; continue; }
+    let run = 0;
+    while (i < moves.length && run < 32767 && !Math.round(moves[i] / MOVE_STEP)) { run++; i++; }
+    if (i < moves.length) words.push(0, run);
+  }
+  return btoa(words.map((w) => String.fromCharCode(w & 255, (w >> 8) & 255)).join(''));
+}
+function unpackMoves(text, places) {
+  const out = new Float32Array(places * 3), bytes = atob(text);
+  for (let b = 0, i = 0; b + 1 < bytes.length && i < out.length; b += 2) {
+    const w = ((bytes.charCodeAt(b) | (bytes.charCodeAt(b + 1) << 8)) << 16) >> 16;
+    if (w) out[i++] = w * MOVE_STEP;
+    else { b += 2; i += bytes.charCodeAt(b) | (bytes.charCodeAt(b + 1) << 8); }
+  }
+  return out;
+}
+
+export { HERO_SCULPT, movePoints, packMoves, skinHalf, unpackMoves, HERO_POINTS, pullPoints, HERO_SHAPE, HERO_SHAPE_DEFAULT, shapePoints, shapedShoulder, stretchPoints };

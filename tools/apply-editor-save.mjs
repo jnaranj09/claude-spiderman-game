@@ -7,7 +7,7 @@
 // numbers are rewritten: the tables' comments and layout stay as they are.
 //   moves -> HERO_MOVES in js/spiderman.js (pose-editor.html)
 //   suit  -> SUIT_STYLE in js/pedestrians.js (suit-editor.html)
-//   body  -> HERO_SHAPE and HERO_POINTS in js/hero-shape.js (body-editor.html)
+//   body  -> HERO_SHAPE, HERO_POINTS and HERO_SCULPT in js/hero-shape.js (body-editor.html)
 import fs from 'node:fs';
 
 const [kind, file, ...flags] = process.argv.slice(2);
@@ -112,6 +112,12 @@ if (kind === 'moves') {
     });
     const now = `const HERO_POINTS = [\n${points.join(',\n')}${points.length ? '\n' : ''}];\n`;
     if (now !== src.slice(from, to)) { console.log(now); n++; if (write) fs.writeFileSync('js/hero-shape.js', src.slice(0, from) + now + src.slice(to)); }
+  }
+  if (typeof doc.sculpt === 'string') {
+    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(doc.sculpt) || doc.sculpt.length > 40000) throw new Error('not a sculpt');
+    const src = fs.readFileSync('js/hero-shape.js', 'utf8'), was = src.match(/const HERO_SCULPT = \{ moves: '([^']*)' \};/);
+    if (!was) throw new Error('no HERO_SCULPT');
+    if (was[1] !== doc.sculpt) { console.log(`sculpted: ${was[1].length} -> ${doc.sculpt.length} letters`); n++; if (write) fs.writeFileSync('js/hero-shape.js', src.replace(was[0], `const HERO_SCULPT = { moves: '${doc.sculpt}' };`)); }
   }
 } else {
   throw new Error('moves, suit or body?');

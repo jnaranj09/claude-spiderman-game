@@ -145,3 +145,18 @@ test('the back of his neck is his neck\'s: a setting for his hands does not move
   assert.equal(fill(0.1), 0);
   for (let a = 0; a < 1.5; a += 0.01) assert.ok(fill(a + 0.01) >= fill(a) && fill(a + 0.01) - fill(a) < 0.0015 && fill(a) < 0.03);
 });
+
+test('his skin sculpted by hand stays closed and even, and comes back from its text as it was', () => {
+  const { skinHalf, movePoints, packMoves, unpackMoves } = loadModule(readFileSync(join(__dirname, '../js/hero-shape.js'), 'utf8'), { globals: { Float32Array, Uint16Array, Int8Array, atob, btoa } });
+  // (his left, his right, the same place twice as at a seam, and his middle)
+  const at = Float32Array.from([0.1, 1, 0, -0.1, 1, 0, 0.1, 1, 0, 0, 1.2, 0.1, -0.3, 1.4, 0]), half = skinHalf(at);
+  assert.equal(half.first.length, 3);
+  const moves = Float32Array.from([0.02, -0.01, 0.03, 0, 0, 0.004, 0, 0, 0]), out = movePoints(half, at.slice(), moves), p = (v) => [...out.slice(v * 3, v * 3 + 3)];
+  assert.deepEqual(p(0), p(2), 'a seam stays shut');
+  assert.deepEqual(p(1), [-p(0)[0], p(0)[1], p(0)[2]], 'both sides alike');
+  assert.ok(p(3)[0] === 0 && p(3)[2] > 0.1);
+  assert.equal(packMoves(new Float32Array(9000)), '', 'nothing moved, nothing kept');
+  const many = Float32Array.from({ length: 9000 }, (_, i) => (i % 50 < 20 ? 0 : 0.12 * Math.sin(i))), back = unpackMoves(packMoves(many), 3000);
+  many.forEach((v, i) => assert.ok(Math.abs(v - back[i]) < 1.1e-5, `${i}: ${v} ${back[i]}`));
+  assert.ok(unpackMoves('', 3000).every((v) => v === 0));
+});

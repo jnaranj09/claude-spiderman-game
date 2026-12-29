@@ -39,9 +39,9 @@ function createHeroPreview() {
     rig.poseFK(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), P.pitch), new THREE.Vector3(0, P.pelvis, 0), P.j, [new THREE.Vector3(), new THREE.Vector3()]);
     writeHeroBones(rig, null, hands, matrices);
   }
-  // (HERO_SHAPE's settings and HERO_POINTS: see js/hero-shape.js)
-  function setShape(shape, points) {
-    setHeroShape(shape, points);
+  // (HERO_SHAPE's settings, HERO_POINTS, and how far each place is moved: see js/hero-shape.js)
+  function setShape(shape, points, by) {
+    setHeroShape(shape, points, by);
     rig.bind = heroJoints();
     bindHero(rig, skeleton);
     setPose(posed);

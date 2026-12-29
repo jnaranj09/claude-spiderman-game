@@ -1,94 +1,61 @@
 <meta charset="utf-8">
 <title>Spidey Body Editor</title>
-<meta name="claude:search" content="A 3D body editor for a web-slinging superhero game character. Drag points on his skin, or shape his neck, shoulders, waist, arms and legs live with sliders for width, height and muscle; turn him, try him in poses, compare with before, then save the shape or copy its code.">
+<meta name="claude:search" content="A 3D body sculpting editor for a web-slinging superhero game character. Grab his outline and drag to make any part wider or slimmer all the way round, pull, puff up, slim, smooth or restore his skin with a brush, set exact sizes with sliders, try him in poses, compare with before, then save the shape.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;500;600&display=swap">
 <style>
-  /* Layout: him in 3D, lit as in the game, beside a column of sliders by part; on a phone he stays in view above them.
-     Same night-rooftop look as the suit & lens editors. */
+  /* Layout: one screen that never scrolls: him, as big as fits, and under him (beside him where it's wide) one panel at a
+     time: sculpt, sizes, poses. Same night-rooftop look as the suit & lens editors. */
   :root {
-    --night: #0b1020;
-    --panel: #121a31;
-    --panel-2: #18223f;
-    --rule: #26335c;
-    --fg: #e9edf8;
-    --muted: #94a0c4;
-    --suit-red: #e0402e;
-    --suit-red-ink: #ff6a55;
-    --lens: #cfe4f6;
-    --ok: #59d18c;
-    --display: "Anton", "Impact", "Arial Narrow", sans-serif;
+    --night: #0b1020; --panel: #121a31; --panel-2: #1b264a; --rule: #2c3a69; --fg: #eef1fa; --muted: #a5b0d3;
+    --suit-red: #e0402e; --lens: #cfe4f6; --ok: #59d18c;
     --body: "Archivo", "Helvetica Neue", Arial, sans-serif;
-    --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
     color-scheme: dark;
   }
-  html, body { background: var(--night); color: var(--fg); }
-  body {
-    font-family: var(--body); font-size: 14px; line-height: 1.45;
-    padding-left: max(16px, env(safe-area-inset-left, 0px));
-    padding-right: max(16px, env(safe-area-inset-right, 0px));
-    padding-block: 16px 28px;
-  }
-  header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; max-width: 1180px; margin: 0 auto 14px; }
-  h1 { font-family: var(--display); font-weight: 400; font-size: clamp(26px, 4vw, 36px); letter-spacing: 0.02em; text-transform: uppercase; margin: 0; line-height: 1; }
-  h1 span { color: var(--suit-red); }
-  .lede { color: var(--muted); margin: 6px 0 0; max-width: 64ch; }
-  .lede a { color: var(--lens); }
-  .status { font-family: var(--mono); font-size: 12px; color: var(--muted); border: 1px solid var(--rule); border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
-  .status[data-state="ok"] { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--rule)); }
-  .status[data-state="warn"] { color: var(--suit-red-ink); border-color: color-mix(in srgb, var(--suit-red) 50%, var(--rule)); }
-
-  .bench { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-  @media (max-width: 820px) { .bench { grid-template-columns: minmax(0, 1fr); } }
-  .pane { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; min-width: 0; }
-  .viewer { position: sticky; top: 12px; }
-  .stage { position: relative; width: 100%; aspect-ratio: 4 / 5; max-width: 100%; background: #0e1530; touch-action: none; user-select: none; cursor: grab; overflow: hidden; }
-  .stage:active { cursor: grabbing; }
-  .stage #dots { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  * { box-sizing: border-box; min-width: 0; }
+  html, body { background: var(--night); color: var(--fg); margin: 0; }
+  body { font: 15px/1.4 var(--body); overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  main { height: 100vh; height: 100dvh; min-height: 540px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; max-width: 1240px; margin: 0 auto;
+    padding: 0 max(8px, env(safe-area-inset-right, 0px)) max(8px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px)); }
+  header { display: flex; align-items: center; gap: 6px; padding: 8px 0; }
+  h1 { font: 400 22px/1 "Anton", Impact, sans-serif; margin: 0; }
+  #status { flex: 1; color: var(--muted); font-size: 13px; line-height: 1.2; text-align: right; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  #status[data-state="ok"] { color: var(--ok); } #status[data-state="warn"] { color: #ff8a78; }
+  .stage { position: relative; background: #0e1530; border-radius: 10px; overflow: hidden; touch-action: none; }
   .stage canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; }
-  .toolbar { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--rule); align-items: center; }
-  .toolbar .lab { color: var(--muted); font-size: 12px; min-width: 40px; }
-
-  button, .file { font: 500 13px/1 var(--body); color: var(--fg); background: var(--panel-2); border: 1px solid var(--rule); border-radius: 7px; padding: 8px 11px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
-  button:hover, .file:hover { border-color: #3a4a80; }
-  button:focus-visible, .file:focus-within, input:focus-visible, summary:focus-visible { outline: 2px solid var(--lens); outline-offset: 2px; }
-  button[aria-pressed="true"] { background: color-mix(in srgb, var(--suit-red) 28%, var(--panel-2)); border-color: var(--suit-red); }
-  button:disabled { opacity: 0.45; cursor: default; }
-  button.primary { background: var(--suit-red); border-color: var(--suit-red); color: #fff; }
-  button.primary:hover { background: #ec5240; }
-  .file { position: relative; }
-  .file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-
-  .controls { display: grid; gap: 0; }
-  details { border-bottom: 1px solid var(--rule); }
-  details:last-child { border-bottom: 0; }
-  summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px; }
-  summary::-webkit-details-marker { display: none; }
-  summary h2 { font-family: var(--display); font-weight: 400; font-size: 16px; letter-spacing: 0.07em; text-transform: uppercase; margin: 0; }
-  summary .chev { color: var(--muted); transition: transform 0.15s; }
-  details[open] summary .chev { transform: rotate(90deg); }
-  .group { display: grid; gap: 9px; padding: 0 12px 14px; }
-  .row { display: grid; grid-template-columns: 108px minmax(0, 1fr) 62px; gap: 10px; align-items: center; }
-  .row label { color: var(--muted); font-size: 12.5px; line-height: 1.2; }
-  .row output { font-family: var(--mono); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
-  input[type="range"] { width: 100%; accent-color: var(--suit-red); }
-  .row output.changed { color: var(--suit-red-ink); }
-  .group-foot { display: flex; justify-content: flex-end; }
-  .group-foot button { font-size: 12px; padding: 6px 9px; }
-  .btns { display: flex; flex-wrap: wrap; gap: 8px; }
-  .note { color: var(--muted); font-size: 12px; margin: 0; }
-  textarea { width: 100%; min-height: 150px; resize: vertical; font: 12px/1.45 var(--mono); color: var(--fg); background: var(--night); border: 1px solid var(--rule); border-radius: 7px; padding: 10px; box-sizing: border-box; }
-  .err { color: var(--suit-red-ink); padding: 12px; margin: 0; }
-  @media (max-width: 820px) {
-    .viewer { top: 0; z-index: 2; }
-    .stage { aspect-ratio: auto; height: 42vh; }
-    .toolbar { flex-wrap: nowrap; overflow-x: auto; padding: 6px 8px; }
-    .toolbar button { flex: none; }
-    .toolbar .lab { display: none; }
+  #over { pointer-events: none; }
+  #read { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); background: rgba(11,16,32,.88); color: #fff; font-weight: 600; font-size: 15px; padding: 6px 12px; border-radius: 99px; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
+  .float { position: absolute; display: flex; gap: 6px; } .float button { background: rgba(18,26,49,.86); }
+  #views, #cmp { gap: 4px; } #views button, #cmp button { padding: 6px 9px; font-size: 13px; }
+  #views { left: 8px; bottom: 8px; } #acts { right: 8px; top: 8px; flex-direction: column; } #cmp { right: 8px; bottom: 8px; }
+  button { font: 500 14px/1.1 var(--body); color: var(--fg); background: var(--panel-2); border: 1px solid var(--rule); border-radius: 8px; min-height: 40px; padding: 6px 11px; cursor: pointer; touch-action: manipulation; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--lens); outline-offset: 2px; }
+  button[aria-pressed="true"], button[aria-selected="true"] { background: #fff; border-color: #fff; color: #0b1020; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.go { background: var(--suit-red); border-color: var(--suit-red); font-weight: 600; }
+  .panel { padding-top: 8px; display: grid; gap: 8px; align-content: start; }
+  .turn { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; color: var(--muted); }
+  .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .tab { display: grid; gap: 8px; align-content: start; height: 200px; overflow-y: auto; overscroll-behavior: contain; }
+  .tab[hidden] { display: none; }
+  .tools { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+  .tools button { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 54px; padding: 4px 0; font-size: 13px; }
+  .tools svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .hint { color: var(--muted); font-size: 14px; margin: 0; }
+  .row { display: grid; grid-template-columns: 104px minmax(0, 1fr) 62px; gap: 10px; align-items: center; min-height: 30px; }
+  .row label { color: var(--muted); font-size: 14px; line-height: 1.15; } .row output { text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; }
+  .row output.changed { color: #ff8a78; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  input[type="range"] { width: 100%; height: 28px; margin: 0; accent-color: var(--suit-red); touch-action: pan-y; }
+  textarea { width: 100%; min-height: 90px; font: 13px/1.4 ui-monospace, Menlo, monospace; user-select: text; -webkit-user-select: text; color: var(--fg); background: var(--night); border: 1px solid var(--rule); border-radius: 8px; padding: 8px; }
+  a { color: var(--lens); }
+  @media (min-width: 860px) {
+    main { grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); grid-template-rows: auto minmax(0, 1fr); column-gap: 14px; }
+    header { grid-column: 1 / -1; } .tab { height: auto; max-height: 70vh; } .panel { padding-top: 0; }
   }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 
 <script type="importmap">
@@ -103,52 +70,50 @@
 }
 </script>
 
-<header>
-  <div>
-    <h1>Spidey <span>Body</span> Editor</h1>
-    <p class="lede">Drag a dot to pull his skin, or tap him where there’s none to add one. Drag anywhere else to turn him, pinch to get closer, and try him in the poses. His skin is one piece, so nothing you do here can open a gap. His colours and webbing have the <a href="https://claude.ai/artifact/EBVTzcutwjvBfVSUS6DKFQ" target="_blank" rel="noopener">suit editor</a>.</p>
-  </div>
-  <span class="status" id="status" role="status">Loading him…</span>
-</header>
-
-<main class="bench">
-  <section class="pane viewer" aria-label="3D view">
-    <div class="stage" id="stage">
-      <canvas id="canvas" aria-hidden="true"></canvas>
-      <canvas id="dots" aria-hidden="true"></canvas>
-    </div>
-    <div class="toolbar" role="group" aria-label="View">
-      <span class="lab">View</span>
-      <button id="pointsBtn" aria-pressed="true">Points</button>
-      <button id="undoBtn" disabled>Undo</button>
-      <button data-view="front">Front</button>
-      <button data-view="three">¾</button>
-      <button data-view="side">Side</button>
-      <button data-view="back">Back</button>
-      <button data-view="whole" aria-pressed="true">Whole</button>
-      <button id="skinBtn" aria-pressed="false">Plain</button>
-      <button id="compareBtn">Hold: before</button>
-    </div>
-    <div class="toolbar" role="group" aria-label="Pose" id="poses"><span class="lab">Pose</span></div>
+<main>
+  <header><h1>Spidey body</h1><span id="status" role="status">Loading him…</span><button class="go" id="saveBtn" disabled>Save for Claude</button></header>
+  <section class="stage" id="stage" aria-label="Him in 3D">
+    <canvas id="canvas" aria-hidden="true"></canvas><canvas id="over" aria-hidden="true"></canvas>
+    <div id="read" role="status" hidden></div>
+    <div class="float" id="acts"><button id="undoBtn" disabled>Undo</button><button id="redoBtn" disabled>Redo</button></div>
+    <div class="float" id="views"><button data-view="front">Front</button><button data-view="side">Side</button><button data-view="back">Back</button><button data-view="whole">Whole</button></div>
+    <div class="float" id="cmp"><button id="compareBtn">Hold: before</button></div>
   </section>
-
-  <section class="pane controls" aria-label="Body settings" id="controls"></section>
+  <section class="panel" aria-label="Tools">
+    <label class="turn"><span>Turn him</span><input type="range" id="turn" min="-180" max="180" step="1" value="0"></label>
+    <div class="tabs" role="tablist"><button role="tab" data-tab="sculpt" aria-selected="true">Sculpt</button><button role="tab" data-tab="sizes" aria-selected="false">Exact sizes</button><button role="tab" data-tab="pose" aria-selected="false">Poses &amp; more</button></div>
+    <div class="tab" id="tab-sculpt">
+      <div class="tools" id="tools"></div>
+      <p class="hint" id="hint"></p>
+      <div class="two" id="round"><button data-round="edge" aria-pressed="true">This direction</button><button data-round="all" aria-pressed="false">All the way round</button></div>
+      <div class="row"><label for="area">Area</label><input type="range" id="area" min="1.5" max="22" step="0.5" value="9"><output id="o-area"></output></div>
+      <div class="row" id="forceRow"><label for="force">Strength</label><input type="range" id="force" min="5" max="100" step="5" value="45"><output id="o-force"></output></div>
+    </div>
+    <div class="tab" id="tab-sizes" hidden><div class="chips" id="groups"></div><div id="rows"></div></div>
+    <div class="tab" id="tab-pose" hidden>
+      <div class="chips" id="poses"></div>
+      <div class="chips"><button id="skinBtn" aria-pressed="false">Plain clay</button><button id="copyBtn">Copy code</button><button id="resetBtn">Start over from the game’s</button></div>
+      <p class="hint" id="saveNote">Save, then tell Claude “use my body” and it goes into the game. His colours and webbing have the <a href="https://claude.ai/artifact/EBVTzcutwjvBfVSUS6DKFQ" target="_blank" rel="noopener">suit editor</a>.</p>
+      <textarea id="code" readonly hidden aria-label="Body code"></textarea>
+    </div>
+  </section>
 </main>
 
 <script type="module">
 import * as THREE from 'three/webgpu';
 import { pass, vec4 } from 'three/tsl';
-import { HERO_POINTS, HERO_SHAPE_DEFAULT, HERO_SHAPE } from './js/hero-shape.js';
+import { HERO_POINTS, HERO_SCULPT, HERO_SHAPE_DEFAULT, HERO_SHAPE, packMoves, pullPoints, unpackMoves } from './js/hero-shape.js';
+import { heroSkin } from './js/hero-body.js';
 import { HERO_POSE_SET, createHeroPreview } from './js/hero-preview.js';
 import { LightingSystem } from './js/lighting.js';
 import { createPostProcessing } from './js/post-processing.js';
 
-const $ = (id) => document.getElementById(id);
+const $ = (id) => document.getElementById(id), all = (q) => document.querySelectorAll(q);
 const status = (text, state = '') => { $('status').textContent = text; $('status').dataset.state = state; };
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const r4 = (v) => Math.round(v * 10000) / 10000;
 
-// ---- The settings: what each control edits and how it reads -----------------------------------------------------
+// ---- Exact sizes: what each slider sets and how it reads --------------------------------------------------------------
 // [key, label, min, max, step, unit]: % of the size he was sculpted at, or cm added to it. `zoom`: what to look at (its
 // height, how far to his left) and from how far
 const GROUPS = [
@@ -201,136 +166,9 @@ const UNIT = {
   cm: { to: (v) => v * 100, from: (v) => v / 100, fmt: (v) => `${v > 0.04 ? '+' : ''}${v.toFixed(1)} cm` },
   '%': { to: (v) => v * 100, from: (v) => v / 100, fmt: (v) => `${Math.round(v)}%` }
 };
-const ROW_OF = Object.fromEntries(GROUPS.flatMap((g) => (g.rows || []).map((r) => [r[0], r])));
-const GAME_POINTS = clone(HERO_POINTS), GAME = clone(HERO_SHAPE); // (his shape in the game now: hold “before” to see it)
 
-// ---- State ----------------------------------------------------------------------------------------------------------
-let shape = clone(GAME);
-// (each: { name, at: where it was sculpted, by: moved by (m), reach, vertices: his skin's nearest there, left & right,
-// out: which way is out there, own: added here })
-let points = [];
-let chosen = null, editing = true;
-const past = [];
-const now = () => ({ shape: clone(shape), points: points.filter((p) => p.own || moved(p)).map((p) => ({ name: p.name, at: [...p.at], by: [...p.by], reach: p.reach, own: p.own })) });
-const moved = (p) => Math.hypot(...p.by) > 5e-5;
-const pulled = () => points.filter(moved).map((p) => [...p.at, ...p.by, p.reach].map(r4));
-function remember() { past.push(now()); if (past.length > 60) past.shift(); $('undoBtn').disabled = false; }
-function restore(s) {
-  shape = { ...clone(GAME), ...s.shape };
-  const name = chosen && chosen.name;
-  points = presetPoints();
-  for (const q of s.points || []) {
-    const p = !q.own && points.find((x) => x.name === q.name);
-    if (p) Object.assign(p, { at: [...q.at], by: [...q.by], reach: q.reach }); else points.push(makePoint(q.name, q.at, q.by, q.reach, true));
-  }
-  chosen = points.find((p) => p.name === name) || null;
-  showValues(); showPoint(); apply();
-}
-const DRAFT_KEY = 'spidey-shape-draft';
-function saveDraft() { try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...now(), at: Date.now() })); } catch (e) { /* storage off */ } }
-function loadDraft() { try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); return d && d.shape ? d : null; } catch (e) { return null; } }
-
-// ---- Controls ---------------------------------------------------------------------------------------------------------
-function buildControls() {
-  const root = $('controls');
-  const pts = document.createElement('details');
-  pts.open = true;
-  pts.id = 'pointBox';
-  pts.innerHTML = `<summary><h2>Points</h2><span class="chev" aria-hidden="true">›</span></summary>
-    <div class="group">
-      <p class="note" id="pointName"></p>
-      <div class="row"><label for="p-out">In / out</label><input type="range" id="p-out" min="-5" max="5" step="0.05"><output id="po-out" for="p-out"></output></div>
-      <div class="row"><label for="p-reach">Area it pulls</label><input type="range" id="p-reach" min="2" max="18" step="0.1"><output id="po-reach" for="p-reach"></output></div>
-      <div class="btns"><button id="p-back">Put it back</button><button id="p-all">Reset all points</button></div>
-      <p class="note">Both sides change alike, and a point moves his skin in every pose. Turn him so the edge you want to fix is his outline, then drag it.</p>
-    </div>`;
-  root.append(pts);
-  GROUPS.forEach((g, gi) => {
-    const det = document.createElement('details');
-    det.dataset.group = g.id;
-    det.addEventListener('toggle', () => {
-      if (!det.open) return;
-      document.querySelectorAll('[data-group]').forEach((d) => { if (d !== det) d.open = false; });
-      look(g);
-      // (on a phone, its sliders right under him)
-      if (started && matchMedia('(max-width: 820px)').matches) requestAnimationFrame(() => scrollTo({ top: scrollY + det.getBoundingClientRect().top - document.querySelector('.viewer').offsetHeight - 8 }));
-    });
-    const sum = document.createElement('summary');
-    sum.innerHTML = `<h2>${g.title}</h2><span class="chev" aria-hidden="true">›</span>`;
-    det.append(sum);
-    const box = document.createElement('div');
-    box.className = 'group';
-    (g.rows || []).forEach(([key, label, min, max, stepv, unit]) => {
-      const row = document.createElement('div');
-      row.className = 'row';
-      row.innerHTML = `<label for="s-${key}">${label}</label><input type="range" id="s-${key}" min="${min}" max="${max}" step="${stepv}"><output id="o-${key}" for="s-${key}"></output>`;
-      box.append(row);
-    });
-    if (g.note) { const n = document.createElement('p'); n.className = 'note'; n.textContent = g.note; box.append(n); }
-    const foot = document.createElement('div');
-    foot.className = 'group-foot';
-    foot.innerHTML = `<button data-reset="${g.id}">Reset ${g.title.toLowerCase()}</button>`;
-    box.append(foot);
-    det.append(box);
-    root.append(det);
-  });
-  const keep = document.createElement('details');
-  keep.open = true;
-  keep.innerHTML = `<summary><h2>Keep it</h2><span class="chev" aria-hidden="true">›</span></summary>
-    <div class="group">
-      <div class="btns">
-        <button class="primary" id="saveBtn" disabled>Save for Claude</button>
-        <button id="copyBtn">Copy code</button>
-        <button id="resetBtn">Reset everything</button>
-      </div>
-      <p class="note" id="saveNote">Save, then tell Claude “use my body” and it goes into the game.</p>
-      <textarea id="code" readonly hidden aria-label="Body code"></textarea>
-    </div>`;
-  root.append(keep);
-}
-
-function showValues() {
-  for (const [key, , , , , unit] of Object.values(ROW_OF)) {
-    const v = UNIT[unit].to(shape[key]);
-    $(`s-${key}`).value = v;
-    show(key, v, unit);
-  }
-}
-function show(key, v, unit) {
-  const o = $(`o-${key}`);
-  o.textContent = UNIT[unit].fmt(v);
-  o.classList.toggle('changed', Math.abs(shape[key] - GAME[key]) > 1e-6);
-}
-// (once a frame at most, however fast the slider goes)
-let queued = false;
-function apply() {
-  if (queued) return;
-  queued = true;
-  requestAnimationFrame(() => { queued = false; hero.setShape(shape, pulled()); skinned = null; dirty = true; });
-}
-
-function wireControls() {
-  for (const [key, , , , , unit] of Object.values(ROW_OF)) {
-    const el = $(`s-${key}`);
-    el.addEventListener('pointerdown', remember);
-    el.addEventListener('keydown', (e) => { if (e.key.startsWith('Arrow') && !e.repeat) remember(); });
-    el.addEventListener('input', () => {
-      shape[key] = r4(UNIT[unit].from(+el.value));
-      show(key, +el.value, unit);
-      apply(); saveDraft();
-    });
-  }
-  document.querySelectorAll('[data-reset]').forEach((b) => b.addEventListener('click', () => {
-    const g = GROUPS.find((x) => x.id === b.dataset.reset);
-    remember();
-    for (const [key] of g.rows) shape[key] = GAME[key];
-    showValues(); apply(); saveDraft();
-    status(`${g.title} back to the game’s`);
-  }));
-  $('resetBtn').addEventListener('click', () => { remember(); chosen = null; restore({ shape: GAME, points: gamePoints() }); saveDraft(); status('Everything back to the game’s'); });
-}
-
-// ---- 3D: the game's lighting, colour grade and his posed body ------------------------------------------------------
+// ---- What he is now: the sliders (`shape`), and how far each place on his skin has been moved by hand (`moves`: see skinHalf
+// in hero-shape.js: one half of him, the other follows) ------------------------------------------------------------------
 const scene = new THREE.Scene();
 const hero = createHeroPreview();
 scene.add(hero.group);
@@ -343,434 +181,460 @@ scene.add(ground);
 const street = new THREE.Mesh(new THREE.CylinderGeometry(22, 22, 60, 48, 1, true), new THREE.MeshStandardMaterial({ color: 0x5a6070, roughness: 0.9, side: THREE.BackSide }));
 street.position.y = 30;
 scene.add(street);
-const camera = new THREE.PerspectiveCamera(30, 4 / 5, 0.05, 2000);
-const orbit = { yaw: 0.5, pitch: -0.05, at: [0.98, 0, 4.2], near: 1, aside: [0, 0] }; // (near, aside: by two fingers, or the wheel)
-const WHOLE = [0.98, 0, 4.2];
-function look(g) {
-  orbit.at = g ? g.zoom : WHOLE;
-  orbit.near = 1; orbit.aside = [0, 0];
-  document.querySelector('[data-view="whole"]').setAttribute('aria-pressed', String(!g));
-  placeCamera();
+const skin = heroSkin(), half = skin.half, PLACES = half.first.length, geometry = hero.mesh.geometry;
+const attr = (n) => geometry.getAttribute(n), index = geometry.index.array, skinIndex = attr('skinIndex').array, skinWeight = attr('skinWeight').array;
+// (places pulled by the points of the editor before this one, as moves)
+function fromPoints(points, moves = new Float32Array(PLACES * 3)) {
+  const by = pullPoints(skin.at, new Float32Array(skin.at.length), points);
+  half.first.forEach((v, i) => { moves[i * 3] += by[v * 3] * half.side[v]; moves[i * 3 + 1] += by[v * 3 + 1]; moves[i * 3 + 2] += by[v * 3 + 2]; });
+  return moves;
 }
-const VIEWS = { front: 0, three: 0.6, side: 1.57, back: Math.PI };
+const GAME = clone(HERO_SHAPE), GAME_MOVES = fromPoints(clone(HERO_POINTS), unpackMoves(HERO_SCULPT.moves, PLACES)); // (as he is in the game: hold “before” to see it)
+let shape = clone(GAME), moves = GAME_MOVES.slice();
+const past = [], next = [];
+const now = () => ({ shape: clone(shape), moves: moves.slice() });
+const enable = () => { $('undoBtn').disabled = !past.length; $('redoBtn').disabled = !next.length; };
+function remember(was = now()) { past.push(was); if (past.length > 50) past.shift(); next.length = 0; enable(); }
+function put(s) { shape = { ...clone(GAME), ...s.shape }; moves = s.moves.slice(); showValues(); apply(); enable(); }
+// (what's kept or was saved, by this editor or the one with points)
+function read(d) {
+  const nums = (p) => Array.isArray(p) && p.length === 7 && p.every(Number.isFinite), points = (d.points || []).map((p) => (Array.isArray(p) ? p : [...(p.at || []), ...(p.by || []), p.reach])).filter(nums);
+  return { shape: d.shape, moves: fromPoints(points, typeof d.sculpt === 'string' ? unpackMoves(d.sculpt, PLACES) : new Float32Array(PLACES * 3)) };
+}
+const DRAFT_KEY = 'spidey-shape-draft';
+const kept = () => ({ shape: clone(shape), points: [], sculpt: packMoves(moves) });
+let draftIn = 0;
+function saveDraft() { clearTimeout(draftIn); draftIn = setTimeout(() => { try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...kept(), at: Date.now() })); } catch (e) { /* storage off */ } }, 250); }
+function loadDraft() { try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); return d && d.shape && d.points ? d : null; } catch (e) { return null; } }
+let queued = false, skinned = null, dirty = true;
+function applyNow() { hero.setShape(shape, [], moves); skinned = null; dirty = true; }
+function apply() { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; applyNow(); }); } }
+
+// Which part of him each place goes with: how much it's his arm, his hand, his leg, his foot (0 to 1)
+const part = { arm: new Float32Array(PLACES), hand: new Float32Array(PLACES), leg: new Float32Array(PLACES), foot: new Float32Array(PLACES) };
+half.first.forEach((v, i) => {
+  for (let q = 0; q < 4; q++) {
+    const b = skinIndex[v * 4 + q], w = skinWeight[v * 4 + q];
+    if ((b >= 3 && b <= 6) || b === 18 || b === 19 || (b >= 47 && b <= 50)) part.arm[i] += w;
+    else if (b >= 25 && b <= 46) { part.arm[i] += w; part.hand[i] += w; } else if (b === 15 || b === 16) part.arm[i] += w * 0.5;
+    else if (b === 7 || b === 8 || b === 11 || b === 12 || b === 20 || b === 21) part.leg[i] += w;
+    else if (b === 9 || b === 10 || b === 13 || b === 14) { part.leg[i] += w; part.foot[i] += w; } else if (b === 22 || b === 23) part.leg[i] += w * 0.5;
+  }
+});
+// The places next to each, for smoothing (points of his whole skin, so that the middle of him has both its sides)
+const beside = (() => {
+  const near = Array.from({ length: PLACES }, () => new Map());
+  for (let t = 0; t < index.length; t += 3) for (let q = 0; q < 3; q++) {
+    const a = index[t + q];
+    for (const b of [index[t + (q + 1) % 3], index[t + (q + 2) % 3]]) near[half.of[a]].set(`${half.of[b]},${half.side[b] * half.side[a]}`, [b, half.side[a]]);
+  }
+  return near.map((m) => [...m.values()]);
+})();
+
+// ---- Him on the screen ------------------------------------------------------------------------------------------------------
+const camera = new THREE.PerspectiveCamera(30, 4 / 5, 0.05, 2000);
+const WHOLE = [0.84, 0, 4.15], VIEWS = { front: 0, side: Math.PI / 2, back: Math.PI };
+const orbit = { yaw: 0, pitch: -0.03, at: WHOLE, near: 1, aside: [0, 0] }; // (near, aside: by two fingers, or the wheel)
+let pose = 'out', renderer, pipeline, settleUntil = 0;
+function look(g) { orbit.at = g ? g.zoom : WHOLE; orbit.near = 1; orbit.aside = [0, 0]; placeCamera(); }
+const distance = () => orbit.at[2] * Math.max(1, 0.62 / camera.aspect);
 function placeCamera() {
-  const [y, x, dist] = orbit.at;
-  // (raised arms in frame; and back a little where the view's narrow or he's crouched under it)
-  const lift = orbit.at === WHOLE && (pose === 'up' || pose === 'swing') ? 0.15 : 0, low = pose === 'crouch' && orbit.at !== WHOLE ? 0.62 : 1;
-  const d = dist * orbit.near * Math.max(1, 0.8 / camera.aspect), h = (y + lift) * low;
+  const [y, x] = orbit.at, d = distance() * orbit.near;
+  // (raised arms in frame; and crouched he's lower)
+  const lift = orbit.at === WHOLE && (pose === 'up' || pose === 'swing') ? 0.15 : 0, low = pose === 'crouch' && orbit.at !== WHOLE ? 0.62 : 1, h = (y + lift) * low;
   camera.position.set(x + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * d, Math.max(0.05, h - Math.sin(orbit.pitch) * d), Math.cos(orbit.yaw) * Math.cos(orbit.pitch) * d);
   camera.lookAt(x, h, 0);
   camera.translateX(orbit.aside[0]); camera.translateY(orbit.aside[1]);
   camera.updateMatrixWorld();
+  $('turn').value = Math.round(Math.atan2(Math.sin(orbit.yaw), Math.cos(orbit.yaw)) * 180 / Math.PI);
   dirty = true;
 }
-let pose = 'stand';
-let renderer, lighting, grade, pipeline;
-let dirty = true;
-let time = 'midday';
-
-// (the lighting bakes its sky reflections over a few frames after a change: keep drawing for a moment)
-let settleUntil = 0;
-function settle(ms = 2000) { settleUntil = performance.now() + ms; }
-function frame() {
-  if ((dirty || performance.now() < settleUntil) && pipeline) { dirty = false; pipeline.render(); drawDots(); }
-  requestAnimationFrame(frame);
-}
 function size() {
-  if (!renderer) return;
-  const b = $('stage').getBoundingClientRect();
+  const b = $('stage').getBoundingClientRect(), ratio = Math.min(2, devicePixelRatio || 1);
+  if (!renderer || b.width < 2 || b.height < 2) return;
   renderer.setSize(b.width, b.height, false);
-  const ratio = Math.min(2, devicePixelRatio || 1);
-  $('dots').width = Math.round(b.width * ratio); $('dots').height = Math.round(b.height * ratio);
-  camera.aspect = b.width / Math.max(1, b.height);
-  camera.updateProjectionMatrix();
-  placeCamera();
+  $('over').width = Math.round(b.width * ratio); $('over').height = Math.round(b.height * ratio);
+  camera.aspect = b.width / b.height; camera.updateProjectionMatrix(); placeCamera();
 }
-
-function setPressed(sel, attr, value) { document.querySelectorAll(sel).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset[attr] === value))); }
-function wireView() {
-  const bar = $('poses');
-  for (const [name, P] of Object.entries(HERO_POSE_SET)) {
-    const b = document.createElement('button');
-    b.dataset.pose = name;
-    b.textContent = P.label;
-    b.setAttribute('aria-pressed', String(name === pose));
-    b.addEventListener('click', () => { pose = name; setPressed('[data-pose]', 'pose', pose); hero.setPose(pose); skinned = null; placeCamera(); });
-    bar.append(b);
-  }
-  document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
-    const v = b.dataset.view;
-    if (v === 'whole') { document.querySelectorAll('[data-group]').forEach((d) => { d.open = false; }); look(null); } else { orbit.yaw = VIEWS[v]; orbit.pitch = -0.05; }
-    placeCamera();
-  }));
-  $('skinBtn').addEventListener('click', () => {
-    const plain = hero.mesh.material !== clay;
-    if (plain) suit = hero.mesh.material;
-    hero.mesh.material = plain ? clay : suit;
-    $('skinBtn').setAttribute('aria-pressed', String(plain));
-    dirty = true;
-  });
-  const before = (on) => { hero.setShape(on ? GAME : shape, on ? GAME_POINTS : pulled()); skinned = null; dirty = true; };
-  $('compareBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); $('compareBtn').setPointerCapture(e.pointerId); before(true); });
-  ['pointerup', 'pointercancel'].forEach((t) => $('compareBtn').addEventListener(t, () => before(false)));
-  $('compareBtn').addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) before(true); });
-  $('compareBtn').addEventListener('keyup', () => before(false));
-  $('compareBtn').addEventListener('contextmenu', (e) => e.preventDefault());
-  let drag = null, two = null;
-  // Closer or further about a place on the stage (px), and moved across it
-  const closer = (by, x, y, dx = 0, dy = 0) => {
-    const b = $('stage').getBoundingClientRect(), near = Math.min(1.6, Math.max(0.1, orbit.near * by)), across = 2 * orbit.at[2] * Math.max(1, 0.8 / camera.aspect) * Math.tan(camera.fov * Math.PI / 360) / b.height;
-    const [u, v] = [x - b.left - b.width / 2, b.height / 2 - (y - b.top)];
-    orbit.aside[0] += (u * (orbit.near - near) - dx * near) * across; orbit.aside[1] += (v * (orbit.near - near) + dy * near) * across;
-    orbit.aside = orbit.aside.map((a) => Math.max(-1.3, Math.min(1.3, a)));
-    orbit.near = near;
-    placeCamera();
-  };
-  const down = new Map(), spread = () => { const [p, q] = [...down.values()]; return { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, d: Math.hypot(p.x - q.x, p.y - q.y) }; };
-  $('stage').addEventListener('wheel', (ev) => { ev.preventDefault(); closer(Math.exp(ev.deltaY * 0.0012), ev.clientX, ev.clientY); }, { passive: false });
-  ['pointerup', 'pointercancel'].forEach((t) => $('stage').addEventListener(t, (ev) => { down.delete(ev.pointerId); if (down.size < 2) two = null; }));
-  $('stage').addEventListener('pointerdown', (ev) => {
-    down.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-    if (down.size === 2) { if (!(drag && drag.point && drag.point.started)) { drag = null; two = spread(); } $('stage').setPointerCapture(ev.pointerId); return; }
-    if (drag) return;
-    const p = editing ? dotAt(ev) : null;
-    drag = { x: ev.clientX, y: ev.clientY, yaw: orbit.yaw, pitch: orbit.pitch, id: ev.pointerId, point: p && startPull(p) };
-    if (p) choose(p.p);
-    $('stage').setPointerCapture(ev.pointerId);
-  });
-  $('stage').addEventListener('pointermove', (ev) => {
-    if (down.has(ev.pointerId)) down.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-    if (two && down.size === 2) { const s = spread(); closer(two.d / Math.max(20, s.d), s.x, s.y, s.x - two.x, s.y - two.y); two = s; return; }
-    if (!drag || drag.id !== ev.pointerId) return;
-    if (drag.point) { pull(drag, ev); return; }
-    orbit.yaw = drag.yaw - (ev.clientX - drag.x) * 0.008;
-    orbit.pitch = Math.max(-1.1, Math.min(0.9, drag.pitch - (ev.clientY - drag.y) * 0.006));
-    placeCamera();
-  });
-  $('stage').addEventListener('pointerup', (ev) => {
-    if (!drag || drag.id !== ev.pointerId) return;
-    if (!drag.point && Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < 6) tap(ev);
-    if (drag.point && drag.point.started) saveDraft();
-    drag = null;
-    dirty = true;
-  });
-  $('stage').addEventListener('pointercancel', () => { drag = null; });
-  $('pointsBtn').addEventListener('click', () => { editing = !editing; $('pointsBtn').setAttribute('aria-pressed', String(editing)); dirty = true; });
-  $('undoBtn').addEventListener('click', () => { const s = past.pop(); if (s) { restore(s); saveDraft(); status('Undone'); } $('undoBtn').disabled = !past.length; });
-}
-
-// ---- Points on his skin ------------------------------------------------------------------------------------------------
-// Where they are to begin with: [name, on his 'arm' | 'leg' | 'trunk', how far down it (or how high he is there), which way
-// round it (deg: for an arm 0 is its outside, 180 the side by his body, 90 its front; for a leg 0 its outside, 90 its
-// front; for his trunk 0 the front, 90 his left, 180 the back), how far the skin comes along]
-const PRESETS = [
-  ['Shoulder, outside', 'arm', 0.05, 10, 0.075], ['Shoulder, front', 'arm', 0.05, 85, 0.07], ['Shoulder, back', 'arm', 0.05, -80, 0.07],
-  ['Outer arm', 'arm', 0.15, 0, 0.065], ['Biceps', 'arm', 0.17, 110, 0.065], ['Triceps', 'arm', 0.15, -115, 0.075], ['Triceps, lower', 'arm', 0.23, -120, 0.06], ['Inner arm', 'arm', 0.17, 180, 0.06],
-  ['Elbow', 'arm', 0.29, -130, 0.05], ['Elbow, inside', 'arm', 0.29, 80, 0.05], ['Forearm, outside', 'arm', 0.36, 0, 0.06], ['Forearm, inside', 'arm', 0.36, 170, 0.06], ['Forearm, front', 'arm', 0.37, 90, 0.06], ['Forearm, back', 'arm', 0.37, -90, 0.06], ['Wrist', 'arm', 0.5, 0, 0.045],
-  ['Outer thigh', 'leg', 0.16, 0, 0.1], ['Front of thigh', 'leg', 0.2, 90, 0.1], ['Back of thigh', 'leg', 0.22, -90, 0.1], ['Inner thigh', 'leg', 0.2, 180, 0.08], ['Lower thigh, outside', 'leg', 0.32, 0, 0.08],
-  ['Knee', 'leg', 0.42, 90, 0.06], ['Back of knee', 'leg', 0.42, -90, 0.06], ['Calf', 'leg', 0.55, -90, 0.08], ['Calf, outside', 'leg', 0.54, 0, 0.07], ['Calf, inside', 'leg', 0.55, 180, 0.07], ['Shin', 'leg', 0.58, 90, 0.07], ['Ankle', 'leg', 0.77, 0, 0.05], ['Heel', 'leg', 0.86, -90, 0.05], ['Foot, top', 'leg', 0.84, 80, 0.05],
-  ['Nape', 'trunk', 1.535, 180, 0.06], ['Neck, side', 'trunk', 1.52, 95, 0.05], ['Throat', 'trunk', 1.5, 0, 0.05], ['Neck to shoulder', 'trunk', 1.475, 100, 0.06],
-  ['Chest', 'trunk', 1.33, 35, 0.09], ['Breastbone', 'trunk', 1.32, 0, 0.07], ['Upper back', 'trunk', 1.39, 180, 0.09], ['Shoulder blade', 'trunk', 1.35, 145, 0.09], ['Ribs', 'trunk', 1.22, 90, 0.09], ['Back, side', 'trunk', 1.24, 130, 0.09],
-  ['Lat, upper', 'trunk', 1.33, 108, 0.06], ['Lat, widest', 'trunk', 1.28, 108, 0.06], ['Lat, lower', 'trunk', 1.18, 112, 0.06],
-  ['Stomach', 'trunk', 1.12, 0, 0.09], ['Waist', 'trunk', 1.1, 90, 0.08], ['Waist, back', 'trunk', 1.1, 130, 0.08], ['Small of the back', 'trunk', 1.09, 180, 0.08], ['Belt, side', 'trunk', 1.04, 90, 0.07], ['Belt, back', 'trunk', 1.04, 135, 0.07], ['Hip', 'trunk', 0.97, 90, 0.09], ['Lower belly', 'trunk', 0.98, 0, 0.08], ['Buttock', 'trunk', 0.92, 155, 0.09],
-  ['Chin', 'trunk', 1.555, 0, 0.045], ['Jaw', 'trunk', 1.575, 65, 0.05], ['Cheek', 'trunk', 1.63, 70, 0.06], ['Forehead', 'trunk', 1.71, 0, 0.07], ['Back of head', 'trunk', 1.67, 180, 0.08], ['Crown', 'trunk', 1.745, 180, 0.08]
-];
-let raw = null; // his skin as sculpted: { at, out (which way it faces), index, skinIndex, skinWeight, once (one of each place) }
-function sculpt() {
-  if (raw) return raw;
-  const g = hero.mesh.geometry, get = (n) => g.getAttribute(n).array;
-  hero.setShape(HERO_SHAPE_DEFAULT, []);
-  const at = get('position').slice(), seen = new Set(), once = [];
-  for (let v = 0; v < at.length / 3; v++) { const k = `${at[v * 3]},${at[v * 3 + 1]},${at[v * 3 + 2]}`; if (!seen.has(k)) { seen.add(k); once.push(v); } }
-  raw = { at, out: get('normal').slice(), index: g.index.array, skinIndex: get('skinIndex'), skinWeight: get('skinWeight'), part: get('skin'), once };
-  return raw;
-}
-const away = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-function nearest(x, y, z) {
-  const R = sculpt();
-  let vertex = 0, best = Infinity;
-  for (const v of R.once) { const d = (R.at[v * 3] - x) ** 2 + (R.at[v * 3 + 1] - y) ** 2 + (R.at[v * 3 + 2] - z) ** 2; if (d < best) { best = d; vertex = v; } }
-  return vertex;
-}
-function makePoint(name, at, by, reach, own) {
-  const vertex = nearest(...at), vertices = at[0] ? [vertex, nearest(-at[0], at[1], at[2])] : [vertex];
-  return { name, at: [...at], by: [...by], reach, own, vertices, out: Array.from(sculpt().out.subarray(vertex * 3, vertex * 3 + 3)) };
-}
-let presets = null;
-function presetPoints() {
-  if (!presets) {
-    const R = sculpt(), ON = { arm: [3, 4], leg: [1, 2], trunk: [0, 5] };
-    presets = PRESETS.map(([name, on, down, turn, reach]) => {
-      const a = turn * Math.PI / 180, middle = on === 'trunk' && (turn === 0 || turn === 180);
-      let best = Infinity, vertex = 0;
-      for (const v of R.once) {
-        const [x, y, z] = [R.at[v * 3], R.at[v * 3 + 1], R.at[v * 3 + 2]], part = R.part[v * 4 + 3];
-        if (x < -1e-4 || !(ON[on].includes(part) || (on === 'arm' && down < 0.1 && part === 0 && x > 0.12) || (name === 'Hip' && part === 1))) continue;
-        let d, r;
-        if (on === 'trunk') { const c = y > 1.55 ? -0.012 : -0.01; r = Math.hypot(x, z - c); d = Math.hypot(y - down, r * away(Math.atan2(x, z - c) - a), middle ? x * 3 : 0); }
-        else {
-          const [jx, jy, jz, t] = on === 'arm' ? [0.15, 1.43, -0.015, 1] : [0.09, 0.92, 0, 0.16], u = Math.cos(t) * (x - jx) + Math.sin(t) * (y - jy), h = Math.sin(t) * (x - jx) - Math.cos(t) * (y - jy);
-          r = Math.hypot(u, z - jz); d = Math.hypot(h - down, r * away(Math.atan2(z - jz, u) - a));
-        }
-        if (d < best) { best = d; vertex = v; }
-      }
-      const at = Array.from(R.at.subarray(vertex * 3, vertex * 3 + 3)).map(r4);
-      if (middle) at[0] = 0;
-      return makePoint(name, at, [0, 0, 0], reach, false);
-    });
-  }
-  return presets.map((p) => ({ ...p, at: [...p.at], by: [0, 0, 0] }));
-}
-// (points already in the game: on the dot they were, or else dots of their own)
-function gamePoints() {
-  return GAME_POINTS.map(([x, y, z, dx, dy, dz, reach], i) => {
-    const p = presetPoints().find((q) => Math.hypot(q.at[0] - x, q.at[1] - y, q.at[2] - z) < 0.004);
-    return { name: p ? p.name : `Point ${i + 1}`, at: [x, y, z], by: [dx, dy, dz], reach, own: !p };
-  });
-}
-
-// Him as he's posed: every point of his skin in the world, worked out when asked for after a change
-let skinned = null;
+// Every point of his skin in the world, as he's posed; and how his skin has turned at a point from as sculpted
 function posed() {
   if (skinned) return skinned;
-  const at = hero.mesh.geometry.getAttribute('position').array, { skinIndex, skinWeight } = sculpt(), S = hero.mesh.skeleton, out = new Float32Array(at.length);
-  const M = S.bones.map((b, i) => new THREE.Matrix4().multiplyMatrices(b.matrixWorld, S.boneInverses[i]).elements);
+  const at = attr('position').array, S = hero.mesh.skeleton, out = new Float32Array(at.length), M = S.bones.map((b, i) => new THREE.Matrix4().multiplyMatrices(b.matrixWorld, S.boneInverses[i]).elements);
   for (let v = 0; v < at.length / 3; v++) {
-    const [x, y, z] = [at[v * 3], at[v * 3 + 1], at[v * 3 + 2]];
-    for (let q = 0; q < 4; q++) {
-      const w = skinWeight[v * 4 + q], m = M[skinIndex[v * 4 + q]];
-      if (w) for (let k = 0; k < 3; k++) out[v * 3 + k] += w * (m[k] * x + m[4 + k] * y + m[8 + k] * z + m[12 + k]);
-    }
+    const x = at[v * 3], y = at[v * 3 + 1], z = at[v * 3 + 2];
+    for (let q = 0; q < 4; q++) { const w = skinWeight[v * 4 + q], m = M[skinIndex[v * 4 + q]]; if (w) for (let k = 0; k < 3; k++) out[v * 3 + k] += w * (m[k] * x + m[4 + k] * y + m[8 + k] * z + m[12 + k]); }
   }
-  skinned = { at: out, M };
-  return skinned;
+  return (skinned = { at: out, M });
 }
-// How his skin has turned at a point, from as sculpted
 function turnAt(vertex) {
-  const { M } = posed(), { skinIndex, skinWeight } = sculpt(), e = new Array(9).fill(0);
+  const { M } = posed(), e = new Array(9).fill(0);
   for (let q = 0; q < 4; q++) { const w = skinWeight[vertex * 4 + q], m = M[skinIndex[vertex * 4 + q]]; if (w) for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) e[c * 3 + r] += w * m[c * 4 + r]; }
   return new THREE.Matrix3().fromArray(e);
 }
-// What a line from `from` along `dir` meets first: { t, vertex (nearest) }
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _n = new THREE.Vector3(), _h = new THREE.Vector3();
-function meets(from, dir, limit = Infinity) {
-  const { at } = posed(), { index } = sculpt();
-  let best = limit, tri = -1;
+const vec = (x, y, z) => new THREE.Vector3(x, y, z), _p = vec();
+const onScreen = (w) => { const b = $('stage').getBoundingClientRect(); _p.copy(w).project(camera); return [(_p.x + 1) / 2 * b.width, (1 - _p.y) / 2 * b.height]; };
+// What's under a finger: the point of him there (`vertex`: his nearest; `rest`: where that is on him as sculpted and shaped;
+// `world`), or with nothing there, the nearest of him within `far` px
+const ray = new THREE.Raycaster();
+function under(px, py, far) {
+  const b = $('stage').getBoundingClientRect(), { at } = posed(), rest = attr('position').array;
+  ray.setFromCamera(new THREE.Vector2(px / b.width * 2 - 1, 1 - py / b.height * 2), camera);
+  const o = ray.ray.origin, d = ray.ray.direction;
+  let best = Infinity, tri = -1, bu = 0, bv = 0;
   for (let i = 0; i < index.length; i += 3) {
-    const [p, q, r] = [index[i] * 3, index[i + 1] * 3, index[i + 2] * 3];
+    const p = index[i] * 3, q = index[i + 1] * 3, r = index[i + 2] * 3;
     const ax = at[q] - at[p], ay = at[q + 1] - at[p + 1], az = at[q + 2] - at[p + 2], bx = at[r] - at[p], by = at[r + 1] - at[p + 1], bz = at[r + 2] - at[p + 2];
-    const hx = dir.y * bz - dir.z * by, hy = dir.z * bx - dir.x * bz, hz = dir.x * by - dir.y * bx, d = ax * hx + ay * hy + az * hz;
-    if (Math.abs(d) < 1e-12) continue;
-    const sx = from.x - at[p], sy = from.y - at[p + 1], sz = from.z - at[p + 2], u = (sx * hx + sy * hy + sz * hz) / d;
+    const hx = d.y * bz - d.z * by, hy = d.z * bx - d.x * bz, hz = d.x * by - d.y * bx, det = ax * hx + ay * hy + az * hz;
+    if (Math.abs(det) < 1e-12) continue;
+    const sx = o.x - at[p], sy = o.y - at[p + 1], sz = o.z - at[p + 2], u = (sx * hx + sy * hy + sz * hz) / det;
     if (u < 0 || u > 1) continue;
-    const kx = sy * az - sz * ay, ky = sz * ax - sx * az, kz = sx * ay - sy * ax, v = (dir.x * kx + dir.y * ky + dir.z * kz) / d;
-    if (v < 0 || u + v > 1) continue;
-    const t = (bx * kx + by * ky + bz * kz) / d;
-    if (t > 1e-4 && t < best) { best = t; tri = i; }
+    const kx = sy * az - sz * ay, ky = sz * ax - sx * az, kz = sx * ay - sy * ax, w = (d.x * kx + d.y * ky + d.z * kz) / det;
+    if (w < 0 || u + w > 1) continue;
+    const t = (bx * kx + by * ky + bz * kz) / det;
+    if (t > 1e-4 && t < best) { best = t; tri = i; bu = u; bv = w; }
   }
-  if (tri < 0) return null;
-  _h.copy(from).addScaledVector(dir, best);
-  let vertex = 0, near = Infinity;
-  for (let q = 0; q < 3; q++) { const v = index[tri + q], d = _a.fromArray(at, v * 3).distanceToSquared(_h); if (d < near) { near = d; vertex = v; } }
-  return { t: best, vertex };
+  if (tri >= 0) {
+    const c = [index[tri], index[tri + 1], index[tri + 2]], w = [1 - bu - bv, bu, bv], mix = (a) => vec(...[0, 1, 2].map((k) => a[c[0] * 3 + k] * w[0] + a[c[1] * 3 + k] * w[1] + a[c[2] * 3 + k] * w[2]));
+    return { vertex: c[w.indexOf(Math.max(...w))], rest: mix(rest), out: mix(attr('normal').array).normalize(), world: mix(at) };
+  }
+  let near = far * far, vertex = -1;
+  for (const v of half.first.concat(mirrored)) { const [x, y] = onScreen(vec(at[v * 3], at[v * 3 + 1], at[v * 3 + 2])), e = (x - px) ** 2 + (y - py) ** 2; if (e < near) { near = e; vertex = v; } }
+  if (vertex < 0) return null;
+  const get = (a) => vec(a[vertex * 3], a[vertex * 3 + 1], a[vertex * 3 + 2]);
+  return { vertex, rest: get(rest), out: get(attr('normal').array), world: get(at) };
 }
+const mirrored = (() => { const has = new Set(half.first.map((v) => `${half.of[v]},${half.side[v]}`)), out = []; half.of.forEach((i, v) => { const k = `${i},${half.side[v]}`; if (!has.has(k)) { has.add(k); out.push(v); } }); return out; })();
 
-// His dots on the screen: those on the side that's turned this way, with nothing of him in front (looked at properly once
-// he's still: it takes a while)
-let hidden = new Set(), seenAs = '';
-let stillAt = 0;
-function dots() {
-  const b = $('stage').getBoundingClientRect(), { at } = posed(), list = [];
-  for (const p of points) for (const vertex of p.vertices) {
-    const w = new THREE.Vector3().fromArray(at, vertex * 3), n = _n.fromArray(sculpt().out, vertex * 3).applyMatrix3(turnAt(vertex)).normalize(), eye = _c.copy(camera.position).sub(w).normalize();
-    if (n.dot(eye) < -0.4) continue; // (those just round his outline too: they're the ones to drag it by)
-    const s = w.clone().project(camera);
-    list.push({ p, vertex, w, x: (s.x + 1) / 2 * b.width, y: (1 - s.y) / 2 * b.height });
-  }
-  return list;
+// ---- Sculpting --------------------------------------------------------------------------------------------------------------
+const ICON = {
+  edge: '<path d="M9 3c-1 6-4 6-4 9s3 3 4 9M15 3c1 6 4 6 4 9s-3 3-4 9"/><path d="M8 12h8M10 10l-2 2 2 2M14 10l2 2-2 2"/>', pull: '<path d="M4 18c4 0 4-9 8-9s4 9 8 9"/><path d="M12 6V2M10 4l2-2 2 2"/>',
+  puff: '<circle cx="12" cy="12" r="5"/><path d="M12 4V1.500M12 22.500V20M4 12H1.500M22.500 12H20"/>', slim: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3.500M10.500 4L12 5.500 13.500 4M12 22v-3.500M10.500 20l1.500-1.500 1.500 1.500M2 12h3.500M22 12h-3.500"/>',
+  smooth: '<path d="M2 9l3-4 3 5 3-6 3 5 3-3 4 3"/><path d="M2 17c6-3 14-3 20 0"/>', back: '<path d="M5 9h9a5 5 0 010 10H8"/><path d="M8.500 5.500L5 9l3.500 3.500"/>'
+};
+const TOOLS = {
+  edge: ['Outline', 'Drag his edge in or out: front, back and both sides follow.'],
+  pull: ['Pull', 'Grab any spot and drag it where you want it.'],
+  puff: ['Puff up', 'Rub him to add muscle there. Hold longer for more.'],
+  slim: ['Slim', 'Rub him to take some off there. Hold longer for more.'],
+  smooth: ['Smooth', 'Rub over bumps and dents to even them out.'],
+  back: ['Restore', 'Rub to bring a spot back to how it is in the game now.']
+};
+let tool = 'edge', round = false, stroke = null;
+const area = () => +$('area').value / 100, force = () => +$('force').value / 100;
+// (an even fall from 1 in the middle to 0 at the rim)
+const fall = (d) => (d >= 1 ? 0 : (1 - d * d) ** 2);
+// (his two halves meet in the middle and never cross: what's on the middle stays on it)
+function keepSides(rest, from) {
+  for (let q = 0; q < PLACES; q++) { const x = rest[q * 3], o = q * 3; if (moves[o] !== from[o]) moves[o] = x < 1e-5 ? from[o] : Math.max(from[o] - x, moves[o]); }
 }
-function drawDots() {
-  const c = $('dots'), g = c.getContext('2d'), b = $('stage').getBoundingClientRect();
-  g.setTransform(c.width / b.width, 0, 0, c.height / b.height, 0, 0);
-  g.clearRect(0, 0, b.width, b.height);
-  if (!editing || !points.length) return;
-  const list = dots(), as = [...camera.matrixWorld.elements.map((x) => x.toFixed(3)), pose, points.length].join();
-  if (as !== seenAs) { seenAs = as; stillAt = performance.now() + 120; setTimeout(() => { dirty = true; }, 130); hidden = new Set(); }
-  else if (stillAt && performance.now() >= stillAt) {
-    stillAt = 0;
-    for (const d of list) { const way = _b.copy(d.w).sub(camera.position), far = way.length(); if (meets(camera.position, way.normalize().clone(), far - 0.03)) hidden.add(d.vertex); }
-  }
-  for (const { p, vertex, x, y } of list) {
-    if (hidden.has(vertex)) continue;
-    const on = p === chosen;
-    g.beginPath(); g.arc(x, y, on ? 8 : 5, 0, 7);
-    g.fillStyle = on ? '#ffffff' : moved(p) ? '#ffd24a' : 'rgba(207,228,246,0.9)';
-    g.strokeStyle = on ? '#e0402e' : '#0b1020'; g.lineWidth = on ? 3 : 1.5;
-    g.fill(); g.stroke();
-  }
+const FURTHEST = 0.12, clampTo = (v, m) => Math.max(-m, Math.min(m, v));
+// The part of him under the finger, as a ring round its own middle line: `h` along it, `a` and `b` across it
+const LIMB = { arm: [0.15, 1.43, -0.015, 1], leg: [0.09, 0.92, 0, 0.16] };
+const lines = { trunk: { up: [0, 1, 0], a: [1, 0, 0] } };
+for (const k in LIMB) { const t = LIMB[k][3], c = Math.cos(t), s = Math.sin(t); lines[k] = { up: k === 'arm' ? [-s, c, 0] : [-s, c, 0], a: [c, s, 0] }; }
+function across(k, x, y, z) {
+  if (k === 'trunk') return [y, x, z];
+  const [jx, jy, jz] = LIMB[k], L = lines[k];
+  return [L.up[0] * (x - jx) + L.up[1] * (y - jy), L.a[0] * (x - jx) + L.a[1] * (y - jy), z - jz];
 }
-function dotAt(ev) {
-  const b = $('stage').getBoundingClientRect(), x = ev.clientX - b.left, y = ev.clientY - b.top, near = ev.pointerType === 'touch' ? 26 : 14;
-  const all = dots().filter((d) => !hidden.has(d.vertex)).map((d) => ({ dot: d, d: Math.hypot(d.x - x, d.y - y) - (d.p === chosen ? 6 : 0) })).sort((a, c) => a.d - c.d);
-  return all[0] && all[0].d < near ? all[0].dot : null;
+const belongs = (k, i) => (k === 'arm' ? part.arm[i] : k === 'leg' ? part.leg[i] : 1 - part.arm[i]);
+function begin(px, py) {
+  const hit = under(px, py, tool === 'edge' ? 44 : 16);
+  if (!hit) return null;
+  const side = hit.rest.x < 0 ? -1 : 1, at = attr('position').array, i = half.of[hit.vertex];
+  const s = { tool, x: px, y: py, hit, side, was: now(), from: moves.slice(), weight: new Float32Array(PLACES), R: area(), started: false, at: performance.now() };
+  // (his skin as it is as he's touched, his left half)
+  s.rest = new Float32Array(PLACES * 3);
+  half.first.forEach((v, q) => { s.rest[q * 3] = at[v * 3] * half.side[v]; s.rest[q * 3 + 1] = at[v * 3 + 1]; s.rest[q * 3 + 2] = at[v * 3 + 2]; });
+  s.c = [hit.rest.x * side, hit.rest.y, hit.rest.z];
+  s.back = turnAt(hit.vertex).invert();
+  s.scale = 2 * hit.world.clone().sub(camera.position).dot(camera.getWorldDirection(vec())) * Math.tan(camera.fov * Math.PI / 360) / $('stage').getBoundingClientRect().height; // (m to a pixel there)
+  if (tool === 'edge') {
+    if (part.hand[i] > 0.5 || part.foot[i] > 0.5) s.tool = 'pull'; // (no ring to a hand or a foot)
+    else ring(s, part.arm[i] > 0.5 ? 'arm' : part.leg[i] > 0.6 && s.c[1] < 0.84 ? 'leg' : 'trunk');
+  }
+  if (s.tool === 'pull') for (let q = 0; q < PLACES; q++) s.weight[q] = fall(Math.hypot(s.rest[q * 3] - s.c[0], s.rest[q * 3 + 1] - s.c[1], s.rest[q * 3 + 2] - s.c[2]) / s.R);
+  if (s.tool === 'puff' || s.tool === 'slim' || s.tool === 'smooth' || s.tool === 'back') { remember(s.was); s.started = true; s.rub = true; s.last = performance.now(); }
+  return s;
 }
-function choose(p) {
-  chosen = p;
-  showPoint();
+function ring(s, k) {
+  const [h0] = across(k, ...s.c), r = { k, h0, a: [Infinity, -Infinity], b: [Infinity, -Infinity], pos: new Float32Array(PLACES * 3) };
+  for (let q = 0; q < PLACES; q++) {
+    const [h, a, b] = across(k, s.rest[q * 3], s.rest[q * 3 + 1], s.rest[q * 3 + 2]), w = belongs(k, q);
+    r.pos.set([h, a, b], q * 3);
+    s.weight[q] = w * fall(Math.abs(h - h0) / s.R);
+    if (w > 0.5 && Math.abs(h - h0) < 0.016) { r.a = [Math.min(r.a[0], a), Math.max(r.a[1], a)]; r.b = [Math.min(r.b[0], b), Math.max(r.b[1], b)]; }
+  }
+  if (k === 'trunk') r.a = [-r.a[1], r.a[1]];
+  r.ma = (r.a[0] + r.a[1]) / 2; r.mb = (r.b[0] + r.b[1]) / 2; r.ra = Math.max(0.01, (r.a[1] - r.a[0]) / 2); r.rb = Math.max(0.01, (r.b[1] - r.b[0]) / 2);
+  // Which way is out on the screen: across his middle line there, to the side of it the finger's on
+  const L = lines[k], turn = turnAt(s.hit.vertex), world = ([x, y, z]) => vec(x * s.side, y, z).applyMatrix3(turn), right = vec().setFromMatrixColumn(camera.matrixWorld, 0), up = vec().setFromMatrixColumn(camera.matrixWorld, 1);
+  const line = world(L.up), mid = s.hit.world.clone().add(world(L.a).multiplyScalar(r.ma - across(k, ...s.c)[1])).add(vec(0, 0, r.mb - across(k, ...s.c)[2]).applyMatrix3(turn)), [mx, my] = onScreen(mid);
+  let ox = -line.dot(up), oy = line.dot(right), long = Math.hypot(ox, oy);
+  if (long < 0.25) { ox = s.x - mx; oy = -(s.y - my); long = Math.hypot(ox, oy) || 1; }
+  ox /= long; oy /= long;
+  if (ox * (s.x - mx) - oy * (s.y - my) < 0) { ox = -ox; oy = -oy; }
+  s.out2 = [ox, oy];
+  const o = right.multiplyScalar(ox).addScaledVector(up, oy).applyMatrix3(s.back);
+  const oa = o.x * s.side * L.a[0] + o.y * L.a[1], ob = o.z, n = Math.hypot(oa, ob) || 1;
+  r.oa = oa / n; r.ob = ob / n;
+  // (taken hold of about his middle, as a finger on a thin arm does: the way it's dragged says which side)
+  r.loose = Math.abs(ox * (s.x - mx) - oy * (s.y - my)) < Math.max(5, 0.35 * (Math.abs(r.oa) > Math.abs(r.ob) ? r.ra : r.rb) / s.scale);
+  s.ring = r;
+}
+// (how much one side of a ring goes with its edge: all of it there, none past the middle, evenly between)
+const share = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (2 - t));
+function drag(s, px, py) {
+  if (!s.started) { if (Math.hypot(px - s.x, py - s.y) < 3) return; remember(s.was); s.started = true;
+    if (s.ring && s.ring.loose && (px - s.x) * s.out2[0] - (py - s.y) * s.out2[1] < 0) { s.out2 = s.out2.map((v) => -v); s.ring.oa *= -1; s.ring.ob *= -1; }
+  }
+  const dx = (px - s.x) * s.scale, dy = -(py - s.y) * s.scale;
+  if (s.tool === 'pull') {
+    const d = vec().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(dx).addScaledVector(vec().setFromMatrixColumn(camera.matrixWorld, 1), dy).applyMatrix3(s.back);
+    d.x *= s.side; d.clampLength(0, FURTHEST);
+    for (let q = 0; q < PLACES; q++) {
+      const w = s.weight[q];
+      if (!w) continue;
+      moves[q * 3] = s.from[q * 3] + d.x * w * Math.min(1, s.rest[q * 3] / Math.max(0.02, Math.min(s.c[0], s.R))); // (his middle stays his middle)
+      moves[q * 3 + 1] = s.from[q * 3 + 1] + d.y * w; moves[q * 3 + 2] = s.from[q * 3 + 2] + d.z * w;
+    }
+    tell(`moved ${(d.length() * 100).toFixed(1)} cm`);
+  } else {
+    const r = s.ring, L = lines[r.k], trunk = r.k === 'trunk', wide = Math.abs(r.oa) >= Math.abs(r.ob);
+    const by = Math.max(-0.7 * (wide ? r.ra : r.rb), Math.min(FURTHEST, dx * s.out2[0] + dy * s.out2[1]));
+    for (let q = 0; q < PLACES; q++) {
+      const w = s.weight[q];
+      if (!w) continue;
+      const a = (r.pos[q * 3 + 1] - r.ma) / r.ra, b = (r.pos[q * 3 + 2] - r.mb) / r.rb;
+      const da = by * w * (round ? clampTo(a, 1.3) : trunk ? Math.abs(r.oa) * clampTo(a, 1.3) : Math.abs(r.oa) * Math.sign(r.oa) * share(a * Math.sign(r.oa)));
+      const db = by * w * (round ? clampTo(b, 1.3) : Math.abs(r.ob) * Math.sign(r.ob) * share(b * Math.sign(r.ob)));
+      moves[q * 3] = s.from[q * 3] + da * L.a[0]; moves[q * 3 + 1] = s.from[q * 3 + 1] + da * L.a[1]; moves[q * 3 + 2] = s.from[q * 3 + 2] + db;
+    }
+    const was = 200 * (wide ? r.ra : r.rb), is = was + 100 * by * (round || (trunk && wide) ? 2 : 1), d = is - was;
+    tell(`${is.toFixed(1)} cm ${wide ? 'wide' : 'front to back'} (${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d).toFixed(1)})`);
+  }
+  keepSides(s.rest, s.from);
+  s.moved = true; apply();
+}
+// Rubbing: for as long as the finger's down, a little more each frame
+function rub(s, t) {
+  const dt = Math.min(0.05, (t - s.last) / 1000); s.last = t;
+  const hit = under(s.x, s.y, 12);
+  if (!hit) return;
+  s.hit = hit;
+  const side = hit.rest.x < 0 ? -1 : 1, c = [hit.rest.x * side, hit.rest.y, hit.rest.z], o = [hit.out.x * side, hit.out.y, hit.out.z], R = area(), at = attr('position').array, out = attr('normal').array, F = force();
+  const by = (s.tool === 'slim' ? -1 : 1) * 0.024 * F * dt, even = 1 - Math.exp(-dt * 22 * F), home = 1 - Math.exp(-dt * 9 * F), was = moves.slice();
+  s.weight.fill(0);
+  for (let q = 0; q < PLACES; q++) {
+    const v = half.first[q], g = half.side[v], x = at[v * 3] * g, y = at[v * 3 + 1], z = at[v * 3 + 2];
+    let w = fall(Math.hypot(x - c[0], y - c[1], z - c[2]) / R);
+    if (!w) continue;
+    const nx = out[v * 3] * g, ny = out[v * 3 + 1], nz = out[v * 3 + 2];
+    w *= Math.min(1, Math.max(0, (nx * o[0] + ny * o[1] + nz * o[2] + 0.35) * 1.6)); // (not the far side of him)
+    s.weight[q] = w;
+    if (s.tool === 'back') { for (let k = 0; k < 3; k++) moves[q * 3 + k] += (GAME_MOVES[q * 3 + k] - was[q * 3 + k]) * w * home; continue; }
+    if (s.tool === 'smooth') {
+      let mx = 0, my = 0, mz = 0;
+      for (const [b, turned] of beside[q]) { mx += at[b * 3] * turned; my += at[b * 3 + 1]; mz += at[b * 3 + 2]; }
+      const n = beside[q].length;
+      if (x > 0.0015) moves[q * 3] += (mx / n - x) * w * even;
+      moves[q * 3 + 1] += (my / n - y) * w * even; moves[q * 3 + 2] += (mz / n - z) * w * even;
+    } else { if (x > 0.0015) moves[q * 3] += nx * by * w; moves[q * 3 + 1] += ny * by * w; moves[q * 3 + 2] += nz * by * w; }
+    const far = Math.hypot(moves[q * 3], moves[q * 3 + 1], moves[q * 3 + 2]);
+    if (far > FURTHEST) for (let k = 0; k < 3; k++) moves[q * 3 + k] *= FURTHEST / far;
+  }
+  s.moved = true;
+  applyNow();
+}
+function finish(cancel) {
+  const s = stroke;
+  stroke = null; tell('');
+  if (!s) return;
+  if (cancel && s.started) { moves = s.from; past.pop(); enable(); apply(); return; }
+  if (s.moved) { saveDraft(); status('Changed, not saved for Claude yet'); }
   dirty = true;
 }
-function showPoint() {
-  const p = chosen, out = p ? p.by.reduce((t, x, q) => t + x * p.out[q], 0) * 100 : 0;
-  $('pointName').textContent = p ? `${p.name}${p.at[0] ? ' · both sides' : ''}` : 'Tap a dot, then drag it. Yellow dots have been moved.';
-  for (const id of ['p-out', 'p-reach', 'p-back']) $(id).disabled = !p;
-  $('p-back').textContent = p && p.own ? 'Remove it' : 'Put it back';
-  $('p-out').value = out;
-  $('p-reach').value = p ? p.reach * 100 : 6;
-  $('po-out').textContent = p ? UNIT.cm.fmt(out) : '';
-  $('po-reach').textContent = p ? `${(p.reach * 100).toFixed(1)} cm` : '';
-  $('p-all').disabled = !points.some((q) => q.own || moved(q));
-}
-// Dragged: the point stays under the finger, as far from the eye as it was
-const FURTHEST = 0.05;
-function startPull({ p, vertex }) {
-  const w = new THREE.Vector3().fromArray(posed().at, vertex * 3), mirrored = vertex === p.vertices[1];
-  const deep = w.clone().sub(camera.position).dot(camera.getWorldDirection(new THREE.Vector3()));
-  const size = 2 * deep * Math.tan(camera.fov * Math.PI / 360) / $('stage').getBoundingClientRect().height; // (m to a pixel there)
-  return { p, by: [...p.by], back: turnAt(vertex).invert(), size, mirrored, started: false };
-}
-function pull(drag, ev) {
-  const s = drag.point, dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
-  if (!s.started) { if (Math.hypot(dx, dy) < 4) return; remember(); s.started = true; }
-  const d = _a.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(dx * s.size).addScaledVector(_b.setFromMatrixColumn(camera.matrixWorld, 1), -dy * s.size).applyMatrix3(s.back);
-  if (s.mirrored) d.x = -d.x;
-  _c.fromArray(s.by).add(d);
-  if (!s.p.at[0]) _c.x = 0;
-  _c.clampLength(0, FURTHEST).toArray(s.p.by);
-  showPoint(); apply();
-}
-function wirePoints() {
-  for (const id of ['p-out', 'p-reach']) {
-    $(id).addEventListener('pointerdown', remember);
-    $(id).addEventListener('keydown', (e) => { if (e.key.startsWith('Arrow') && !e.repeat) remember(); });
+let telling = 0;
+function tell(text, ms = 0) { clearTimeout(telling); $('read').textContent = text; $('read').hidden = !text; if (ms) telling = setTimeout(() => { $('read').hidden = true; }, ms); }
+
+// What the tool has hold of, shown as dots over him, brighter where it moves him more; and how big an area it takes
+let showArea = 0;
+function drawOver() {
+  const c = $('over'), g = c.getContext('2d'), b = $('stage').getBoundingClientRect();
+  g.setTransform(c.width / b.width, 0, 0, c.height / b.height, 0, 0);
+  g.clearRect(0, 0, b.width, b.height);
+  if (stroke) {
+    const { at } = posed(), out = attr('normal').array, eye = vec();
+    for (let v = 0; v < half.of.length; v++) {
+      const w = stroke.weight[half.of[v]];
+      if (w < 0.04) continue;
+      const p = vec(at[v * 3], at[v * 3 + 1], at[v * 3 + 2]);
+      if (vec(out[v * 3], out[v * 3 + 1], out[v * 3 + 2]).applyMatrix3(turnAt(v)).dot(eye.copy(camera.position).sub(p)) < 0) continue;
+      const [x, y] = onScreen(p);
+      g.beginPath(); g.arc(x, y, 1.2 + 1.6 * w, 0, 7); g.fillStyle = `rgba(255,214,74,${0.2 + 0.8 * w})`; g.fill();
+    }
   }
-  $('p-out').addEventListener('input', () => {
-    const p = chosen, by = +$('p-out').value / 100 - p.by.reduce((t, x, q) => t + x * p.out[q], 0);
-    p.by = p.by.map((x, q) => x + p.out[q] * by);
-    if (!p.at[0]) p.by[0] = 0;
-    $('po-out').textContent = UNIT.cm.fmt(+$('p-out').value); $('p-all').disabled = false;
-    apply(); saveDraft();
-  });
-  $('p-reach').addEventListener('input', () => { chosen.reach = r4(+$('p-reach').value / 100); $('po-reach').textContent = `${(+$('p-reach').value).toFixed(1)} cm`; apply(); saveDraft(); });
-  $('p-back').addEventListener('click', () => {
-    remember();
-    if (chosen.own) { points = points.filter((p) => p !== chosen); chosen = null; } else { chosen.by = [0, 0, 0]; chosen.reach = presetPoints().find((p) => p.name === chosen.name).reach; }
-    showPoint(); apply(); saveDraft();
-  });
-  $('p-all').addEventListener('click', () => { remember(); chosen = null; points = presetPoints(); showPoint(); apply(); saveDraft(); status('All points put back'); });
+  if (performance.now() < showArea) {
+    g.beginPath(); g.arc(b.width / 2, b.height / 2, area() / (2 * distance() * orbit.near * Math.tan(camera.fov * Math.PI / 360)) * b.height, 0, 7);
+    g.strokeStyle = '#ffd64a'; g.lineWidth = 2; g.stroke(); dirty = true;
+  }
 }
 
-// Tapped: with the points showing, a new one there. Without, the part of him under the finger, by where it is on him when he stands
+// ---- Fingers: on him they sculpt, off him they turn him; two bring him closer or move him about ---------------------------
+function wireStage() {
+  const stage = $('stage'), down = new Map();
+  let turn = null, two = null;
+  const at = (ev) => { const b = stage.getBoundingClientRect(); return [ev.clientX - b.left, ev.clientY - b.top]; };
+  const closer = (by, x, y, dx = 0, dy = 0) => {
+    const b = stage.getBoundingClientRect(), near = Math.min(1.6, Math.max(0.1, orbit.near * by)), m = 2 * distance() * Math.tan(camera.fov * Math.PI / 360) / b.height, u = x - b.width / 2, v = b.height / 2 - y;
+    orbit.aside[0] = clampTo(orbit.aside[0] + (u * (orbit.near - near) - dx * near) * m, 1.3); orbit.aside[1] = clampTo(orbit.aside[1] + (v * (orbit.near - near) + dy * near) * m, 1.3);
+    orbit.near = near; placeCamera();
+  };
+  const spread = () => { const [p, q] = [...down.values()]; return { x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2, d: Math.hypot(p[0] - q[0], p[1] - q[1]) }; };
+  stage.addEventListener('wheel', (ev) => { ev.preventDefault(); closer(Math.exp(ev.deltaY * 0.0012), ...at(ev)); }, { passive: false });
+  stage.addEventListener('contextmenu', (ev) => ev.preventDefault());
+  stage.addEventListener('pointerdown', (ev) => {
+    if (ev.target.closest('button')) return;
+    down.set(ev.pointerId, at(ev)); stage.setPointerCapture(ev.pointerId);
+    if (down.size === 2) { finish(stroke && performance.now() - stroke.at < 350); turn = null; two = spread(); return; } // (a pinch, not a stroke)
+    if (down.size > 2) return;
+    const [x, y] = at(ev);
+    stroke = ev.button === 2 ? null : begin(x, y);
+    if (stroke) dirty = true; else turn = { x, y, yaw: orbit.yaw, pitch: orbit.pitch };
+  });
+  stage.addEventListener('pointermove', (ev) => {
+    if (!down.has(ev.pointerId)) return;
+    const [x, y] = at(ev); down.set(ev.pointerId, [x, y]);
+    if (two) { if (down.size === 2) { const s = spread(); closer(two.d / Math.max(20, s.d), s.x, s.y, s.x - two.x, s.y - two.y); two = s; } return; }
+    if (stroke) { if (stroke.rub) { stroke.x = x; stroke.y = y; } else drag(stroke, x, y); return; }
+    if (!turn) return;
+    orbit.yaw = turn.yaw - (x - turn.x) * 0.008; orbit.pitch = Math.max(-1.1, Math.min(0.9, turn.pitch - (y - turn.y) * 0.006)); placeCamera();
+  });
+  for (const t of ['pointerup', 'pointercancel']) stage.addEventListener(t, (ev) => { if (!down.delete(ev.pointerId)) return; if (!down.size) { two = turn = null; finish(false); } });
+}
+
+// ---- Panels -------------------------------------------------------------------------------------------------------------------
+const press = (q, key, value) => all(q).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset[key] === value)));
+function pickTool(name) {
+  tool = name; press('[data-tool]', 'tool', name); $('hint').textContent = TOOLS[name][1];
+  $('round').hidden = name !== 'edge'; $('round').style.display = name === 'edge' ? '' : 'none';
+  $('forceRow').style.display = name === 'edge' || name === 'pull' ? 'none' : '';
+}
+let group = GROUPS[0];
+function pickGroup(g, zoom = true) {
+  group = g; press('[data-group]', 'group', g.id);
+  const box = $('rows'); box.replaceChildren();
+  for (const [key, label, min, max, step, unit] of g.rows) {
+    const row = document.createElement('div'); row.className = 'row';
+    row.innerHTML = `<label for="s-${key}">${label}</label><input type="range" id="s-${key}" min="${min}" max="${max}" step="${step}"><output id="o-${key}"></output>`;
+    box.append(row);
+    const el = row.querySelector('input');
+    el.addEventListener('pointerdown', () => remember());
+    el.addEventListener('keydown', (e) => { if (e.key.startsWith('Arrow') && !e.repeat) remember(); });
+    el.addEventListener('input', () => { shape[key] = r4(UNIT[unit].from(+el.value)); showValues(); apply(); saveDraft(); status('Changed, not saved for Claude yet'); });
+  }
+  if (g.note) { const n = document.createElement('p'); n.className = 'hint'; n.textContent = g.note; box.append(n); }
+  const back = document.createElement('button'); back.textContent = `Reset ${g.title.toLowerCase()}`; back.style.marginTop = '6px';
+  back.addEventListener('click', () => { remember(); for (const [key] of g.rows) shape[key] = GAME[key]; showValues(); apply(); saveDraft(); });
+  box.append(back);
+  showValues(); if (zoom) look(g);
+}
+function showValues() {
+  for (const [key, , , , , unit] of group.rows) {
+    const el = $(`s-${key}`), o = $(`o-${key}`);
+    if (!el) continue;
+    const v = UNIT[unit].to(shape[key]);
+    if (Math.abs(+el.value - v) > 1e-6) el.value = v;
+    o.textContent = UNIT[unit].fmt(v); o.classList.toggle('changed', Math.abs(shape[key] - GAME[key]) > 1e-6);
+  }
+}
 const clay = new THREE.MeshStandardMaterial({ color: 0xb9bfcc, roughness: 0.75 });
-let suit = null;
-const ray = new THREE.Raycaster();
-function tap(ev) {
-  const s = $('stage').getBoundingClientRect();
-  ray.setFromCamera(new THREE.Vector2((ev.clientX - s.left) / s.width * 2 - 1, 1 - (ev.clientY - s.top) / s.height * 2), camera);
-  const hit = meets(ray.ray.origin, ray.ray.direction);
-  if (!hit) { if (editing && chosen) choose(null); return; }
-  const v = hit.vertex;
-  if (editing) {
-    const R = sculpt(), at = [0, 1, 2].map((q) => r4(R.at[v * 3 + q]));
-    at[0] = Math.abs(at[0]) < 0.008 ? 0 : Math.abs(at[0]);
-    remember();
-    const names = new Set(points.map((p) => p.name));
-    let i = 1; while (names.has(`Point ${i}`)) i++;
-    const p = makePoint(`Point ${i}`, at, [0, 0, 0], 0.06, true);
-    points.push(p); choose(p); saveDraft();
-    status('Added a point · drag it');
-    return;
-  }
-  const g = hero.mesh.geometry, part = g.getAttribute('skin').getW(v), y = g.getAttribute('paint').getY(v), back = g.getAttribute('paint').getZ(v) < 0;
-  const id = part === 5 ? 'head' : part === 1 || part === 2 ? 'legs' : part === 4 ? 'arms' : part === 3 ? (y > 1.33 ? 'shoulders' : 'arms')
-    : y > 1.49 || (back && y > 1.47) ? 'neck' : y > 1.41 ? 'shoulders' : y > 1.17 ? 'chest' : 'waist';
-  const det = document.querySelector(`[data-group="${id}"]`);
-  if (!det.open) det.open = true;
+function wirePanels() {
+  $('tools').innerHTML = Object.entries(TOOLS).map(([k, [name]]) => `<button data-tool="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>${name}</button>`).join('');
+  all('[data-tool]').forEach((b) => b.addEventListener('click', () => pickTool(b.dataset.tool)));
+  all('[data-round]').forEach((b) => b.addEventListener('click', () => { round = b.dataset.round === 'all'; press('[data-round]', 'round', b.dataset.round); }));
+  const sizes = () => { $('o-area').textContent = `${(+$('area').value).toFixed(1)} cm`; $('o-force').textContent = `${$('force').value}%`; };
+  $('area').addEventListener('input', () => { sizes(); showArea = performance.now() + 900; dirty = true; }); $('force').addEventListener('input', sizes); sizes();
+  all('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+    all('[data-tab]').forEach((o) => o.setAttribute('aria-selected', String(o === b)));
+    all('.tab').forEach((t) => { t.hidden = t.id !== `tab-${b.dataset.tab}`; });
+    if (b.dataset.tab === 'sizes') look(group);
+  }));
+  $('groups').innerHTML = GROUPS.map((g) => `<button data-group="${g.id}">${g.title.replace('&', '&amp;')}</button>`).join('');
+  all('[data-group]').forEach((b) => b.addEventListener('click', () => pickGroup(GROUPS.find((g) => g.id === b.dataset.group))));
+  $('poses').innerHTML = Object.entries(HERO_POSE_SET).map(([k, p]) => `<button data-pose="${k}">${p.label}</button>`).join('');
+  all('[data-pose]').forEach((b) => b.addEventListener('click', () => { pose = b.dataset.pose; press('[data-pose]', 'pose', pose); hero.setPose(pose); skinned = null; placeCamera(); }));
+  press('[data-pose]', 'pose', pose);
+  all('[data-view]').forEach((b) => b.addEventListener('click', () => { const v = b.dataset.view; if (v === 'whole') look(null); else { orbit.yaw = VIEWS[v]; orbit.pitch = -0.03; placeCamera(); } }));
+  $('turn').addEventListener('input', () => { orbit.yaw = +$('turn').value * Math.PI / 180; placeCamera(); });
+  $('undoBtn').addEventListener('click', () => { if (!past.length) return; next.push(now()); put(past.pop()); saveDraft(); status('Undone'); });
+  $('redoBtn').addEventListener('click', () => { if (!next.length) return; past.push(now()); put(next.pop()); saveDraft(); status('Done again'); });
+  addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); $(e.shiftKey ? 'redoBtn' : 'undoBtn').click(); } });
+  let suit = null;
+  $('skinBtn').addEventListener('click', () => { const plain = hero.mesh.material !== clay; if (plain) suit = hero.mesh.material; hero.mesh.material = plain ? clay : suit; $('skinBtn').setAttribute('aria-pressed', String(plain)); dirty = true; });
+  const cmp = $('compareBtn'), before = (on) => { hero.setShape(on ? GAME : shape, [], on ? GAME_MOVES : moves); skinned = null; dirty = true; tell(on ? 'In the game now' : ''); };
+  cmp.addEventListener('pointerdown', (e) => { e.preventDefault(); cmp.setPointerCapture(e.pointerId); before(true); });
+  for (const t of ['pointerup', 'pointercancel']) cmp.addEventListener(t, () => before(false));
+  cmp.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) before(true); }); cmp.addEventListener('keyup', () => before(false));
+  $('resetBtn').addEventListener('click', () => { remember(); put({ shape: GAME, moves: GAME_MOVES }); saveDraft(); status('Back to the game’s. Undo brings yours back'); });
+  pickTool('edge'); pickGroup(GROUPS.find((g) => g.id === 'waist'), false);
 }
 
-// ---- Code & saving -----------------------------------------------------------------------------------------------------
-function codeFor(s) {
-  return `const HERO_SHAPE = {\n${Object.keys(HERO_SHAPE_DEFAULT).map((k) => `  ${k}: ${r4(s[k])}`).join(',\n')}\n};\nconst HERO_POINTS = [\n${pulled().map((p) => `  [${p.join(', ')}]`).join(',\n')}\n];\n`;
-}
+// ---- Keeping it ------------------------------------------------------------------------------------------------------------------
 let db = null;
 const SHAPE_DOC = 'shape/current';
 async function connectStore() {
   try { db = window.claude && window.claude.use ? await window.claude.use('db') : null; } catch (e) { db = null; }
-  if (!db) { $('saveNote').textContent = 'Saving for Claude works when this page is open on claude.ai; Copy code works anywhere.'; return; }
+  if (!db) { status('Saving works on claude.ai; Copy code works anywhere'); return; }
   $('saveBtn').disabled = false;
   try {
-    const snap = await db.doc(SHAPE_DOC).get();
-    const draft = loadDraft();
+    const snap = await db.doc(SHAPE_DOC).get(), draft = loadDraft();
     if (snap.exists) {
-      const saved = snap.data();
-      const savedAt = Date.parse(saved.savedAt || '') || 0;
+      const saved = snap.data(), savedAt = Date.parse(saved.savedAt || '') || 0;
       if (draft && draft.at > savedAt) status('Picked up your unsaved changes');
-      else if (saved.shape) { restore({ shape: saved.shape, points: saved.dots || [] }); status(`Loaded the shape saved ${new Date(savedAt).toLocaleString()}`, 'ok'); }
+      else if (saved.shape && !past.length) { put(read(saved)); status('Loaded the shape you saved', 'ok'); }
     }
   } catch (e) { /* first visit or no access */ }
 }
 function wireKeep() {
   $('copyBtn').addEventListener('click', () => {
-    const text = codeFor(shape); const area = $('code'); area.value = text;
-    const fallback = () => { area.hidden = false; area.focus(); area.select(); status('Select-all and copy the code below', 'warn'); };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => status('Code copied', 'ok'), fallback);
-    else fallback();
+    const text = JSON.stringify(kept()), box = $('code'), fallback = () => { box.hidden = false; box.value = text; box.focus(); box.select(); status('Select all and copy the code below', 'warn'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => status('Code copied', 'ok'), fallback); else fallback();
   });
   $('saveBtn').addEventListener('click', async () => {
     if (!db) return;
     $('saveBtn').disabled = true;
-    try {
-      await db.doc(SHAPE_DOC).set({ shape: clone(shape), points: pulled(), dots: now().points, savedAt: new Date().toISOString() });
-      status('Saved · tell Claude “use my body”', 'ok');
-    } catch (e) {
-      status(e && e.code === 'not_granted' ? 'Saving isn’t allowed for you here · use Copy code' : 'Couldn’t save · try again or use Copy code', 'warn');
-    } finally { $('saveBtn').disabled = false; }
+    try { await db.doc(SHAPE_DOC).set({ ...kept(), savedAt: new Date().toISOString() }); status('Saved. Tell Claude “use my body”', 'ok'); } catch (e) { status('Couldn’t save. Try again, or use Copy code', 'warn'); } finally { $('saveBtn').disabled = false; }
   });
 }
 
-// ---- Start ----------------------------------------------------------------------------------------------------------------
-let started = false;
+// ---- Start -----------------------------------------------------------------------------------------------------------------------
+function frame(t) {
+  if (stroke && stroke.rub) rub(stroke, performance.now());
+  if (pipeline && (dirty || stroke || performance.now() < settleUntil)) { dirty = false; pipeline.render(); drawOver(); }
+  requestAnimationFrame(frame);
+}
 async function start() {
-  buildControls();
   const draft = loadDraft();
-  restore(draft && draft.points ? draft : { shape: (draft && draft.shape) || GAME, points: gamePoints() });
-  wireControls(); wireView(); wirePoints(); wireKeep();
+  wirePanels(); wireStage(); wireKeep();
+  put(draft ? read(draft) : { shape: GAME, moves: GAME_MOVES }); applyNow();
   try {
     renderer = new THREE.WebGPURenderer({ canvas: $('canvas'), antialias: true });
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.shadowMap.enabled = true;
     await renderer.init();
-    lighting = new LightingSystem(scene, renderer);
-    lighting.applyPreset(time, true);
-    const scenePass = pass(scene, camera);
-    grade = createPostProcessing(renderer, scenePass.getTextureNode('output'), vec4(0));
-    grade.applyPreset(time);
+    new LightingSystem(scene, renderer).applyPreset('midday', true);
+    const scenePass = pass(scene, camera), grade = createPostProcessing(renderer, scenePass.getTextureNode('output'), vec4(0));
+    grade.applyPreset('midday');
     pipeline = new THREE.RenderPipeline(renderer, grade.outputNode);
-  } catch (e) {
-    console.error(e);
-    status('This browser can’t draw 3D here', 'warn');
-    $('stage').insertAdjacentHTML('afterend', '<p class="err">3D drawing isn’t available in this browser, so he can’t be shown. Copy code still works.</p>');
-    return;
-  }
-  hero.setPose(pose);
-  placeCamera();
-  size();
-  new ResizeObserver(size).observe($('stage'));
-  settle(3000);
+  } catch (e) { console.error(e); status('This browser can’t draw 3D here', 'warn'); return; }
+  hero.setPose(pose); size();
+  const watch = new ResizeObserver(size); watch.observe($('stage'));
+  settleUntil = performance.now() + 3000; // (the lighting bakes its sky over a few frames)
   requestAnimationFrame(frame);
-  status(draft ? 'Picked up your unsaved changes' : 'Ready · drag a dot');
+  status(draft ? 'Picked up your unsaved changes' : 'Ready');
   connectStore();
   window.__bodyEditorReady = true;
-  setTimeout(() => { started = true; }, 500);
 }
 start();
 </script>
