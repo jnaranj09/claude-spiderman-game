@@ -23,17 +23,17 @@ const TAU = Math.PI * 2;
 const mix = (a, b, t) => a + (b - a) * t;
 const smooth = (t) => { const x = Math.max(0, Math.min(1, t)); return x * x * (3 - 2 * x); };
 
-// How fast his legs go round (rad/s, two steps to a turn) at `speed`: as quick as anyone's from a walk to a jog (two and
-// a half springy steps a second), but beyond it hardly quicker. A fast runner doesn't get there on quicker legs but on longer strides
+// How fast his legs go round (rad/s, two steps to a turn) at `speed`: in no hurry at any pace: under two steps a second
+// walking, two and a quarter jogging, three at a full run. A fast runner doesn't get there on quicker legs but on longer strides
 // (`G`, HERO_MOVES.gait: a longer walking stride takes slower steps)
 function cadence(speed, G) {
-  const legs = 4 + 5.12 * (1 - Math.exp(-speed / 3)) + 0.149 * speed;
+  const legs = 4.1 + 3.45 * (1 - Math.exp(-speed / 3)) + 0.145 * speed;
   return G ? legs * mix(Math.sqrt(0.3142 / G.walkStride), 1, smooth((speed - 2) / 5)) : legs;
 }
 
 // How much of a run his gait is at `speed` (0 a walk, 1 a run). A person walks or runs, there's nothing much between: past
 // two metres a second it's a run, from his feet to his elbows
-const runShare = (speed) => smooth((speed - 2) / 0.7);
+const runShare = (speed) => smooth((speed - 1.8) / 0.9);
 
 // The stride at `speed`: how far he goes in one, how much of it a foot is down and how far he goes over it meanwhile, and
 // how much of a run it is (`run`), and how near that run is to a sprint (`fast`; 0: a jog). `quick`: his legs going round that
@@ -41,7 +41,7 @@ const runShare = (speed) => smooth((speed - 2) / 0.7);
 function strideFor(speed, G, quick = 1, run = runShare(speed)) {
   const far = Math.max(1e-4, speed * TAU / cadence(speed, G) / quick);
   const fast = smooth((speed - 5) / 5);
-  const longest = mix(0.84, mix(0.66, mix(0.84, 0.92, smooth((speed - 5) / 10)), fast), run);
+  const longest = mix(0.84, mix(0.7, mix(0.84, 0.92, smooth((speed - 5) / 10)), fast), run);
   // (walking, a foot is down for six tenths of a stride, until his leg can't reach that far)
   const full = 0.6 * far, down = full * longest / Math.pow(full ** 6 + longest ** 6, 1 / 6);
   return { speed, far, run, fast, rolls: Math.min(1, down / 0.6), down: down / far, over: down, ahead: down * mix(0.4, mix(0.3, 0.325, fast), run) };
@@ -83,7 +83,7 @@ function swungLeg(G, S, a, out) {
   // the knee folds as it passes under him and has let the foot down again before it lands (no reaching out and pulling back,
   // as running). `s`: how far through the swing
   const s = (a - OFF) / (ON - OFF), fold = Math.cos(Math.PI / 2 * Math.max(-1, Math.min(1, (s - 0.55) / 0.44))) ** 2;
-  const thigh = mix(mix(-0.32, 0.53, smooth((s - 0.2) / 0.5)), (G.runReach + G.runStride * Math.sin(a)) * stride, S.fast);
+  const thigh = mix(mix(-0.34, 0.58, smooth((s - 0.2) / 0.5)), (G.runReach + G.runStride * Math.sin(a)) * stride, S.fast);
   const knee = mix(0.48 + 1.02 * fold, 0.3 + G.runKnee * 0.95 * Math.pow(lift, 0.9), S.fast);
   out.z = THIGH * Math.sin(thigh) + SHIN * Math.sin(thigh - knee);
   out.y = -THIGH * Math.cos(thigh) - SHIN * Math.cos(thigh - knee);
@@ -108,7 +108,7 @@ function hipsAt(S, G, phase) {
   }
   // Walking: up over the leg he stands on, lowest as he changes feet
   const walk = -mix(0.008, 0.042, G.walkBounce) * Math.cos(TAU * 2 * (u - (D - 0.5) / 2)) * smooth(S.speed / 1.4);
-  return mix(0.912 - 0.017 * smooth(S.speed / 1.6), mix(0.855, 0.847, S.fast), S.run) + mix(walk, run, S.run);
+  return mix(0.912 - 0.024 * smooth(S.speed / 1.2), mix(0.855, 0.847, S.fast), S.run) + mix(walk, run, S.run);
 }
 
 const _roll = { z: 0, y: 0 }, _on = { z: 0, y: 0, pitch: 0 }, _off = { z: 0, y: 0, pitch: 0 }, _a = { z: 0, y: 0, pitch: 0 }, _b = { z: 0, y: 0, pitch: 0 };

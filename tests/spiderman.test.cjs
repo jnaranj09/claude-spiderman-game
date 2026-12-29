@@ -970,13 +970,13 @@ test('the stick is relative to the camera: pushing up from in front turns him ro
   const controllers = world([]);
   const ent = spiderEntity(0, 0, 0, 0); // facing +Z
   controllers.cameraYaw = Math.PI;      // the camera is in front of him, looking back at him (towards -Z)
-  step(controllers, ent, 1, { forward: 1 });
+  step(controllers, ent, 1.5, { forward: 1 });
   assert.ok(Math.abs(Math.abs(ent.heading) - Math.PI) < 0.05, `turned round (heading ${ent.heading.toFixed(2)})`);
   assert.ok(ent.position.z < -1.5, 'and jogged away from the camera');
   // Stick right with the camera behind him: he turns to the camera's right (-X) and runs that way
   const side = spiderEntity(0, 0, 0, 0);
   controllers.cameraYaw = 0;
-  step(controllers, side, 1, { forward: 0, right: 1 });
+  step(controllers, side, 1.5, { forward: 0, right: 1 });
   assert.ok(side.position.x < -1.5 && Math.abs(side.position.z) < 2, 'jogged to the right of the screen');
   // Letting go: he stops
   step(controllers, side, 1, { right: 0 });
@@ -1758,20 +1758,20 @@ test('landing at speed, webs to the floor behind him stop him within a few metre
   }
   assert.ok(skidded > 15 && skidded < 40, `skidded for ${skidded} frames`);
   assert.equal(running.brake.time, -1);
-  assert.ok(slowest > 17.9, `never slower than a run (${slowest.toFixed(1)} m/s)`);
-  assert.ok(Math.abs(running.velocity.length() - 18) < 0.5, `running on at ${running.velocity.length().toFixed(1)} m/s`);
+  assert.ok(slowest > 14.9, `never slower than a run (${slowest.toFixed(1)} m/s)`);
+  assert.ok(Math.abs(running.velocity.length() - 15) < 0.5, `running on at ${running.velocity.length().toFixed(1)} m/s`);
   // (not asked to run, he skids as far as a run and comes down from there to a jog, in a second or so)
   const easing = spiderEntity(0, 1.5, 0, 0);
   easing.state = 'air';
   easing.velocity.set(0, -6, 40);
   let most = 0, last = Infinity;
-  for (let k = 0; k < 150; k++) {
+  for (let k = 0; k < 210; k++) {
     spider.updateSpiderMan(controllers, easing, 1 / 60);
     const pace = easing.velocity.length();
     if (easing.state === 'ground' && easing.brake.time < 0 && last < 18.5) most = Math.max(most, (last - pace) * 60);
     last = pace;
   }
-  assert.ok(Math.abs(last - 3.4) < 0.1 && most < 17, `down to a jog (${last.toFixed(1)} m/s), easily (${most.toFixed(0)} m/s²)`);
+  assert.ok(Math.abs(last - 3.8) < 0.1 && most < 17, `down to a jog (${last.toFixed(1)} m/s), easily (${most.toFixed(0)} m/s²)`);
   // (let go of the stick on the way, and he stops after all)
   const halting = spiderEntity(0, 1.5, 0, 0);
   halting.state = 'air';
@@ -1823,16 +1823,17 @@ test('asked to run, on foot he sets off at a walk, then breaks into a run', () =
   step(controllers, ent, 0.5, { glide: false }); // (one press, before he's even moving)
   step(controllers, ent, 0.3, { forward: 1 });
   const early = ent.velocity.length();
-  assert.ok(early > 2.5 && early < 5, `walking pace a third of a second in (${early.toFixed(1)} m/s)`);
-  step(controllers, ent, 0.7, { forward: 1 });
-  assert.ok(ent.velocity.length() > 13, `running after a second (${ent.velocity.length().toFixed(1)} m/s)`);
-  step(controllers, ent, 0.4, { forward: 1 });
-  assert.ok(Math.abs(ent.velocity.length() - 18) < 0.1, `flat out (${ent.velocity.length().toFixed(1)} m/s)`);
-  // (on longer strides, not quicker legs: no quicker than they once went at 13 m/s)
-  assert.ok(spider.cadence(18) < 4 + 13 * 0.75 && spider.cadence(18) > spider.cadence(5), `${spider.cadence(18).toFixed(1)} rad/s`);
-  // (and stops as fast as ever)
-  step(controllers, ent, 0.7, { forward: 0 });
-  assert.ok(ent.velocity.length() < 0.01);
+  assert.ok(early > 0.8 && early < 3, `walking pace a third of a second in (${early.toFixed(1)} m/s)`);
+  step(controllers, ent, 1.3, { forward: 1 });
+  assert.ok(ent.velocity.length() > 11, `running after a second and a half (${ent.velocity.length().toFixed(1)} m/s)`);
+  step(controllers, ent, 1.2, { forward: 1 });
+  assert.ok(Math.abs(ent.velocity.length() - 15) < 0.1, `flat out (${ent.velocity.length().toFixed(1)} m/s)`);
+  // (on longer strides, not quicker legs: hardly three steps a second)
+  assert.ok(spider.cadence(15) < 3.2 * Math.PI && spider.cadence(15) > spider.cadence(5), `${spider.cadence(18).toFixed(1)} rad/s`);
+  // (and he's a second and a bit stopping, in some strides)
+  const from = ent.position.z;
+  step(controllers, ent, 1.4, { forward: 0 });
+  assert.ok(ent.velocity.length() < 0.05 && ent.position.z - from < 9, `${(ent.position.z - from).toFixed(1)} m`);
 });
 
 test('each web is ridden its own way: the usual way about half the time, and no other way twice running', () => {
@@ -2548,12 +2549,12 @@ test('landing to a stop he comes down on both feet, stays on them, sinks and com
     return [ent, ent.position.z - from];
   };
   const [stood, went] = jump({}, 0.2);
-  assert.ok(Math.hypot(stood.velocity.x, stood.velocity.z) < 0.05 && went < 0.7, `stopped over his feet, ${went} m on`);
+  assert.ok(Math.hypot(stood.velocity.x, stood.velocity.z) < 0.05 && Math.abs(went) < 0.25, `stopped over his feet, ${went} m on`);
   assert.ok(stood.settle.time >= 0);
   assert.equal(jump({}, 1.2)[0].settle.time, -1, 'and up again');
   const [ran] = jump({ forward: 1 }, 0.1);
   assert.equal(ran.settle.time, -1);
-  assert.ok(ran.velocity.length() > 1, 'off again');
+  assert.ok(ran.velocity.length() > 0.3, 'off again');
   // Off a run, the foot that's down pushes him up and the other knee leads; a web ends it
   const controllers = world([]), ent = spiderEntity(0, 0, 0, 0);
   step(controllers, ent, 1.5, { forward: 1 });
@@ -2569,7 +2570,7 @@ test('landing to a stop he comes down on both feet, stays on them, sinks and com
 
 test('on foot, a foot that is down stays where it is, at any pace, and his hips come down onto it running', () => {
   const G = spider.HERO_MOVES.gait, TURN = Math.PI * 2;
-  for (const speed of [0.8, 1.4, 2.2, 2.8, 4, 6, 9, 13, 18]) {
+  for (const speed of [0.8, 1.25, 2.2, 2.8, 4, 6, 9, 13, 18]) {
     const S = stride.strideFor(speed, G), secs = TURN / stride.cadence(speed, G), at = `at ${speed} m/s`, N = 400;
     assert.ok(Math.abs(S.far - speed * secs) < 1e-9);
     let planted = null, was = null, first = null;
@@ -2603,24 +2604,36 @@ test('he walks or he jogs: all of him goes over from the one to the other togeth
   // The stick a little way out walks him, further and he jogs; there's no paces between
   for (let stick = 0.15; stick <= 1; stick += 0.05) {
     const speed = pace(steady(stick));
-    assert.ok(speed < 2 || speed > 2.7, `${speed.toFixed(1)} m/s at ${stick.toFixed(2)} of the stick is neither`);
+    assert.ok(speed < 1.4 || speed > 2.8, `${speed.toFixed(1)} m/s at ${stick.toFixed(2)} of the stick is neither`);
   }
   // (and with it held just where the one goes over to the other he keeps to what he's doing)
-  { const controllers = world([]), ent = spiderEntity(0, 0, 0, 0); on(controllers, ent, 1, 0.42); assert.ok(pace(ent) < 2); on(controllers, ent, 1, 0.5); on(controllers, ent, 1, 0.42); assert.ok(pace(ent) > 2.7); }
-  assert.ok(pace(steady(0.2)) < pace(steady(0.4)) && pace(steady(0.5)) < pace(steady(0.8)) && Math.abs(pace(steady(1)) - 3.4) < 0.01);
+  { const controllers = world([]), ent = spiderEntity(0, 0, 0, 0); on(controllers, ent, 1, 0.42); assert.ok(pace(ent) < 2); on(controllers, ent, 1.5, 0.5); on(controllers, ent, 1, 0.42); assert.ok(pace(ent) > 2.8); }
+  assert.ok(pace(steady(0.2)) < pace(steady(0.4)) && pace(steady(0.5)) < pace(steady(0.8)) && Math.abs(pace(steady(1)) - 3.8) < 0.01);
   const at = (speed, run) => stride.strideFor(speed, spider.HERO_MOVES.gait, 1, run);
-  assert.ok(at(1.9).run === 0 && at(2.8).run === 1);
-  // Pushed right out from standing, or on from a walk, he's into a jog within half a second, and never quicker than he can
+  assert.ok(at(1.25).run === 0 && at(2.8).run === 1);
+  // He builds up to a pace and eases into it, and into a stop: his push never jumps, and he never overshoots
+  {
+    const controllers = world([]), ent = spiderEntity(0, 0, 0, 0);
+    let last = 0, was = 0, jump = 0, top = 0;
+    for (let i = 0; i < 240; i++) {
+      step(controllers, ent, 1 / 60, { forward: i < 120 ? 1 : 0 });
+      const push = (pace(ent) - last) * 60;
+      jump = Math.max(jump, Math.abs(push - was)); last = pace(ent); was = push; top = Math.max(top, last);
+      if (i === 45) assert.ok(last > 2.8, `${last} m/s after three quarters of a second`);
+    }
+    assert.ok(jump < 6 && top < 3.85 && last < 0.01, `${jump.toFixed(1)} m/s² in a frame, ${top.toFixed(2)} m/s, ${last}`);
+  }
+  // Pushed right out from standing, or on from a walk, he's into a jog in under three quarters of a second, and never quicker than he can
   for (const before of [0, 0.35]) {
     const controllers = world([]), ent = spiderEntity(0, 0, 0, 0);
     on(controllers, ent, before ? 1 : 0.2, before);
     assert.ok(ent.stride.run < 0.01);
     let last = pace(ent), most = 0;
-    for (let i = 0; i < 24; i++) { on(controllers, ent, 1 / 60, 0.5); most = Math.max(most, (pace(ent) - last) * 60); last = pace(ent); }
+    for (let i = 0; i < 42; i++) { on(controllers, ent, 1 / 60, 0.5); most = Math.max(most, (pace(ent) - last) * 60); last = pace(ent); }
     assert.ok(ent.stride.run > 0.85, `${ent.stride.run}`);
     assert.ok(most < 20, `${most} m/s²`);
     // (and back to a walk again)
-    on(controllers, ent, 0.7, 0.3);
+    on(controllers, ent, 1.6, 0.3);
     assert.ok(ent.stride.run < 0.05 && pace(ent) < 2, `${ent.stride.run}`);
   }
 });
@@ -2629,16 +2642,16 @@ test('the glide button has him run on his feet: one press, until he stops or it 
   const controllers = world([]), ent = spiderEntity(0, 0, 0, 0), pace = () => Math.hypot(ent.velocity.x, ent.velocity.z);
   const press = () => { step(controllers, ent, 0.1, { glide: true }); step(controllers, ent, 0.1, { glide: false }); };
   controllers.cameraYaw = 0;
-  step(controllers, ent, 2, { forward: 1 });
-  assert.ok(Math.abs(pace() - 3.4) < 0.01, `all the way out it's a jog (${pace().toFixed(1)} m/s)`);
+  step(controllers, ent, 3, { forward: 1 });
+  assert.ok(Math.abs(pace() - 3.8) < 0.01, `all the way out it's a jog (${pace().toFixed(1)} m/s)`);
   press();
   assert.equal(ent.gliding, false);
-  step(controllers, ent, 1.5);
-  assert.ok(Math.abs(pace() - 18) < 0.01, `running, the button let go long ago (${pace().toFixed(1)} m/s)`);
+  step(controllers, ent, 3);
+  assert.ok(Math.abs(pace() - 15) < 0.01, `running, the button let go long ago (${pace().toFixed(1)} m/s)`);
   // (the thumb leaving the stick for a moment, or a jump, doesn't end it)
   step(controllers, ent, 0.1, { forward: 0 });
-  step(controllers, ent, 1, { forward: 1 });
-  assert.ok(ent.running && Math.abs(pace() - 18) < 0.01);
+  step(controllers, ent, 2, { forward: 1 });
+  assert.ok(ent.running && Math.abs(pace() - 15) < 0.01);
   step(controllers, ent, 1 / 60, { up: true });
   step(controllers, ent, 0.3, { up: false });
   assert.equal(ent.state, 'air');
@@ -2646,16 +2659,16 @@ test('the glide button has him run on his feet: one press, until he stops or it 
   for (let i = 0; i < 200 && ent.state === 'air'; i++) step(controllers, ent, 1 / 60);
   // Pressed again he goes back to a jog
   press();
-  step(controllers, ent, 1.5);
-  assert.ok(!ent.running && Math.abs(pace() - 3.4) < 0.01, `${pace()}`);
+  step(controllers, ent, 3);
+  assert.ok(!ent.running && Math.abs(pace() - 3.8) < 0.01, `${pace()}`);
   // And stopping ends it: setting off again he jogs
   press();
   step(controllers, ent, 1);
   assert.ok(ent.running);
-  step(controllers, ent, 1.2, { forward: 0 });
+  step(controllers, ent, 1.6, { forward: 0 });
   assert.equal(ent.running, false);
-  step(controllers, ent, 1.5, { forward: 1 });
-  assert.ok(Math.abs(pace() - 3.4) < 0.01);
+  step(controllers, ent, 3, { forward: 1 });
+  assert.ok(Math.abs(pace() - 3.8) < 0.01);
   // A tap that's over before the game looks tells all the same, once
   controllers.glidePresses = 1;
   step(controllers, ent, 1);
@@ -2668,10 +2681,10 @@ test('the glide button has him run on his feet: one press, until he stops or it 
 });
 
 test('a jog is not a slow run: springy, his foot swinging through low to where it lands, his knee never locked', () => {
-  const G = spider.HERO_MOVES.gait, jog = stride.strideFor(3.4, G), run = stride.strideFor(18, G);
+  const G = spider.HERO_MOVES.gait, jog = stride.strideFor(3.8, G), run = stride.strideFor(18, G);
   assert.ok(jog.fast === 0 && run.fast === 1);
-  const steps = stride.cadence(3.4, G) / Math.PI;
-  assert.ok(steps > 2.4 && steps < 2.7 && jog.far / 2 < 1.5, `${steps.toFixed(2)} steps a second of ${(jog.far / 2).toFixed(2)} m`);
+  const steps = stride.cadence(3.8, G) / Math.PI;
+  assert.ok(steps > 2.1 && steps < 2.4 && jog.far / 2 > 1.5 && jog.far / 2 < 1.8, `${steps.toFixed(2)} steps a second of ${(jog.far / 2).toFixed(2)} m`);
   const highest = (S) => { let high = 0; for (let u = 0; u < 1; u += 0.01) high = Math.max(high, stride.footAt(S, G, u, stride.hipsAt(S, G, stride.phaseAt(u, 0)), {}).y); return high; };
   assert.ok(highest(jog) < 0.4 && highest(run) > 0.7, `${highest(jog).toFixed(2)} m, running ${highest(run).toFixed(2)} m`);
   // His hips go up and down a good tenth of a metre with it, near twice as far as in a run
@@ -2687,7 +2700,7 @@ test('a jog is not a slow run: springy, his foot swinging through low to where i
   }
   // (never reaching out past where it comes down, and pulled back to it, as a runner's does)
   assert.ok(ahead < stride.footAt(jog, G, 0, 0.86, {}).z + 0.02, `${ahead.toFixed(2)} m ahead`);
-  assert.ok(straightest > 0.4, `the knee's straightest: ${straightest.toFixed(2)}`);
+  assert.ok(straightest > 0.38, `the knee's straightest: ${straightest.toFixed(2)}`);
 });
 
 test('coming down into a run he lands on the foot that is ahead, and strides on from it', () => {

@@ -30,11 +30,11 @@ const GRAVITY = 30;
 const HEAVY = GRAVITY / 22;
 const KICK = Math.sqrt(HEAVY);
 const MAX_SPEED = 48;            // m/s
-const RUN_SPEED = 18;           // m/s, on foot (the strides get longer, not quicker: see cadence)
-const GROUND_TURN_RATE = 12;     // rad/s: the fastest he turns to face the stick on the ground, standing or walking...
-const RUN_TURN_RATE = 5.5;       // ...and at a run, when he has all his speed to bring round
-const GROUND_TURN_EASE = [4.5, 8]; // 1/s: how he eases into where the stick points, barely pushed and pushed right over...
-const GROUND_TURN_START = 24;    // 1/s: ...and how quickly a turn gets going
+const RUN_SPEED = 15;           // m/s, on foot (the strides get longer, not quicker: see cadence)
+const GROUND_TURN_RATE = 7;      // rad/s: the fastest he turns to face the stick on the ground, standing or walking...
+const RUN_TURN_RATE = 3.8;       // ...and at a run, when he has all his speed to bring round
+const GROUND_TURN_EASE = [3, 5]; // 1/s: how he eases into where the stick points, barely pushed and pushed right over...
+const GROUND_TURN_START = 16;    // 1/s: ...and how quickly a turn gets going
 // How the stick is read against a camera that follows him round, on foot (see steerOnFoot)
 const STICK_STILL = [0.05, 0.3]; // rad: a thumb isn't quite still: less than this is no move, pushed right over; and more on top the nearer the middle
 const STICK_BACK = 0.4;          // rad: coming back towards straight up, how much of a move it takes to be read against the camera as it is now...
@@ -215,19 +215,21 @@ const ZIP_TURN_MIN = 0.35;       // rad: a tap with the stick this far off his l
 const ZIP_TURN = 0.8;            // ...turning his flight by up to this much
 const ZIP_TURN_COST = 0.92;      // the share of his speed the turn keeps
 const PELVIS_HEIGHT = 0.96;      // the body's pelvis above the feet, standing
-const WALK_SPEED = 2.35;         // m/s: over the ground faster than this, he's jogging or running
+const WALK_SPEED = 2.25;         // m/s: over the ground faster than this, he's jogging or running
 const JOG_SPEED = 5;             // m/s: an easy run
 // The stick a little way out walks him, up to this pace; further than this share of the way he goes over to a jog, this fast,
 // since nobody walks or runs at the paces between, and all the way out it's still a jog. He walks again with it back this much more.
 // Running's its own button (the glide's, on his feet: pressed once, see ent.running): from RUN_EASY up to RUN_SPEED
-const STICK_WALK = 1.9, STICK_WALKS = 0.45, STICK_EASED = 0.07, STICK_JOG = 2.8, STICK_FULL = 3.4;
-const SET_OFF = 11;              // m/s²: how fast he picks up pace to a jog, and slows from one to a walk...
-const PICK_UP = 30;              // ...and from there on to a run
-const RUN_EASY = 9;              // m/s: running, with the stick only just far enough out for it
-const EASE_DOWN = 14;            // m/s²: how he comes down out of a run to a jog, the stick still held
+const STICK_WALK = 1.25, STICK_WALKS = 0.45, STICK_EASED = 0.07, STICK_JOG = 3, STICK_FULL = 3.8;
+const SET_OFF = 6.5;             // m/s²: how fast he picks up pace to a jog, at most, and slows from one to a walk...
+const PICK_UP = 12;              // ...and from there on to a run
+const PULL_UP = 22;              // ...and how hard he stops from one
+const PACE_EASE = [3, 5];        // 1/s: he eases into the pace he's after rather than hitting it, and into a stop; and every push builds up, four times as quickly
+const RUN_EASY = 8;              // m/s: running, with the stick only just far enough out for it
+const EASE_DOWN = 9;             // m/s²: how he comes down out of a run to a jog, the stick still held
 const RUN_KEEP = 0.25;           // s: let go of the stick for longer than this, he's done running...
 const RUN_READY = 3;             // ...but asked to run while he stands, he waits this long for it
-const GAIT_CHANGE = 10;          // 1/s: how quickly he goes over from a walk to a run, all of him together: about a step
+const GAIT_CHANGE = 5;           // 1/s: how quickly he goes over from a walk to a run, all of him together: about a step (into it and out of it smoothly)
 const BRAKE_MIN_SPEED = 22;      // m/s over the ground: landing faster than this, he webs the floor behind him to stop
 const BRAKE_RATE = 9;            // 1/s: the share of his speed those webs take off every second...
 const BRAKE_DECEL = 25;          // ...plus this much (m/s²): from 48 m/s he has stopped in a third of a second, within 5 m
@@ -934,6 +936,7 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     stickAngle: 0,   // when it was pushed that way
     stickSpeed: 0,   // (how fast the thumb is moving it round, rad/s, and how fast he is turning to it on foot: see steerOnFoot)
     turnRate: 0,
+    push: 0,                 // m/s²: how hard he's picking up pace on foot, or slowing (see PACE_EASE)
     courseX: Math.sin(heading), // his line of travel, smoothed
     courseZ: Math.cos(heading),
     pressTime: 0,
@@ -1023,7 +1026,7 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     plantLevel: 0,
     // (and his stride: how much of him's in it, how high it has his hips, where he's looking round a turn, and where each
     // foot is over where the stride alone would have it. See placeStride)
-    stride: { on: 0, hips: 0, look: 0, foot: 0, turned: 0, sunk: 0, quick: 1, quickWas: 1, low: 0, run: 0, runWas: 0, asked: 0, was: false, lastShare: 0, speed: 0, last: null, feet: [0, 1].map(() => ({ set: false, down: false, x: 0, z: 0, yaw: 0, pitch: 0, toes: 0, rise: 0, at: new THREE.Vector3(), off: new THREE.Vector3() })) },
+    stride: { on: 0, hips: 0, look: 0, foot: 0, turned: 0, sunk: 0, quick: 1, quickWas: 1, low: 0, run: 0, going: 0, runWas: 0, asked: 0, was: false, lastShare: 0, speed: 0, last: null, feet: [0, 1].map(() => ({ set: false, down: false, x: 0, z: 0, yaw: 0, pitch: 0, toes: 0, rise: 0, at: new THREE.Vector3(), off: new THREE.Vector3() })) },
     runPhase: 0,
     climbPhase: 0,
     bodyQuat: new THREE.Quaternion(),
@@ -1159,6 +1162,7 @@ function resetSpiderMan(ent) {
   ent.crouch = 0;
   ent.flip = 1;
   ent.turnRate = 0;
+  ent.push = 0;
   ent.stickRef = null; // (a stick still held is read afresh, against the view he arrives in)
   ent.bodyQuat.setFromAxisAngle(UP, ent.heading);
   ent.carryQuat.copy(ent.bodyQuat);
@@ -2879,6 +2883,7 @@ function updateSpiderMan(controllers, ent, dt) {
   const feltX = v.x, feltY = v.y, feltZ = v.z;
   const headedBefore = ent.heading;
   const swungBefore = ent.state === 'swing' || ent.state === 'whip';
+  if (ent.state !== 'ground' || ent.brake.time >= 0 || perch.going || perch.on) ent.push = 0;
   if (ent.state === 'ground') {
     // Turn to face where the stick points (a full about-face takes about half a second), easing off the pace while turning round
     const brake = ent.brake;
@@ -2945,9 +2950,18 @@ function updateSpiderMan(controllers, ent, dt) {
     } else {
       // He pushes off, and picks up pace as he gets into his run; and a run's slowed to a walk as gently, but let go of the
       // stick and he stops. A landing that needs no webs keeps its momentum for a moment, then settles into a run
-      const slow = target > along ? mix(SET_OFF, PICK_UP, smoothstep01((along - 3.5) / 4)) : target > 0.1 ? mix(EASE_DOWN, PICK_UP, away) : PICK_UP;
-      const rate = ent.settle.time >= 0 && target < along ? ent.settle.brake : Math.abs(along) > RUN_SPEED ? 16 : slow;
-      along += Math.max(-rate * dt, Math.min(rate * dt, target - along));
+      const slow = target > along ? mix(SET_OFF, PICK_UP, smoothstep01((along - 3) / 4)) : target > 0.1 ? mix(EASE_DOWN, PULL_UP, away) : PULL_UP;
+      if (ent.settle.time >= 0 && target < along) {
+        along = Math.max(target, along - ent.settle.brake * dt);
+        ent.push = along > target ? -ent.settle.brake : 0;
+      } else {
+        // (every push builds up and eases off again: he's a weight to get going and to stop, not a switch)
+        const rate = Math.abs(along) > RUN_SPEED ? 16 : slow, ease = PACE_EASE[target > 0.1 ? 0 : 1];
+        const ask = Math.max(-rate, Math.min(rate, (target - along) * ease));
+        ent.push += (ask - ent.push) * (1 - Math.exp(-dt * ease * 4));
+        along += ent.push * dt;
+        if (Math.abs(target - along) < 0.02 && Math.abs(ent.push) < 0.3) { along = target; ent.push = 0; }
+      }
     }
     v.set(fx * along, 0, fz * along);
     ent.stride.asked = target;
@@ -3878,13 +3892,15 @@ function gaitPose(t, ent, speed, lean, standing = true) {
   const twist = (0.06 * walk + G.runTwist * mix(0.5, 1, S.fast) * run) * s + look * 0.35;
   // (jogging, his chest dips a little as each foot takes his weight)
   const dip = 0.035 * run * (1 - S.fast) * Math.cos(Math.PI * 4 * (strideAt(ent.runPhase, 0) - 0.17));
-  setPose(t, 'spine', tip - pitch + dip + c * 0.5, twist, 0);
+  // (and he looks where he's going: his chest a little forward over his feet at any pace, his eyes a little down the road)
+  const over = 0.05 * walk + 0.1 * run * (1 - S.fast);
+  setPose(t, 'spine', tip - pitch + over + dip + c * 0.5, twist, 0);
   // His head stays level and facing ahead while his chest twists under it. Turning the head back by the twist isn't
   // enough: the chest twists about his leaning spine and the head would turn back about its own, tipped-back axis,
   // and the difference between those two axes comes out as the head rocking from side to side with every step. So
   // the neck undoes the chest's twist exactly (about the chest's own axis) and then nods: that turn-then-nod, written
   // as the nod-turn-tilt angles the joints take
-  const nod = -dip - mix(0.1, 0.22, S.fast) * run - c * 0.3 - pitch * 0.5;
+  const nod = 0.08 * move - dip - over * 0.6 - mix(0.1, 0.22, S.fast) * run - c * 0.3 - pitch * 0.5;
   const sb = Math.sin(look - twist), cb = Math.cos(look - twist), sa = Math.sin(nod), ca = Math.cos(nod);
   setPose(t, 'neck', Math.atan2(sa, cb * ca), Math.asin(sb * ca), Math.atan2(-sb * sa, cb));
   // Standing (poses.stand, shaped in the moves editor). It's laid over the cycle as the difference between the pose
@@ -4548,9 +4564,10 @@ function paceOf(stick, going, run) {
 // from the one to the other in about a step; asked for a run, he's into it from his first step, ahead of his pace
 function changeGait(ent, dt) {
   const R = ent.stride, speed = Math.hypot(ent.velocity.x, ent.velocity.z);
-  const want = runShare(speed + (speed > 0.3 ? 0.4 * Math.max(0, Math.min(3, R.asked - speed)) : 0));
-  if (ent.state !== 'ground' || ent.body.idle > 0.25) R.run = R.runWas = runShare(speed);
-  else R.run += (want - R.run) * (1 - Math.exp(-dt * GAIT_CHANGE));
+  const want = runShare(speed + (speed > 0.3 ? 0.55 * Math.max(0, Math.min(3, R.asked - speed)) : 0));
+  if (ent.state !== 'ground' || ent.body.idle > 0.25) { R.run = R.runWas = runShare(speed); R.going = 0; return; }
+  R.going += ((want - R.run) * GAIT_CHANGE - R.going) * (1 - Math.exp(-dt * GAIT_CHANGE * 4));
+  R.run = Math.max(0, Math.min(1, R.run + R.going * dt));
 }
 const strideOf = (ent, speed) => strideFor(speed, HERO_MOVES.gait, ent.stride ? ent.stride.quick : 1, ent.stride && ent.state === 'ground' ? ent.stride.run : undefined);
 

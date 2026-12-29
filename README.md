@@ -274,8 +274,10 @@ all of him goes over from the one to the other together, in about a step (`chang
 share, `ent.stride.run`): nobody moves at the paces between, so the stick has none (`paceOf`: a little way out it walks him,
 past there, and all the way, he jogs). Running is a button (`ent.running`: the glide's, on his feet), pressed once: he runs until
 the stick's let go for a moment or it's pressed again, through jumps too; landing at speed without it he comes down to a jog in
-about a second. A jog isn't a slow run but its own: two and a half springy steps a second,
-his hips going up and down a tenth of a metre, upright, elbows square, his foot swinging through low to where it lands; the reach, the high heels and the lean come with the pace (`strideFor`'s `fast`).
+about a second. A jog isn't a slow run but its own: two and a quarter long, springy steps a second,
+his hips going up and down a tenth of a metre, his chest a little over his feet, elbows square, his foot swinging through low to where it lands; the reach, the high heels and the lean come with the pace (`strideFor`'s `fast`).
+He's in no hurry (`cadence`), and a weight to get going and to stop: every push builds up and eases off into the pace he's after
+(`ent.push`, `PACE_EASE`), as his turns do.
 Over all of that lies what the forces on him do to him (`moveBody`, set by `HERO_MOVES.body`). It comes from one number, the load he
 feels as the simulation moves him: nothing in free flight, two to four times his weight on a web. He's loose and
 gathered while the strand still hangs in a curve; as it snaps tight the pull runs down him, shoulder, hips, knees, feet,
@@ -300,8 +302,8 @@ him within a few metres. With the stick held he isn't stopping: he turns side on
 trailing hand (`poses.brakeRun`), losing only what he has over a run, and the leg that trailed swings through into his first stride.
 **On foot** (`js/hero-stride.js`), a stride starts from the floor. A foot that's down stays where it came down, however he speeds up,
 slows or turns over it (`placeStride`), so everything else follows from that: his leg only reaches so far, so past a walk he has to leave
-the ground between steps, and the faster he goes the longer he's off it. That's how he does 18 m/s on legs that go round no faster
-than they did at 13 (`cadence`). His hips carry his weight: down onto the leg and up off it running, vaulting over a straight one walking.
+the ground between steps, and the faster he goes the longer he's off it. That's how he does 15 m/s on legs that take hardly three steps a second
+(`cadence`). His hips carry his weight: down onto the leg and up off it running, vaulting over a straight one walking.
 He comes down on his heel at a walk, nearly flat at a run, and pushes off his toes; his hips turn with his legs and his chest against
 them; he looks into a turn before he's round it, and leans into it by how hard it is. Setting off, the leg that's further back steps
 first; stopping, his feet stay where they stopped and step into his stance one after the other (`stepFeet`); landing, he
