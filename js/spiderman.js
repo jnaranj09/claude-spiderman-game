@@ -220,7 +220,7 @@ const JOG_SPEED = 5;             // m/s: an easy run
 // The stick a little way out walks him, up to this pace; further than this share of the way he goes over to a jog, this fast,
 // since nobody walks or runs at the paces between, and all the way out it's still a jog. He walks again with it back this much more.
 // Running's its own button (the glide's, on his feet: pressed once, see ent.running): from RUN_EASY up to RUN_SPEED
-const STICK_WALK = 1.25, STICK_WALKS = 0.45, STICK_EASED = 0.07, STICK_JOG = 3.4, STICK_FULL = 4.4;
+const STICK_WALK = 1.25, STICK_WALKS = 0.45, STICK_EASED = 0.07, STICK_JOG = 3.8, STICK_FULL = 5;
 const SET_OFF = 6.5;             // m/s²: how fast he picks up pace to a jog, at most, and slows from one to a walk...
 const PICK_UP = 12;              // ...and from there on to a run
 const PULL_UP = 22;              // ...and how hard he stops from one
@@ -881,7 +881,7 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
       double: false,
       anchor2: new THREE.Vector3(),
       normal2: new THREE.Vector3(),
-      tip2: new THREE.Vector3(),
+      headTip: new THREE.Vector3(),
       distance2: 0,
       splat2: null,
       // Where the body hangs towards: the anchor, or between the two of a double web
@@ -3900,9 +3900,14 @@ function gaitPose(t, ent, speed, lean, standing = true) {
   // and the difference between those two axes comes out as the head rocking from side to side with every step. So
   // the neck undoes the chest's twist exactly (about the chest's own axis) and then nods: that turn-then-nod, written
   // as the nod-turn-tilt angles the joints take
-  const nod = 0.08 * move - dip - over * 0.6 - mix(0.1, 0.22, S.fast) * run - c * 0.3 - pitch * 0.5;
-  const sb = Math.sin(look - twist), cb = Math.cos(look - twist), sa = Math.sin(nod), ca = Math.cos(nod);
-  setPose(t, 'neck', Math.atan2(sa, cb * ca), Math.asin(sb * ca), Math.atan2(-sb * sa, cb));
+  // (jogging it isn't held as still: it nods a moment after each foot takes his weight, tips a little over the one he's on,
+  // and wanders a little from stride to stride; and he looks further down)
+  const loose = run * (1 - S.fast), at = strideAt(ent.runPhase, 0) * Math.PI * 2, drift = ent.runPhase;
+  const bob = loose * (0.1 + 0.05 * Math.cos(2 * at - 3.5) + 0.02 * Math.sin(drift * 0.23));
+  const headTip = loose * (-0.045 * Math.cos(at - 1.3) + 0.015 * Math.sin(drift * 0.31)), glance = loose * (0.03 * Math.cos(at - 2) + 0.03 * Math.sin(drift * 0.17));
+  const nod = 0.08 * move + bob - dip - over * 0.6 - mix(0.1, 0.22, S.fast) * run - c * 0.3 - pitch * 0.5;
+  const sb = Math.sin(look - twist + glance), cb = Math.cos(look - twist + glance), sa = Math.sin(nod), ca = Math.cos(nod);
+  setPose(t, 'neck', Math.atan2(sa, cb * ca), Math.asin(sb * ca), Math.atan2(-sb * sa, cb) + headTip);
   // Standing (poses.stand, shaped in the moves editor). It's laid over the cycle as the difference between the pose
   // and what the cycle on its own leaves him at a standstill (gaitRest), weighted by how still he is: so at a
   // standstill he's exactly in the pose, it fades out over his first steps as the walk fades in, and a crouch takes
@@ -5188,8 +5193,9 @@ function strideHips(ent, pelvis) {
   const on = ent.stride.on;
   if (on <= 0) return false;
   const S = strideOf(ent, Math.hypot(ent.velocity.x, ent.velocity.z)), turn = armsAt(S, ent.runPhase), over = Math.cos(turn);
-  _strideHips.y = -mix(0.1, 0.17, S.run) * Math.sin(turn) * on;
-  _strideHips.z = -mix(0.055, 0.075, S.run) * over * on;
+  // (jogging they're quiet: it's his legs that do the work)
+  _strideHips.y = -mix(0.08, mix(0.09, 0.17, S.fast), S.run) * Math.sin(turn) * on;
+  _strideHips.z = -mix(0.042, mix(0.032, 0.075, S.fast), S.run) * over * on;
   _strideKeep.copy(ent.bodyQuat);
   _strideBack.copy(quatOfAngles(_strideTurn, _strideHips)).invert();
   ent.bodyQuat.multiply(_strideTurn);
@@ -5198,7 +5204,7 @@ function strideHips(ent, pelvis) {
     k.x = j.x; k.y = j.y; k.z = j.z;
     anglesOfQuat(j, quatOfAngles(_legTurn, j).premultiply(_strideBack));
   }
-  const sway = -mix(0.022, 0.012, S.run) * over * on;
+  const sway = -mix(0.016, mix(0.004, 0.012, S.fast), S.run) * over * on;
   pelvis.x += Math.cos(ent.heading) * sway; pelvis.z -= Math.sin(ent.heading) * sway;
   return true;
 }
@@ -6659,9 +6665,9 @@ function updateSpiderManVisuals(ent, dt, active) {
   } else if (active && web.double && web.phase !== 'none' && webShown(web, web.distance2) > 0) {
     const from2 = model.hands[web.side > 0 ? 1 : 0];
     const t = webShown(web, web.distance2);
-    web.tip2.lerpVectors(from2, web.anchor2, t);
-    if (t < 1) web.tip2.y += Math.sin(t * Math.PI) * 1.2;
-    layStrand(webs.strand2, from2, web.tip2, t >= 1 ? 1 : 0, web.normal2, webHang(ent, from2.distanceTo(web.tip2)), -webShake(ent));
+    web.headTip.lerpVectors(from2, web.anchor2, t);
+    if (t < 1) web.headTip.y += Math.sin(t * Math.PI) * 1.2;
+    layStrand(webs.strand2, from2, web.headTip, t >= 1 ? 1 : 0, web.normal2, webHang(ent, from2.distanceTo(web.headTip)), -webShake(ent));
   } else {
     webs.strand2.position.set(0, -500, 0);
   }

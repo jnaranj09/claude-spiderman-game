@@ -24,10 +24,10 @@ const mix = (a, b, t) => a + (b - a) * t;
 const smooth = (t) => { const x = Math.max(0, Math.min(1, t)); return x * x * (3 - 2 * x); };
 
 // How fast his legs go round (rad/s, two steps to a turn) at `speed`: in no hurry at any pace: under two steps a second
-// walking, two and a half jogging, three at a full run. A fast runner doesn't get there on quicker legs but on longer strides
+// walking, a little over two and a half jogging, three at a full run. A fast runner doesn't get there on quicker legs but on longer strides
 // (`G`, HERO_MOVES.gait: a longer walking stride takes slower steps)
 function cadence(speed, G) {
-  const legs = (4.1 + 3.45 * (1 - Math.exp(-speed / 3)) + 0.145 * speed) * (1 + 0.07 * smooth((speed - 2) / 1.5) * (1 - smooth((speed - 5) / 6)));
+  const legs = (4.1 + 3.45 * (1 - Math.exp(-speed / 3)) + 0.145 * speed) * (1 + 0.11 * smooth((speed - 2) / 1.5) * (1 - smooth((speed - 5) / 6)));
   return G ? legs * mix(Math.sqrt(0.3142 / G.walkStride), 1, smooth((speed - 2) / 5)) : legs;
 }
 
