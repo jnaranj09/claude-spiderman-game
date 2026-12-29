@@ -220,12 +220,12 @@ const JOG_SPEED = 5;             // m/s: an easy run
 // The stick a little way out walks him, up to this pace; further than this share of the way he goes over to a jog, this fast,
 // since nobody walks or runs at the paces between, and all the way out it's still a jog. He walks again with it back this much more.
 // Running's its own button (the glide's, on his feet: pressed once, see ent.running): from RUN_EASY up to RUN_SPEED
-const STICK_WALK = 1.25, STICK_WALKS = 0.45, STICK_EASED = 0.07, STICK_JOG = 3.8, STICK_FULL = 5;
+const STICK_WALK = 1.25, STICK_WALKS = 0.45, STICK_EASED = 0.07, STICK_JOG = 4.5, STICK_FULL = 7;
 const SET_OFF = 6.5;             // m/s²: how fast he picks up pace to a jog, at most, and slows from one to a walk...
 const PICK_UP = 12;              // ...and from there on to a run
 const PULL_UP = 22;              // ...and how hard he stops from one
 const PACE_EASE = [3, 5];        // 1/s: he eases into the pace he's after rather than hitting it, and into a stop; and every push builds up, four times as quickly
-const RUN_EASY = 8;              // m/s: running, with the stick only just far enough out for it
+const RUN_EASY = 10;             // m/s: running, with the stick only just far enough out for it
 const EASE_DOWN = 9;             // m/s²: how he comes down out of a run to a jog, the stick still held
 const RUN_KEEP = 0.25;           // s: let go of the stick for longer than this, he's done running...
 const RUN_READY = 3;             // ...but asked to run while he stands, he waits this long for it

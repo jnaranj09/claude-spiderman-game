@@ -27,7 +27,7 @@ const smooth = (t) => { const x = Math.max(0, Math.min(1, t)); return x * x * (3
 // walking, a little over two and a half jogging, three at a full run. A fast runner doesn't get there on quicker legs but on longer strides
 // (`G`, HERO_MOVES.gait: a longer walking stride takes slower steps)
 function cadence(speed, G) {
-  const legs = (4.1 + 3.45 * (1 - Math.exp(-speed / 3)) + 0.145 * speed) * (1 + 0.11 * smooth((speed - 2) / 1.5) * (1 - smooth((speed - 5) / 6)));
+  const legs = (4.1 + 3.45 * (1 - Math.exp(-speed / 3)) + 0.145 * speed) * (1 + 0.07 * smooth((speed - 2) / 1.5) * (1 - smooth((speed - 7) / 5)));
   return G ? legs * mix(Math.sqrt(0.3142 / G.walkStride), 1, smooth((speed - 2) / 5)) : legs;
 }
 
@@ -40,7 +40,7 @@ const runShare = (speed) => smooth((speed - 1.8) / 0.9);
 // much quicker, on shorter strides
 function strideFor(speed, G, quick = 1, run = runShare(speed)) {
   const far = Math.max(1e-4, speed * TAU / cadence(speed, G) / quick);
-  const fast = smooth((speed - 5) / 5);
+  const fast = smooth((speed - 7) / 4.5);
   const longest = mix(0.84, mix(0.7, mix(0.84, 0.92, smooth((speed - 5) / 10)), fast), run);
   // (walking, a foot is down for six tenths of a stride, until his leg can't reach that far)
   const full = 0.6 * far, down = full * longest / Math.pow(full ** 6 + longest ** 6, 1 / 6);
@@ -139,8 +139,10 @@ function footAt(S, G, u, hips, out) {
   const e = (1 - smooth(s / 0.55)), f = smooth((s - 0.45) / 0.55);
   // (jogging the foot goes on back a moment as it's left behind, on from how it went back over the floor)
   const rz = out.z + (_off.z - _a.z) * e + (_on.z - _b.z) * f - 0.9 * (1 - S.fast) * s * Math.max(0, 1 - s / 0.35) ** 2;
-  // (jogging his foot goes low over the floor, so it's picked up a little until it comes down to land)
-  const ry = out.y + hips + 0.035 * (1 - S.fast) * smooth(s / 0.7) * smooth((1 - s) / 0.25) + (_off.y - hips - _a.y) * e + (_on.y - hips - _b.y) * f;
+  // (jogging his foot goes low over the floor, so it's picked up a little until it comes down to land; the quicker he goes
+  // the further it goes over it, so the more)
+  const quicker = 0.04 * smooth((S.speed - 3.5) / 3.5);
+  const ry = out.y + hips + (0.035 * smooth(s / 0.7) * smooth((1 - s) / 0.25) + quicker * smooth(s / 0.2) * smooth((1 - s) / 0.15)) * (1 - S.fast) + (_off.y - hips - _a.y) * e + (_on.y - hips - _b.y) * f;
   const rp = out.pitch + (_off.pitch - _a.pitch) * e + (_on.pitch - _b.pitch) * f;
   out.z = mix(wz, rz, S.run); out.y = mix(wy, ry, S.run); out.pitch = mix(wp, rp, S.run);
   out.toes = out.pitch - _off.pitch * (1 - smooth(s / 0.35));
