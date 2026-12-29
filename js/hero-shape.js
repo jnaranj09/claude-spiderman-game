@@ -6,9 +6,9 @@
 
 // Shares of the size he was sculpted at (1), or metres added to it (0)
 const HERO_SHAPE = {
-  headWidth: 1, headHeight: 1, headDepth: 1,
-  neckWidth: 1, neckDepth: 1, neckHeight: 0,
-  shoulderWidth: 1, traps: 0, deltoids: 1,
+  headWidth: 0.96, headHeight: 1, headDepth: 1,
+  neckWidth: 0.94, neckDepth: 1, neckHeight: 0,
+  shoulderWidth: 1, traps: -0.005, deltoids: 1,
   chestWidth: 1, chestDepth: 0.9, pecs: 0.004, lats: -0.011,
   waistWidth: 0.96, waistDepth: 0.93, hipWidth: 0.98, hipDepth: 1, buttocks: -0.015,
   upperArm: 1, elbow: 1, forearm: 1, wrist: 1, hand: 0.9,
@@ -17,6 +17,8 @@ const HERO_SHAPE = {
 // Places on his skin pulled by hand (the editor's points), both sides alike:
 // [x, y, z (his left side, as sculpted), moved by x, y, z, how far round it the skin comes along] (m)
 const HERO_POINTS = [
+  [0, 1.5499, 0.0782, 0, -0.0115, -0.0011, 0.045],
+  [0.0833, 1.6402, 0.0184, -0.0038, 0.0001, -0.0001, 0.06]
 ];
 // (exactly as sculpted)
 const HERO_SHAPE_DEFAULT = Object.fromEntries(Object.keys(HERO_SHAPE).map((k) => [k, ['neckHeight', 'traps', 'pecs', 'lats', 'buttocks'].includes(k) ? 0 : 1]));
