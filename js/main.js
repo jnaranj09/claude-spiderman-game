@@ -755,6 +755,8 @@ async function initApp() {
     // Update 3rd-person controllers, camera, signals, traffic & vehicle collisions, building LODs, and dynamic shadow focus
     gamepadControls.update(dt);
     controllerManager.update(dt, elapsed, frameTime);
+    const { state, running } = controllerManager.entities.spider;
+    touchControls.showRun(state === 'ground', running);
     cameraSystem.update(spiderTime, elapsed);
     // The direction Spider-Man's stick is relative to (read on the next update)
     controllerManager.cameraYaw = cameraSystem.yaw;

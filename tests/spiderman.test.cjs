@@ -594,7 +594,7 @@ const tower = () => [{ minX: 10, maxX: 40, minZ: -100, maxZ: 100, minY: 0, maxY:
 test('crawling moves only while the stick is held, head first up and down', () => {
   const controllers = world(tower());
   const ent = spiderEntity(0, 0, 0, Math.PI / 2); // facing the wall (+X)
-  step(controllers, ent, 2, { forward: 0.6 });  // jog into it: sticks
+  step(controllers, ent, 3.3, { forward: 0.6 });  // jog into it: sticks
   assert.equal(ent.state, 'wall');
   step(controllers, ent, 1, { forward: 1 });
   let y = ent.position.y;
@@ -711,7 +711,7 @@ test('the wall crawl is two key poses and its own settings, all of them set from
   const climbed = () => {
     const controllers = world(tower());
     const ent = spiderEntity(0, 0, 0, Math.PI / 2);
-    step(controllers, ent, 3, { forward: 0.6 });
+    step(controllers, ent, 3.3, { forward: 0.6 });
     assert.equal(ent.state, 'wall');
     const y = ent.position.y, phase = ent.climbPhase;
     step(controllers, ent, 1, { forward: 1 });
@@ -783,7 +783,7 @@ test('crawling, a web button zips him on along the wall, or with the stick the o
   const controllers = world(tower());
   const climb = () => {
     const ent = spiderEntity(0, 0, 0, Math.PI / 2);
-    step(controllers, ent, 2, { forward: 0.6 });
+    step(controllers, ent, 3.3, { forward: 0.6 });
     step(controllers, ent, 1, { forward: 1 });
     assert.equal(ent.state, 'wall');
     return ent;
@@ -972,12 +972,12 @@ test('the stick is relative to the camera: pushing up from in front turns him ro
   controllers.cameraYaw = Math.PI;      // the camera is in front of him, looking back at him (towards -Z)
   step(controllers, ent, 1, { forward: 1 });
   assert.ok(Math.abs(Math.abs(ent.heading) - Math.PI) < 0.05, `turned round (heading ${ent.heading.toFixed(2)})`);
-  assert.ok(ent.position.z < -4, 'and ran away from the camera');
+  assert.ok(ent.position.z < -1.5, 'and jogged away from the camera');
   // Stick right with the camera behind him: he turns to the camera's right (-X) and runs that way
   const side = spiderEntity(0, 0, 0, 0);
   controllers.cameraYaw = 0;
   step(controllers, side, 1, { forward: 0, right: 1 });
-  assert.ok(side.position.x < -5 && Math.abs(side.position.z) < 2, 'ran to the right of the screen');
+  assert.ok(side.position.x < -1.5 && Math.abs(side.position.z) < 2, 'jogged to the right of the screen');
   // Letting go: he stops
   step(controllers, side, 1, { right: 0 });
   assert.ok(side.speed < 0.5);
@@ -1016,7 +1016,7 @@ test('zips: a little hop up each time, and at most three in a row', () => {
 test('on a wall the camera tilts up the wall climbing, and down it crawling down', () => {
   const controllers = world(tower());
   const ent = spiderEntity(0, 0, 0, Math.PI / 2);
-  step(controllers, ent, 2, { forward: 0.6 });
+  step(controllers, ent, 3.3, { forward: 0.6 });
   step(controllers, ent, 1.5, { forward: 1 });
   assert.equal(ent.state, 'wall');
   assert.ok(ent.cameraPitch > 0.5, `looks up (${ent.cameraPitch.toFixed(2)})`);
@@ -1062,7 +1062,7 @@ test('clicking the stick dives head first, until a web, a second click or the gr
 test('crawling sideways turns the camera along the wall the way he goes', () => {
   const controllers = world(tower());
   const ent = spiderEntity(0, 0, 0, Math.PI / 2);
-  step(controllers, ent, 2, { forward: 0.6 });
+  step(controllers, ent, 3.3, { forward: 0.6 });
   step(controllers, ent, 0.5, { forward: 1 });
   step(controllers, ent, 2, { forward: 0, left: 1 });
   assert.equal(ent.state, 'wall');
@@ -1482,7 +1482,7 @@ test('a tap with the stick pushed sideways zips that way and turns him towards i
 test('crawling sideways off the edge of a wall, he goes round the corner onto the next face (and the camera locks on)', () => {
   const controllers = world(tower());
   const ent = spiderEntity(0, 0, 90, Math.PI / 2); // facing the west face (x = 10), near its north end (z = 100)
-  step(controllers, ent, 2, { forward: 0.6 });
+  step(controllers, ent, 3.3, { forward: 0.6 });
   assert.equal(ent.state, 'wall');
   step(controllers, ent, 0.6, { forward: 1 });
   // Crawl along the face to his right (north, +Z), off its end
@@ -1503,7 +1503,7 @@ test('round a corner of a wall, or from a run to a hold on it, nothing jumps: hi
   const controllers = world(tower());
   for (const way of [{ right: 1 }, { left: 1 }]) {
     const ent = spiderEntity(0, 0, way.right ? 97 : -97, Math.PI / 2);
-    step(controllers, ent, 2, { forward: 0.6 });
+    step(controllers, ent, 3.3, { forward: 0.6 });
     step(controllers, ent, 0.8, { forward: 1 });
     let from = { ...ent.position }, heading = ent.heading, led = 0, turned = 0, steps = 0, turnMost = 0, moveMost = 0;
     controllers.keys.forward = 0;
@@ -1547,7 +1547,7 @@ test('round a corner of a wall, or from a run to a hold on it, nothing jumps: hi
 test('climbing over the top of a wall onto the roof locks the camera on', () => {
   const controllers = world(tower());
   const ent = spiderEntity(0, 0, 0, Math.PI / 2);
-  step(controllers, ent, 2, { forward: 0.6 });
+  step(controllers, ent, 3.3, { forward: 0.6 });
   let locked = false;
   for (let i = 0; i < 60 * 20 && ent.state === 'wall'; i++) step(controllers, ent, 1 / 60, { forward: 1 });
   locked = ent.cameraLock > 0;
@@ -1599,6 +1599,7 @@ test('slingshot: he aims where the camera looks, throwing his webs again that wa
 test('on foot, a stick held to the side turns him once and runs him straight on, however closely the camera follows', () => {
   const controllers = world([]);
   const ent = spiderEntity(0, 0, 0, 0);
+  ent.running = true;
   for (let i = 0; i < 180; i++) {
     controllers.cameraYaw = ent.heading; // (the worst case: a camera locked right behind him)
     step(controllers, ent, 1 / 60, { right: 1 });
@@ -1743,9 +1744,10 @@ test('landing at speed, webs to the floor behind him stop him within a few metre
   step(controllers, ent, 0.2);
   assert.equal(ent.brake.time, -1, 'and he lets go of them');
 
-  // With the stick held on, he skids side on, one web behind him, and never drops below a run
+  // Running (the run button), with the stick held on, he skids side on, one web behind him, and never drops below a run
   const running = spiderEntity(0, 1.5, 0, 0);
   running.state = 'air';
+  running.running = true;
   running.velocity.set(0, -6, 40);
   controllers.keys.forward = 1;
   let slowest = Infinity, skidded = 0;
@@ -1758,6 +1760,18 @@ test('landing at speed, webs to the floor behind him stop him within a few metre
   assert.equal(running.brake.time, -1);
   assert.ok(slowest > 17.9, `never slower than a run (${slowest.toFixed(1)} m/s)`);
   assert.ok(Math.abs(running.velocity.length() - 18) < 0.5, `running on at ${running.velocity.length().toFixed(1)} m/s`);
+  // (not asked to run, he skids as far as a run and comes down from there to a jog, in a second or so)
+  const easing = spiderEntity(0, 1.5, 0, 0);
+  easing.state = 'air';
+  easing.velocity.set(0, -6, 40);
+  let most = 0, last = Infinity;
+  for (let k = 0; k < 150; k++) {
+    spider.updateSpiderMan(controllers, easing, 1 / 60);
+    const pace = easing.velocity.length();
+    if (easing.state === 'ground' && easing.brake.time < 0 && last < 18.5) most = Math.max(most, (last - pace) * 60);
+    last = pace;
+  }
+  assert.ok(Math.abs(last - 4.4) < 0.1 && most < 17, `down to a jog (${last.toFixed(1)} m/s), easily (${most.toFixed(0)} m/s²)`);
   // (let go of the stick on the way, and he stops after all)
   const halting = spiderEntity(0, 1.5, 0, 0);
   halting.state = 'air';
@@ -1801,10 +1815,12 @@ test('the webs that brake a landing hold him at the edge of a roof, and jumping 
   assert.equal(jumper.brake.time, -1);
 });
 
-test('on foot he sets off at a walk, then breaks into a run', () => {
+test('asked to run, on foot he sets off at a walk, then breaks into a run', () => {
   const controllers = world([]);
   controllers.cameraYaw = 0;
   const ent = spiderEntity(0, 0, 0, 0);
+  step(controllers, ent, 0.1, { glide: true });
+  step(controllers, ent, 0.5, { glide: false }); // (one press, before he's even moving)
   step(controllers, ent, 0.3, { forward: 1 });
   const early = ent.velocity.length();
   assert.ok(early > 2.5 && early < 5, `walking pace a third of a second in (${early.toFixed(1)} m/s)`);
@@ -1853,7 +1869,7 @@ test('crawling a wall, a double click of the stick turns him round to perch on i
   const click = () => { controllers.diveRequests = (controllers.diveRequests || 0) + 1; };
   const ent = spiderEntity(0, 0, 0, Math.PI / 2);
   ent.diveClicks = controllers.diveRequests || 0;
-  step(controllers, ent, 2, { forward: 0.6 });
+  step(controllers, ent, 3.3, { forward: 0.6 });
   step(controllers, ent, 1, { forward: 1 });
   assert.equal(ent.state, 'wall');
   // (down the wall a little, head first: he perches head up from any way he was crawling)
@@ -2310,6 +2326,7 @@ test('running off a roof with a long way down he goes into the twist; off a low 
   const off = (height) => {
     const controllers = world([{ minX: -10, maxX: 10, minZ: -30, maxZ: 10, minY: 0, maxY: height }]);
     const ent = spiderEntity(0, height, -20, 0);
+    ent.running = true;
     controllers.cameraYaw = 0;
     controllers.keys.forward = 1;
     for (let i = 0; i < 60 * 6; i++) {
@@ -2590,7 +2607,7 @@ test('he walks or he jogs: all of him goes over from the one to the other togeth
   }
   // (and with it held just where the one goes over to the other he keeps to what he's doing)
   { const controllers = world([]), ent = spiderEntity(0, 0, 0, 0); on(controllers, ent, 1, 0.42); assert.ok(pace(ent) < 2); on(controllers, ent, 1, 0.5); on(controllers, ent, 1, 0.42); assert.ok(pace(ent) > 3.4); }
-  assert.ok(pace(steady(0.2)) < pace(steady(0.4)) && pace(steady(0.5)) < pace(steady(0.8)) && Math.abs(pace(steady(1)) - 18) < 0.1);
+  assert.ok(pace(steady(0.2)) < pace(steady(0.4)) && pace(steady(0.5)) < pace(steady(0.8)) && Math.abs(pace(steady(1)) - 4.4) < 0.01);
   const at = (speed, run) => stride.strideFor(speed, spider.HERO_MOVES.gait, 1, run);
   assert.ok(at(1.9).run === 0 && at(3.4).run === 1);
   // Pushed right out from standing, or on from a walk, he's into a jog within half a second, and never quicker than he can
@@ -2606,6 +2623,59 @@ test('he walks or he jogs: all of him goes over from the one to the other togeth
     on(controllers, ent, 0.7, 0.3);
     assert.ok(ent.stride.run < 0.05 && pace(ent) < 2, `${ent.stride.run}`);
   }
+});
+
+test('the glide button has him run on his feet: one press, until he stops or it is pressed again', () => {
+  const controllers = world([]), ent = spiderEntity(0, 0, 0, 0), pace = () => Math.hypot(ent.velocity.x, ent.velocity.z);
+  const press = () => { step(controllers, ent, 0.1, { glide: true }); step(controllers, ent, 0.1, { glide: false }); };
+  controllers.cameraYaw = 0;
+  step(controllers, ent, 2, { forward: 1 });
+  assert.ok(Math.abs(pace() - 4.4) < 0.01, `all the way out it's a jog (${pace().toFixed(1)} m/s)`);
+  press();
+  assert.equal(ent.gliding, false);
+  step(controllers, ent, 1.5);
+  assert.ok(Math.abs(pace() - 18) < 0.01, `running, the button let go long ago (${pace().toFixed(1)} m/s)`);
+  // (the thumb leaving the stick for a moment, or a jump, doesn't end it)
+  step(controllers, ent, 0.1, { forward: 0 });
+  step(controllers, ent, 1, { forward: 1 });
+  assert.ok(ent.running && Math.abs(pace() - 18) < 0.01);
+  step(controllers, ent, 1 / 60, { up: true });
+  step(controllers, ent, 0.3, { up: false });
+  assert.equal(ent.state, 'air');
+  assert.ok(ent.running);
+  for (let i = 0; i < 200 && ent.state === 'air'; i++) step(controllers, ent, 1 / 60);
+  // Pressed again he goes back to a jog
+  press();
+  step(controllers, ent, 1.5);
+  assert.ok(!ent.running && Math.abs(pace() - 4.4) < 0.01, `${pace()}`);
+  // And stopping ends it: setting off again he jogs
+  press();
+  step(controllers, ent, 1);
+  assert.ok(ent.running);
+  step(controllers, ent, 1.2, { forward: 0 });
+  assert.equal(ent.running, false);
+  step(controllers, ent, 1.5, { forward: 1 });
+  assert.ok(Math.abs(pace() - 4.4) < 0.01);
+  // A tap that's over before the game looks tells all the same, once
+  controllers.glidePresses = 1;
+  step(controllers, ent, 1);
+  assert.ok(ent.running);
+  // In the air it's the wings, as ever
+  ent.running = false;
+  ent.state = 'air'; ent.position.y = 200;
+  press();
+  assert.ok(ent.gliding && !ent.running);
+});
+
+test('a jog is not a slow run: short, quick steps, low heels, his foot picked up clear of the floor', () => {
+  const G = spider.HERO_MOVES.gait, jog = stride.strideFor(4.4, G), run = stride.strideFor(18, G);
+  assert.ok(jog.fast === 0 && run.fast === 1);
+  const steps = stride.cadence(4.4, G) / Math.PI;
+  assert.ok(steps > 3 && steps < 3.3 && jog.far / 2 < 1.5, `${steps.toFixed(2)} steps a second of ${(jog.far / 2).toFixed(2)} m`);
+  const highest = (S) => { let high = 0; for (let u = 0; u < 1; u += 0.01) high = Math.max(high, stride.footAt(S, G, u, stride.hipsAt(S, G, stride.phaseAt(u, 0)), {}).y); return high; };
+  assert.ok(highest(jog) < 0.5 && highest(run) > 0.7, `${highest(jog).toFixed(2)} m, running ${highest(run).toFixed(2)} m`);
+  // (coming through under him, ahead of his hips, the ankle is well over where it stands: 8 cm)
+  for (let u = 0.6; u < 0.88; u += 0.01) assert.ok(stride.footAt(jog, G, u, stride.hipsAt(jog, G, stride.phaseAt(u, 0)), {}).y > 0.16, `at ${u.toFixed(2)}`);
 });
 
 test('coming down into a run he lands on the foot that is ahead, and strides on from it', () => {

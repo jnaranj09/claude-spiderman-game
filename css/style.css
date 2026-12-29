@@ -1519,7 +1519,7 @@ body[data-mode="spider"] .mode-indicator { background: var(--spider-red); }
 body[data-mode="spider"] .mode-btn.active,
 body[data-mode="spider"] .mode-btn.active:hover { color: #fff; }
 
-/* The glide button: a smaller one sitting over the R button, for the thumb to reach up to */
+/* The glide button (on his feet, the run button): a smaller one sitting over the R button, for the thumb to reach up to */
 body[data-mode="spider"] .touch-actions { position: relative; }
 .touch-action.touch-glide {
   position: absolute;
@@ -1533,4 +1533,5 @@ body[data-mode="spider"] .touch-actions { position: relative; }
   border: 2px solid rgba(255, 255, 255, 0.45);
   background: radial-gradient(circle at 50% 35%, #4d73e8, var(--spider-blue) 60%, #0e2366);
 }
+.touch-action.touch-glide.is-on { border-color: #ffd54a; background: var(--spider-red); }
 .touch-action.touch-glide.is-pressed { border-color: #fff; background: var(--spider-red); transform: scale(0.94); }

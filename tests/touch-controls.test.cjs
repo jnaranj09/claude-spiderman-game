@@ -48,7 +48,7 @@ function harness({ coarse = true, mode = 'person' } = {}) {
   const root = element();
   const stick = element();
   const knob = element();
-  const buttons = Object.fromEntries(['up', 'down'].map((action) => [action, element({ 'data-touch-action': action })]));
+  const buttons = Object.fromEntries(['up', 'down', 'glide'].map((action) => [action, element({ 'data-touch-action': action })]));
   const labels = Object.fromEntries(Object.keys(buttons).map((action) => [action, element()]));
   root.querySelectorAll = () => Object.values(buttons);
   root.querySelector = (selector) => labels[selector.match(/"(.*?)"/)[1]];
@@ -156,6 +156,30 @@ test('mode changes clear touches and expose the relevant actions', () => {
   controls.setMode('cyclist');
   assert.equal(buttons.up.hidden, true);
   assert.equal(buttons.down.hidden, true);
+});
+
+test('the glide button is his run button on his feet, and lit while he runs', () => {
+  const { controls, buttons, labels } = harness({ mode: 'spider' });
+  assert.equal(labels.glide.textContent, 'Glide');
+  controls.showRun(true, false);
+  assert.equal(labels.glide.textContent, 'Run');
+  assert.equal(buttons.glide.classList.contains('is-on'), false);
+  // (one press: it stays lit with the finger long gone)
+  buttons.glide.dispatch('pointerdown', { pointerId: 2 });
+  buttons.glide.dispatch('pointerup', { pointerId: 2 });
+  controls.showRun(true, true);
+  assert.equal(buttons.glide.classList.contains('is-on'), true);
+  controls.showRun(false, true);
+  assert.equal(labels.glide.textContent, 'Glide');
+  assert.equal(buttons.glide.classList.contains('is-on'), false);
+  // (and it's what it is again after any time in another mode)
+  controls.showRun(true, true);
+  controls.setMode('car');
+  controls.showRun(true, true);
+  controls.setMode('spider');
+  controls.showRun(true, true);
+  assert.equal(labels.glide.textContent, 'Run');
+  assert.equal(buttons.glide.hidden, false);
 });
 
 test('disabling controls clears held input and blocks new input until enabled', () => {

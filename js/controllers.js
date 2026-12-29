@@ -305,6 +305,8 @@ class ThirdPersonControllerManager {
     const touch = this._touchKeys[action] || false;
     const gamepad = this._gamepadKeys[action] || false;
     const strength = Math.max(keyboard, touch, gamepad);
+    // (Spider-Man's glide, or run, is a press, not a hold: counted, so one that's over before the next frame still tells)
+    if (action === 'glide' && strength && !this.keys.glide && this.activeMode === 'spider') this.glidePresses = (this.glidePresses || 0) + 1;
     // Preserve digital button values while allowing either analog source to be strongest.
     this.keys[action] = keyboard === true || touch === true || gamepad === true ? true : strength || false;
   }

@@ -117,11 +117,12 @@ class TouchControls {
     this.reset();
     if (!this.root) return;
     this.mode = mode;
+    this.runShown = null;
     const labels = { up: mode === 'helicopter' ? 'Ascend' : 'Jump', down: 'Descend', webLeft: 'Left web', webRight: 'Right web', glide: 'Glide' };
     const captions = { ...labels, webLeft: 'L', webRight: 'R' };
     const hint = this.root.querySelector('[data-touch-hint="look"]');
     if (hint) {
-      hint.textContent = mode === 'spider' ? 'Hold L or R to swing from that hand · both for a double web (a slingshot from the ground: pull the stick down, let go) · Tap the stick to dive · Glide to spread the wings'
+      hint.textContent = mode === 'spider' ? 'Hold L or R to swing from that hand · both for a double web (a slingshot from the ground: pull the stick down, let go) · Tap the stick to dive · On the ground, press Run once to run · in the air it’s Glide, to spread the wings'
         : 'Drag to look · Pinch to zoom';
     }
     for (const button of this.buttons) {
@@ -135,6 +136,20 @@ class TouchControls {
       const label = this.root.querySelector(`[data-touch-label="${action}"]`);
       if (label) label.textContent = captions[action];
     }
+  }
+
+  // Spider-Man's glide button is his run button on his feet, lit while he's running (one press, not held)
+  showRun(onFoot, running) {
+    const shown = onFoot ? running ? 'running' : 'run' : 'glide';
+    if (!this.root || this.mode !== 'spider' || shown === this.runShown) return;
+    this.runShown = shown;
+    const button = this.buttons.find((b) => b.getAttribute('data-touch-action') === 'glide');
+    const label = this.root.querySelector('[data-touch-label="glide"]'), glyph = button?.querySelector?.('.touch-action-glyph');
+    if (!button) return;
+    if (label) label.textContent = onFoot ? 'Run' : 'Glide';
+    if (glyph) glyph.textContent = onFoot ? '»' : '⌃';
+    button.setAttribute('aria-label', onFoot ? running ? 'Stop running' : 'Run' : 'Glide');
+    button.classList.toggle('is-on', onFoot && running);
   }
 
   moveStick(event) {

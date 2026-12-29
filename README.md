@@ -24,11 +24,12 @@ Versions to go back to if a later one goes wrong: **v125** (`207cd10`), his new 
 | Double web (both hands) | both at once (or a thumb on the seam between them) | Q + E | LT + RT |
 | Automatic web (picks the side for you) | | Space | A |
 | Zip forward (quick tap) | tap **L** or **R** | tap Q, E or Space | tap a trigger or A |
-| Run / steer (relative to the camera: up is away from it) | left stick | W A S D / arrows | left stick |
+| Walk (a little way out), jog (all the way) and steer (relative to the camera: up is away from it) | left stick | W A S D / arrows | left stick |
 | Dive (in the air) | tap the stick | X | click the left stick |
 | Perch on a roof's edge (on a roof, within 6 m of it) | double tap the stick | X twice | double click the left stick |
 | Slingshot (on the ground or a roof) | **L** + **R**, pull the stick down, let go | Q + E, S, let go | LT + RT, stick down, let go |
-| Glide on / off (in the air) | **Glide** | G | B |
+| Run on / off (on the ground): one press, until he stops | **Run** | G | B |
+| Glide on / off (in the air) | **Glide** (the same button) | G | B |
 | Whip round a corner / turning zip | stick hard to the side + hold / tap **L** or **R** | A/D + hold / tap Q or E | stick to the side + hold / tap a trigger |
 | Yank aside / pull over something (on a web) | tap the other of **L** / **R**, stick to that side / ahead or centred | tap the other of Q / E, with A/D / without | tap the other trigger, stick to that side / ahead or centred |
 | Look around | drag the screen | drag | right stick |
@@ -271,7 +272,10 @@ angles that each move (swing, walk, run, crawl up, crawl down, zip, trick) eases
 placed on the floor (or the wall) by moving the whole posed body. On foot he either walks or runs, and
 all of him goes over from the one to the other together, in about a step (`changeGait`: his feet, hips, arms and back by one
 share, `ent.stride.run`): nobody moves at the paces between, so the stick has none (`paceOf`: a little way out it walks him,
-past there he jogs, and on up to a sprint). A jog is upright, with his elbows bent by his sides; the lean comes with the pace.
+past there, and all the way, he jogs). Running is a button (`ent.running`: the glide's, on his feet), pressed once: he runs until
+the stick's let go for a moment or it's pressed again, through jumps too; landing at speed without it he comes down to a jog in
+about a second. A jog isn't a slow run but its own: three quick, short steps a second, upright, elbows bent by his sides, heels
+low; the reach, the high heels and the lean come with the pace (`strideFor`'s `fast`).
 Over all of that lies what the forces on him do to him (`moveBody`, set by `HERO_MOVES.body`). It comes from one number, the load he
 feels as the simulation moves him: nothing in free flight, two to four times his weight on a web. He's loose and
 gathered while the strand still hangs in a curve; as it snaps tight the pull runs down him, shoulder, hips, knees, feet,
