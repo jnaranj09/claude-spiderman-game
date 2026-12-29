@@ -211,7 +211,7 @@ const MOVES = [
   { id: 'gait', label: 'Walk & run', group: 'gait', time: { label: 'Stride', min: 0, max: 1, loop: true, fmt: (u) => `${Math.round(u * 100)}%`, period: (m) => TAU / cadence(m.pace) },
     extra: { key: 'pace', label: 'Pace', min: 0, max: 18, step: 0.1, value: 18, fmt: (v) => `${v.toFixed(1)} m/s` },
     set: (ent, u, side, m) => { ent.velocity.set(0, 0, m.pace); ent.speed = m.pace; ent.runPhase = u * TAU; },
-    note: 'Not key poses but a cycle: shape it with the walk and run settings below. Pace 0 is his standing stance (shape that under Standing); he walks up to about 3 m/s and runs from about 7. At full speed (18) his strides are longer, hardly quicker.' },
+    note: 'Not key poses but a cycle: shape it with the walk and run settings below. Pace 0 is his standing stance (shape that under Standing); he walks up to about 2 m/s and runs from about 7. While a foot is down it stays put on the floor, so these shape the rest: how his legs swing through, how much his hips rise and fall, his arms, chest and lean. At full speed (18) his strides are longer, hardly quicker.' },
   // (Replay into pose walks him in and stops him, as the game does: the stance fades in as the walk fades out)
   { id: 'stand', label: 'Standing', poses: ['stand'], from: 'walk', set: () => {},
     note: 'How he stands still on his feet. In the game he sways a little forward and back and breathes on top of this, and fades out of it over his first steps as the walk takes over. Replay into pose walks him in and stops him here.' },
@@ -476,8 +476,8 @@ const JOINT_GROUPS = [
   { title: 'Other leg', rows: limb('R', -1).leg }
 ];
 const GAIT_ROWS = [
-  ['walkStride', 'Walk: stride', 10, 45, 1, 'deg'], ['walkKnee', 'Walk: knee lift', 10, 90, 1, 'deg'], ['walkArms', 'Walk: arm swing', 0, 50, 1, 'deg'], ['walkLean', 'Walk: lean', 0, 30, 1, 'deg'], ['walkBounce', 'Walk: bounce', 0, 100, 1, '%'],
-  ['runStride', 'Run: stride', 20, 70, 1, 'deg'], ['runReach', 'Run: reach forward', 0, 35, 1, 'deg'], ['runKnee', 'Run: knee lift & heel kick', 40, 125, 1, 'deg'],
+  ['walkStride', 'Walk: longer, slower steps', 10, 45, 1, 'deg'], ['walkKnee', 'Walk: knee lift', 10, 90, 1, 'deg'], ['walkArms', 'Walk: arm swing', 0, 50, 1, 'deg'], ['walkLean', 'Walk: lean', 0, 30, 1, 'deg'], ['walkBounce', 'Walk: bounce', 0, 100, 1, '%'],
+  ['runStride', 'Run: how far his legs swing', 20, 70, 1, 'deg'], ['runReach', 'Run: knees forward', 0, 35, 1, 'deg'], ['runKnee', 'Run: knee lift & heel kick', 40, 125, 1, 'deg'],
   ['runArms', 'Run: arm swing', 10, 70, 1, 'deg'], ['runArmsOut', 'Run: arms out from body', 0, 30, 1, 'deg'], ['runElbow', 'Run: elbow bend', 30, 120, 1, 'deg'], ['runLean', 'Run: lean', 0, 40, 1, 'deg'],
   ['runTwist', 'Run: chest twist', 0, 25, 1, 'deg'], ['runBounce', 'Run: bounce', 0, 100, 1, '%']
 ];

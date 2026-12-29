@@ -14,6 +14,8 @@ plays with no connection once it has loaded once. `manifest.webmanifest` names i
 network first, so a new version is never held back, and only three.js (pinned to one commit, so it can't change) and
 the fonts are served from the copy.
 
+Versions to go back to if a later one goes wrong: **v125** (`207cd10`), his new body finished, before his movement on foot was redone.
+
 ## Controls
 
 | | Touch | Keyboard | Gamepad |
@@ -286,8 +288,15 @@ at once, as the button asks, but is drawn bending and pushing with his feet stil
 setting off and back against stopping. **Landing fast** (over 22 m/s across the ground), he sticks a web from each hand to the floor behind him and they stop
 him within a few metres. With the stick held he isn't stopping: he turns side on and skids, one web out behind him from his
 trailing hand (`poses.brakeRun`), losing only what he has over a run, and the leg that trailed swings through into his first stride.
-**Running**, he does 18 m/s on legs that go round no faster than they did at 13 (`cadence`): past a jog he covers more ground with
-each stride and is off it for longer between them. Each swing is ridden one of four ways,
+**On foot** (`js/hero-stride.js`), a stride starts from the floor. A foot that's down stays where it came down, however he speeds up,
+slows or turns over it (`placeStride`), so everything else follows from that: his leg only reaches so far, so past a walk he has to leave
+the ground between steps, and the faster he goes the longer he's off it. That's how he does 18 m/s on legs that go round no faster
+than they did at 13 (`cadence`). His hips carry his weight: down onto the leg and up off it running, vaulting over a straight one walking.
+He comes down on his heel at a walk, nearly flat at a run, and pushes off his toes; his hips turn with his legs and his chest against
+them; he looks into a turn before he's round it, and leans into it by how hard it is. Setting off, the leg that's further back steps
+first; stopping, his feet stay where they stopped and step into his stance one after the other (`stepFeet`); landing, he
+strides on from the foot that's ahead. The timing is an artist's (the walk, jog and sprint of the CC0
+[Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html)); the shapes are his own (`HERO_MOVES.gait`). Each swing is ridden one of four ways,
 picked as the web is thrown: usually legs trailing down the arc and kicked forward from the bottom on. Each way is two
 poses (going down, going up) and its own timing for the change between them (`HERO_MOVES.swing`: where along the arc
 the legs kick and the rest of him follows, and over how much of it), so the crouch can haul its web down at once while

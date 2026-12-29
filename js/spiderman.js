@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { ISLAND_BOUNDS, streetZ } from './city-config.js';
 import { PersonRig, createSpiderSuitMaterial, createInkOutlineMaterial, PERSON_BONES } from './pedestrians.js';
 import { HAND_NAMES, handShare, heroGeometry, heroJoints, heroSkeleton, writeHeroBones } from './hero-body.js';
+import { cadence as strideCadence, strideFor, strideAt, phaseAt, footAt, hipsAt, reach, armsAt, rolled } from './hero-stride.js';
 
 // js/spiderman.js
 // Spider-Man: his own skinned body (hero-body.js) in a procedurally painted suit, posed by forward kinematics, and an
@@ -999,6 +1000,9 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     footBob: 1,
     gaitShare: 0,
     plantLevel: 0,
+    // (and his stride: how much of him's in it, how high it has his hips, where he's looking round a turn, and where each
+    // foot is over where the stride alone would have it. See placeStride)
+    stride: { on: 0, hips: 0, look: 0, foot: 0, turned: 0, sunk: 0, was: false, lastShare: 0, speed: 0, last: null, feet: [0, 1].map(() => ({ set: false, down: false, x: 0, z: 0, yaw: 0, pitch: 0, toes: 0, rise: 0, at: new THREE.Vector3(), off: new THREE.Vector3() })) },
     runPhase: 0,
     climbPhase: 0,
     bodyQuat: new THREE.Quaternion(),
@@ -2906,6 +2910,12 @@ function updateSpiderMan(controllers, ent, dt) {
       along += Math.max(-rate * dt, Math.min(rate * dt, target - along));
     }
     v.set(fx * along, 0, fz * along);
+    // (setting off, he stands on one leg, and the other, the one that's further back, is already on its way)
+    if (target > 0.1 && Math.hypot(_paceBefore.x, _paceBefore.z) < 0.2) {
+      const back = (f) => (f.at.x - p.x) * fx + (f.at.z - p.z) * fz, [l, r] = ent.stride.feet;
+      ent.stride.foot = l.set && r.set && Math.abs(back(l) - back(r)) > 0.03 ? (back(l) > back(r) ? 0 : 1) : 1 - ent.stride.foot;
+      ent.runPhase = phaseAt(0.25, ent.stride.foot);
+    }
     if (target > 0.1 || Math.abs(along) > 0.5) ent.runPhase += dt * cadence(Math.abs(along));
     p.x += v.x * dt;
     p.z += v.z * dt;
@@ -3188,6 +3198,10 @@ function updateSpiderMan(controllers, ent, dt) {
         v.y = 0;
         ent.flip = 1;
         const landed = Math.hypot(v.x, v.z);
+        // (he comes down on the foot that's further ahead, and his stride goes on from there)
+        const [l, r] = ent.stride.feet, front = Math.sin(ent.heading) * (l.at.x - r.at.x) + Math.cos(ent.heading) * (l.at.z - r.at.z);
+        ent.stride.foot = Math.abs(front) > 0.02 ? (front > 0 ? 0 : 1) : 1 - ent.stride.foot;
+        ent.runPhase = phaseAt(0.01, ent.stride.foot);
         if (landed > BRAKE_MIN_SPEED) startBrake(ent, landed, runsOn(wantYaw, stickMag, v));
         // (a long drop without that much pace: down on a knee and a fist)
         else if (fallBefore < -HERO_LANDING_FALL) ent.landing = 0;
@@ -3770,46 +3784,40 @@ function bump(x, half) {
 }
 
 // On foot: standing, walking (his first steps, or the stick barely pushed) and running, by his pace, `lean`ing into it.
-// The two gaits are different cycles, blended over the paces between a walk and a jog:
-// - walking, the legs swing like pendulums, a knee bending only to clear the ground, the arms swinging loosely;
-// - running, each leg in turn drives back under him (the knee giving a little as it takes his weight), the heel
-//   kicks up behind as it leaves the ground, the knee comes through high, and the shin reaches out for the next
-//   step; elbows bent square and pumping, the chest turning against the hips, and both feet off the ground between
-//   steps (ent.footLift, for the feet's placing: see plantFeet)
+// Where his feet go, and his hips over them, is his stride's (hero-stride.js): his legs are bent here to reach there, and
+// once he's posed, each foot is put exactly where it belongs on the floor (placeStride). His arms swing against his legs:
+// loosely walking; running, elbows bent square and pumping, the chest turning against the hips
+const _step = {}, _leg = {}, _stepWas = {};
 function gaitPose(t, ent, speed, lean, standing = true) {
-  const G = HERO_MOVES.gait;
+  const G = HERO_MOVES.gait, S = strideFor(speed, G), run = S.run;
   const move = Math.min(1, speed / 1.2);
-  const run = smoothstep01((speed - WALK_SPEED - 0.4) / (JOG_SPEED + 2 - WALK_SPEED - 0.4));
   const walk = move * (1 - run);
-  // (past a jog, ever longer strides: see cadence)
   const stride = 0.8 + 0.2 * Math.min(1, speed / 13) + 0.12 * smoothstep01((speed - 12) / 7);
   const c = given(ent), bent = ent.body && ent.body.idle <= 0.25 ? 0 : c; // (his legs' own giving is laid on after, at once: see layForces)
-  const s = Math.sin(ent.runPhase);
+  const turn = armsAt(S, ent.runPhase), s = Math.sin(turn - 0.12);
   // He leans from the ground up, as a runner does: most of the lean tips the whole figure about his hips (see
   // bodyOrientation), with the legs swung back under him by as much, and only a little of it bends his back
   const tip = lean + G.walkLean * walk + G.runLean * stride * run;
   const pitch = ent.gaitPitch = tip * 0.75;
+  const hips = hipsAt(S, G, ent.runPhase);
+  if (ent.stride) ent.stride.hips = hips;
   for (let i = 0; i < 2; i++) {
     const side = i === 0 ? 'L' : 'R';
     const sign = i === 0 ? 1 : -1;
-    const a = ent.runPhase + i * Math.PI;
-    const sa = Math.sin(a);
-    // (the leg is off the ground from a little before its thigh passes under him, coming forward, to a little after
-    // it's as far forward as it goes; and on it, taking his weight, over the opposite part of the cycle)
-    const lift = Math.pow(bump(wrapAngle(a - 0.45), 1.85), 0.75);
-    const load = bump(wrapAngle(a - 0.55 - Math.PI), 1.39);
-    const hip = -G.walkStride * sa * walk - (G.runReach + G.runStride * sa) * stride * run;
-    const knee = (0.08 + G.walkKnee * Math.pow(Math.max(0, Math.cos(a + 0.5)), 1.5)) * walk + (0.3 + G.runKnee * lift + 0.3 * load) * run;
-    const foot = 0.25 * Math.max(0, Math.cos(a + 0.9)) * walk + (0.55 * lift - 0.15 * load) * run;
-    setPose(t, `hip${side}`, hip - bent * 1.1 - pitch, 0, sign * 0.04);
-    setPose(t, `kn${side}`, knee + bent * 1.9 + 0.05, 0, 0);
-    setPose(t, `ft${side}`, foot, 0, 0);
-    // (each arm swings against its own leg)
-    const arm = G.walkArms * sa * walk + (G.runArms * sa - 0.15) * run;
+    footAt(S, G, strideAt(ent.runPhase, i), hips, _step);
+    reach(_step.z, _step.y - hips, _leg);
+    setPose(t, `hip${side}`, -_leg.thigh - bent * 1.1 - pitch, 0, sign * 0.04 * (1 - move));
+    setPose(t, `kn${side}`, _leg.knee + bent * 1.9, 0, 0);
+    setPose(t, `ft${side}`, _step.pitch + _leg.thigh - _leg.knee, 0, 0);
+    // (each arm swings against its own leg, a moment behind it)
+    const sa = Math.sin(turn + i * Math.PI - 0.15);
+    const arm = G.walkArms * sa * walk + (G.runArms * 0.93 * sa - 0.15) * run;
     setPose(t, `sh${side}`, arm - c * 0.6, 0, sign * (0.12 + G.runArmsOut * run + c * 0.5));
     setPose(t, `el${side}`, -0.2 - (0.1 + 0.12 * Math.max(0, -sa)) * walk - (G.runElbow - 0.35 * sa) * run, 0, 0);
   }
-  const twist = (0.06 * walk + G.runTwist * run) * s;
+  // (and round a turn his chest goes ahead of his hips, and his eyes ahead of both)
+  const look = ent.stride ? ent.stride.look * move : 0;
+  const twist = (0.06 * walk + G.runTwist * run) * s + look * 0.35;
   setPose(t, 'spine', tip - pitch + c * 0.5, twist, 0);
   // His head stays level and facing ahead while his chest twists under it. Turning the head back by the twist isn't
   // enough: the chest twists about his leaning spine and the head would turn back about its own, tipped-back axis,
@@ -3817,7 +3825,7 @@ function gaitPose(t, ent, speed, lean, standing = true) {
   // the neck undoes the chest's twist exactly (about the chest's own axis) and then nods: that turn-then-nod, written
   // as the nod-turn-tilt angles the joints take
   const nod = -0.22 * run - c * 0.3 - pitch * 0.5;
-  const sb = Math.sin(-twist), cb = Math.cos(-twist), sa = Math.sin(nod), ca = Math.cos(nod);
+  const sb = Math.sin(look - twist), cb = Math.cos(look - twist), sa = Math.sin(nod), ca = Math.cos(nod);
   setPose(t, 'neck', Math.atan2(sa, cb * ca), Math.asin(sb * ca), Math.atan2(-sb * sa, cb));
   // Standing (poses.stand, shaped in the moves editor). It's laid over the cycle as the difference between the pose
   // and what the cycle on its own leaves him at a standstill (gaitRest), weighted by how still he is: so at a
@@ -3834,12 +3842,10 @@ function gaitPose(t, ent, speed, lean, standing = true) {
     t.elL.x -= 0.03 * breath * idle; t.elR.x -= 0.03 * breath * idle;
     t.spine.x -= 0.015 * breath * idle;
   }
-  // How much he bobs up and down walking and running (see plantFeet): none of it glides him level, all of it follows his feet
-  // exactly, with a little flight between steps on top
+  // How much he bobs up and down running on a wall (see plantFeet; on the ground his stride says how high his hips are): none
+  // of it glides him level, all of it follows his feet exactly
   ent.footBob = 1 - move + G.walkBounce * walk + G.runBounce * run;
   ent.gaitShare = move;
-  // (and at full speed, more: he covers the ground in bounds)
-  ent.footLift = (0.08 * G.runBounce + 0.045 * smoothstep01((speed - 12) / 7)) * run * Math.max(0, Math.cos(2 * (ent.runPhase - 2.12)));
 }
 // What the walk and run cycle on its own (without poses.stand) leaves him at a standstill, uncrouched, at his usual
 // lean: the pose the stand is laid over (see gaitPose). Worked out once: at no pace none of the gait's numbers
@@ -4415,10 +4421,9 @@ function wallRunUpSide(ent) {
   return w.nz * r.dx - w.nx * r.dz >= 0 ? 1 : -1;
 }
 
-// How fast his legs go round (rad/s of the cycle, two steps in each) at `speed`: from a walk to a jog they quicken nearly
-// as he does, but beyond it hardly more. A fast runner doesn't get there on quicker legs but on longer strides
+// How fast his legs go round (rad/s of the cycle, two steps in each) at `speed`: see hero-stride.js
 function cadence(speed) {
-  return 4 + 9 * (1 - Math.exp(-speed / 9));
+  return strideCadence(speed, HERO_MOVES.gait);
 }
 
 function mix(a, b, t) {
@@ -4938,8 +4943,109 @@ function plantFeet(ent, model, amount, dt) {
   const exact = surface - lowestSole(model.rig, nx, ny, nz);
   if (ent.footBob >= 1) ent.plantLevel = exact;
   else ent.plantLevel += (exact - ent.plantLevel) * (1 - Math.exp(-dt * (exact > ent.plantLevel ? 40 : 1.5)));
-  const shift = (mix(ent.plantLevel, exact, ent.footBob) + ent.footLift) * amount;
+  let shift = (mix(ent.plantLevel, exact, ent.footBob) + ent.footLift) * amount;
+  // On the ground his stride says how high his hips are over the floor, and his feet are brought to it after (placeStride)
+  const on = ent.stride.on;
+  if (on > 0) {
+    readBone(model.rig, PERSON_BONES.PELVIS, _legTurn, _legA);
+    shift = mix(shift, surface + ent.stride.hips + HIPS_UP - ent.stride.sunk - _legA.y, on);
+  }
   liftBody(model, nx * shift, ny * shift, nz * shift);
+}
+const HIPS_UP = 0.04;            // m: his pelvis over the joints of his legs
+
+// ---- His stride on the floor. Each foot goes where the stride has it (footAt), seen from him, but one that's down is held
+// to the spot on the floor where it came down, whichever way he turns, speeds up or slows down meanwhile: what comes of that,
+// how far it is from where the stride alone would have it (`off`), he makes up as it next swings through. Coming into it
+// (from standing, or a landing) he starts from wherever his feet are, the same way
+const STRIDE_HELD = 0.3;         // m: how far off a foot's held before it's dragged along
+const STRIDE_APART = [0.085, 0.045]; // m: his feet to either side of his line, walking and running
+const _stepQ = new THREE.Quaternion(), _stepToes = new THREE.Quaternion(), _stepAt = new THREE.Vector3(), _stepUp = new THREE.Vector3();
+function placeStride(ent, model, dt) {
+  const R = ent.stride, rig = model.rig, p = ent.position, G = HERO_MOVES.gait;
+  const speed = Math.hypot(ent.velocity.x, ent.velocity.z), S = strideFor(speed, G), was = R.was ? strideFor(R.speed, G) : S, live = ent.body.idle <= 0.25;
+  const fx = Math.sin(ent.heading), fz = Math.cos(ent.heading);
+  // (leaning over into a turn, or back against stopping, his feet are out the other way from under him)
+  _stepUp.set(0, 1, 0).applyQuaternion(ent.bodyQuat);
+  const out = -(_stepUp.x * fz - _stepUp.z * fx) * 0.85, on = -(_stepUp.x * fx + _stepUp.z * fz - Math.sin(ent.gaitPitch + ent.body.lean)) * 0.85 - Math.sin(ent.body.lean) * 0.4;
+  for (let i = 0; i < 2; i++) {
+    const f = R.feet[i], u = strideAt(ent.runPhase, i);
+    if (i === 0) R.turned = R.was ? Math.min(1, R.turned + dt * 9) : 0;
+    footAt(S, G, u, R.hips, _step);
+    readBone(rig, PERSON_BONES[LEG_BONES[i][2]], _legQ[0], _legA);
+    const aside = (i === 0 ? 1 : -1) * mix(STRIDE_APART[0], STRIDE_APART[1], S.run) + out;
+    const x = p.x + fx * on + fz * aside, z = p.z + fz * on - fx * aside; // (the line this foot goes along, under his hips)
+    if (!live || !f.set) { f.off.set(0, 0, 0); f.down = false; f.yaw = ent.heading; }
+    else if (!R.was) {
+      f.off.set(f.at.x - x - fx * _step.z, f.at.y - p.y - _step.y, f.at.z - z - fz * _step.z);
+      if (f.off.length() > 1.2) f.off.set(0, 0, 0); // (put somewhere else altogether)
+      f.down = false;
+    }
+    f.off.y *= Math.exp(-dt * (f.off.y < 0 && !_step.down ? 40 : 16));
+    let rise = 0;
+    if (live && _step.down) {
+      if (!f.down) { f.down = true; f.x = x + fx * _step.flat + f.off.x; f.z = z + fz * _step.flat + f.off.z; }
+      f.off.x = f.x - x - fx * _step.flat; f.off.z = f.z - z - fz * _step.flat;
+      const far = Math.hypot(f.off.x, f.off.z);
+      if (far > STRIDE_HELD) { const k = STRIDE_HELD / far; f.off.x *= k; f.off.z *= k; f.x = x + fx * _step.flat + f.off.x; f.z = z + fz * _step.flat + f.off.z; }
+      f.yaw = ent.heading + Math.max(-0.7, Math.min(0.7, angleDiff(f.yaw, ent.heading)));
+    } else if (live) {
+      f.down = false;
+      // (his pace changing changes how the foot swings, but not where it is)
+      footAt(was, G, u, R.hips, _stepWas);
+      f.off.x += fx * (_stepWas.z - _step.z); f.off.z += fz * (_stepWas.z - _step.z); f.off.y += _stepWas.y - _step.y;
+      const left = Math.max(1e-3, (1 - u) * S.far / Math.max(speed, 0.3)), k = Math.exp(-dt * Math.max(9, 3 / left));
+      f.off.x *= k; f.off.z *= k;
+      f.yaw = ent.heading + angleDiff(f.yaw, ent.heading) * k;
+      // (one with further to go than its stride has it steps higher to get there, and never through the floor)
+      rise = Math.min(0.05, Math.hypot(f.off.x, f.off.z) * 0.2);
+    }
+    f.rise += (rise - f.rise) * (1 - Math.exp(-dt * 22));
+    const over = f.rise + (live && !_step.down ? Math.max(0, rolled(_step.pitch, _stepWas).y - _step.y - f.off.y - f.rise) : 0);
+    _stepAt.set(x + Math.sin(f.yaw) * (_step.z - _step.flat) + fx * _step.flat + f.off.x, p.y + _step.y + f.off.y + over, z + Math.cos(f.yaw) * (_step.z - _step.flat) + fz * _step.flat + f.off.z);
+    f.pitch = _step.pitch; f.toes = _step.toes;
+    // (at once: he starts from where they are. Shaping it in the editor, as much as he's in his stride)
+    const share = live && f.set ? 1 : R.on;
+    moveFoot(rig, i, _stepAt.sub(_legA).multiplyScalar(share), _stepQ.setFromAxisAngle(_legAxis.set(0, 1, 0), f.yaw).multiply(_legTurn.setFromAxisAngle(_legB.set(1, 0, 0), _step.pitch)),
+      _stepToes.setFromAxisAngle(_legAxis, f.yaw).multiply(_legTurn.setFromAxisAngle(_legB, _step.toes)), Math.max(R.on, live ? R.turned : 0));
+  }
+  R.was = R.on > 0;
+  R.speed = speed;
+}
+// How much of him's in his stride, and how far his legs have given under him to a landing
+function takeStride(ent, dt) {
+  const R = ent.stride, going = ent.state === 'ground' ? ent.gaitShare : 0;
+  R.on = ent.state !== 'ground' || ent.brake.time >= 0 || ent.landing >= 0 || ent.perch.on ? 0 : ent.body.idle > 0.25 ? going : R.on + (going - R.on) * (1 - Math.exp(-dt * 22));
+  if (R.on < 0.004) R.on = 0;
+  R.sunk = _forced ? 0.3 * given(ent) * (ent.body.giveLegs ?? 1) : 0;
+  const turning = ent.state === 'ground' ? Math.max(-0.55, Math.min(0.55, ent.turnRate * 0.16)) : 0;
+  R.look += (turning - R.look) * (1 - Math.exp(-dt * 9));
+}
+// His hips go with his legs: round with the one that's swinging forward, down a little on that side, and over onto the
+// foot that's down. His chest and his legs are turned back by as much, so only his hips are seen to
+const _strideHips = { x: 0, y: 0, z: 0 }, _strideTurn = new THREE.Quaternion(), _strideBack = new THREE.Quaternion(), _strideKeep = new THREE.Quaternion();
+const _strideJoints = { spine: { x: 0, y: 0, z: 0 }, hipL: { x: 0, y: 0, z: 0 }, hipR: { x: 0, y: 0, z: 0 } };
+function strideHips(ent, pelvis) {
+  const on = ent.stride.on;
+  if (on <= 0) return false;
+  const S = strideFor(Math.hypot(ent.velocity.x, ent.velocity.z), HERO_MOVES.gait), turn = armsAt(S, ent.runPhase), over = Math.cos(turn);
+  _strideHips.y = -mix(0.1, 0.17, S.run) * Math.sin(turn) * on;
+  _strideHips.z = -mix(0.055, 0.075, S.run) * over * on;
+  _strideKeep.copy(ent.bodyQuat);
+  _strideBack.copy(quatOfAngles(_strideTurn, _strideHips)).invert();
+  ent.bodyQuat.multiply(_strideTurn);
+  for (const name in _strideJoints) {
+    const j = ent.pose[name], k = _strideJoints[name];
+    k.x = j.x; k.y = j.y; k.z = j.z;
+    anglesOfQuat(j, quatOfAngles(_legTurn, j).premultiply(_strideBack));
+  }
+  const sway = -mix(0.022, 0.012, S.run) * over * on;
+  pelvis.x += Math.cos(ent.heading) * sway; pelvis.z -= Math.sin(ent.heading) * sway;
+  return true;
+}
+function restoreHips(ent) {
+  ent.bodyQuat.copy(_strideKeep);
+  for (const name in _strideJoints) { const j = ent.pose[name], k = _strideJoints[name]; j.x = k.x; j.y = k.y; j.z = k.z; }
 }
 // Moves the whole posed body
 function liftBody(model, x, y, z) {
@@ -4993,6 +5099,7 @@ const _legB = new THREE.Vector3();
 const _legAxis = new THREE.Vector3();
 const _legTurn = new THREE.Quaternion();
 const _ankles = [new THREE.Vector3(), new THREE.Vector3()];
+const _qFoot = new THREE.Quaternion();
 function readBone(rig, bone, q, at) {
   const a = rig.pose, o = bone * 8;
   q.set(a[o], a[o + 1], a[o + 2], a[o + 3]);
@@ -5000,21 +5107,22 @@ function readBone(rig, bone, q, at) {
   at.x += a[o + 4]; at.y += a[o + 5]; at.z += a[o + 6];
 }
 // Moves one ankle by `off` from where the pose has it: the knee bends as far as that takes, the way it bends in the
-// pose, and the leg turns at the hip; the foot stays at the angle it was
-function moveFoot(rig, i, off) {
+// pose, and the leg turns at the hip; the foot stays at the angle it was, or goes `share` of the way to the one it's given
+// (its toes to theirs)
+function moveFoot(rig, i, off, foot = null, toes = null, share = 1) {
   const bones = LEG_BONES[i];
   for (let k = 0; k < 4; k++) readBone(rig, PERSON_BONES[bones[k]], _legQ[k], _legP[k]);
   const [hip, knee, ankle, toe] = _legP;
   _legWant.copy(ankle).add(off);
   const thigh = hip.distanceTo(knee), shin = knee.distanceTo(ankle);
   const reach = Math.max(Math.abs(thigh - shin) + 0.01, Math.min((thigh + shin) * 0.998, hip.distanceTo(_legWant)));
-  // (the knee)
-  _legA.subVectors(hip, knee); _legB.subVectors(ankle, knee);
-  const bent = Math.acos(Math.max(-1, Math.min(1, _legA.dot(_legB) / (thigh * shin))));
-  const bend = Math.acos(Math.max(-1, Math.min(1, (thigh * thigh + shin * shin - reach * reach) / (2 * thigh * shin))));
-  _legAxis.crossVectors(_legA, _legB);
-  if (_legAxis.lengthSq() < 1e-8) _legAxis.set(1, 0, 0).applyQuaternion(_legQ[0]);
-  _legTurn.setFromAxisAngle(_legAxis.normalize(), bend - bent);
+  // (the knee: always forwards, however straight the pose has it)
+  _legA.subVectors(knee, hip); _legB.subVectors(ankle, knee);
+  _legAxis.set(1, 0, 0).applyQuaternion(_legQ[0]);
+  const bent = Math.atan2(_legWant.copy(_legA).cross(_legB).dot(_legAxis), _legA.dot(_legB));
+  const bend = Math.PI - Math.acos(Math.max(-1, Math.min(1, (thigh * thigh + shin * shin - reach * reach) / (2 * thigh * shin))));
+  _legWant.copy(ankle).add(off);
+  _legTurn.setFromAxisAngle(_legAxis, bend - bent);
   _legB.applyQuaternion(_legTurn);
   _legQ[1].premultiply(_legTurn);
   // (the hip)
@@ -5025,15 +5133,25 @@ function moveFoot(rig, i, off) {
   _legQ[1].premultiply(_legTurn);
   _legA.applyQuaternion(_legTurn).add(hip);
   _legB.applyQuaternion(_legTurn).add(_legA);
-  toe.sub(ankle).add(_legB);
+  toe.sub(ankle);
+  if (foot) { toe.applyQuaternion(_qFoot.copy(_legQ[2]).invert()); _legQ[2].slerp(foot, share); _legQ[3].slerp(toes, share); toe.applyQuaternion(_legQ[2]); }
+  toe.add(_legB);
   rig.writeBone(PERSON_BONES[bones[0]], _legQ[0], hip);
   rig.writeBone(PERSON_BONES[bones[1]], _legQ[1], _legA);
   rig.writeBone(PERSON_BONES[bones[2]], _legQ[2], _legB);
   rig.writeBone(PERSON_BONES[bones[3]], _legQ[3], toe);
 }
+// Standing, he does the same: come to a stop, or turned on the spot, his feet stay where they were, and then step into his
+// stance one after the other
+const STAND_STEP = { time: 0.2, lift: 0.05, at: 0.045, turned: 0.5 };
+const SLING_STEP = { time: SLING_STEP_TIME, lift: SLING_STEP_LIFT, at: SLING_STEP_AT, turned: Infinity };
+function standsStill(ent) {
+  return ent.state === 'ground' && ent.body.idle <= 0.25 && Math.hypot(ent.velocity.x, ent.velocity.z) < 0.05 && !ent.perch.on && !ent.perch.going && ent.brake.time < 0 && ent.landing < 0;
+}
 function stepFeet(ent, model, dt) {
-  const F = ent.feet, rig = model.rig;
-  if (!F.stepping) {
+  const F = ent.feet, rig = model.rig, still = !F.stepping && standsStill(ent), step = still ? STAND_STEP : SLING_STEP;
+  if (still !== F.still) { F.still = still; F.placed = false; }
+  if (!F.stepping && !still) {
     F.placed = false;
     for (let i = 0; i < 2; i++) {
       const off = F.each[i].off;
@@ -5051,7 +5169,11 @@ function stepFeet(ent, model, dt) {
     F.placed = true;
     F.since = 1;
     F.sink = F.vx = F.vz = 0;
-    for (let i = 0; i < 2; i++) { const f = F.each[i]; f.x = _ankles[i].x; f.z = _ankles[i].z; f.t = -1; }
+    for (let i = 0; i < 2; i++) {
+      // (from where they were a moment ago, one that was in the air coming down)
+      const f = F.each[i], was = ent.stride.feet[i], from = still && was.set ? was.at : _ankles[i];
+      f.x = from.x; f.z = from.z; f.t = -1; f.yaw = still && was.set ? was.yaw : ent.heading; f.pitch = still ? was.pitch : 0; f.toes = still ? was.toes : 0; f.high = still && was.set ? Math.max(0, was.at.y - p.y - rolled(f.pitch, _step).y) : 0;
+    }
     F.midX = midX; F.midZ = midZ;
   }
   // ...and how fast that's moving over the floor: with him, less what leaning back puts his feet further ahead of him
@@ -5066,11 +5188,11 @@ function stepFeet(ent, model, dt) {
   // The foot furthest from where it should be goes next, once the other has been down a moment
   if (F.each[0].t < 0 && F.each[1].t < 0) {
     F.since += dt;
-    const far = F.each.map((f, i) => Math.hypot(f.x - _ankles[i].x, f.z - _ankles[i].z));
+    const far = F.each.map((f, i) => Math.max(Math.hypot(f.x - _ankles[i].x, f.z - _ankles[i].z), still ? Math.abs(angleDiff(f.yaw, ent.heading)) * step.at / step.turned : 0));
     const next = far[0] > far[1] ? 0 : 1;
-    if (F.since > SLING_STEP_GAP && far[next] > SLING_STEP_AT) {
+    if (F.since > SLING_STEP_GAP && far[next] > step.at) {
       const f = F.each[next];
-      f.t = 0; f.fromX = f.x; f.fromZ = f.z;
+      f.t = 0; f.fromX = f.x; f.fromZ = f.z; f.fromYaw = f.yaw;
     }
   }
   const rx = -Math.cos(ent.heading), rz = Math.sin(ent.heading); // (his right)
@@ -5078,10 +5200,10 @@ function stepFeet(ent, model, dt) {
     const f = F.each[i], home = _ankles[i], other = F.each[1 - i];
     let lift = 0;
     if (f.t >= 0) {
-      f.t = Math.min(1, f.t + dt / SLING_STEP_TIME);
+      f.t = Math.min(1, f.t + dt / step.time);
       // It comes down as far past where the pose will have it by then as that moves on in half the time the foot's to
       // stay down, so on average it's where the pose wants it while it holds him
-      const lead = SLING_STEP_TIME * (1 - f.t) + SLING_STEP_TIME * 0.5 + SLING_STEP_GAP;
+      const lead = still ? 0 : step.time * (1.5 - f.t) + SLING_STEP_GAP;
       let toX = home.x + vx * lead, toZ = home.z + vz * lead;
       // (never across the other one)
       const s = i === 0 ? -1 : 1;
@@ -5089,9 +5211,16 @@ function stepFeet(ent, model, dt) {
       if (apart < SLING_STEP_APART) { toX += rx * s * (SLING_STEP_APART - apart); toZ += rz * s * (SLING_STEP_APART - apart); }
       const u = smoothstep01(f.t);
       f.x = mix(f.fromX, toX, u); f.z = mix(f.fromZ, toZ, u);
-      lift = SLING_STEP_LIFT * Math.sin(Math.PI * f.t);
+      if (still) f.yaw = ent.heading + angleDiff(f.fromYaw, ent.heading) * (1 - u);
+      lift = step.lift * Math.sin(Math.PI * f.t);
       if (f.t >= 1) { f.t = -1; F.since = 0; }
     }
+    if (still) {
+      const k = Math.exp(-dt * 14);
+      f.high *= k; f.pitch *= k; f.toes *= k;
+      lift += f.high + rolled(f.pitch, _step).y - rolled(0, _leg).y;
+      f.yaw = ent.heading + Math.max(-0.9, Math.min(0.9, angleDiff(f.yaw, ent.heading)));
+    } else f.yaw = ent.heading;
     // (and each flat on the floor, where the pose might have one a little off it)
     f.off.set(f.x - home.x, p.y + lift - footLow(rig, i, 0, 1, 0), f.z - home.z);
   }
@@ -5101,7 +5230,7 @@ function stepFeet(ent, model, dt) {
     const bones = LEG_BONES[i];
     for (let k = 0; k < 3; k++) readBone(rig, PERSON_BONES[bones[k]], _legQ[k], _legP[k]);
     const [hip, knee, ankle] = _legP;
-    const leg = (hip.distanceTo(knee) + knee.distanceTo(ankle)) * 0.965;
+    const leg = (hip.distanceTo(knee) + knee.distanceTo(ankle)) * (still ? 0.997 : 0.965);
     _legWant.copy(ankle).add(F.each[i].off).sub(hip);
     const across = Math.hypot(_legWant.x, _legWant.z);
     sink = Math.max(sink, -_legWant.y - Math.sqrt(Math.max(0, leg * leg - across * across)));
@@ -5109,8 +5238,16 @@ function stepFeet(ent, model, dt) {
   F.sink += (Math.min(0.25, sink) - F.sink) * (1 - Math.exp(-dt * (sink > F.sink ? 40 : 6)));
   liftBody(model, 0, -F.sink, 0);
   for (let i = 0; i < 2; i++) {
-    F.each[i].off.y += F.sink;
-    moveFoot(rig, i, F.each[i].off);
+    const f = F.each[i];
+    f.off.y += F.sink;
+    if (!still) { moveFoot(rig, i, f.off); continue; }
+    readBone(rig, PERSON_BONES[LEG_BONES[i][2]], _stepQ, _legA);
+    readBone(rig, PERSON_BONES[LEG_BONES[i][3]], _stepToes, _legA);
+    _legTurn.setFromAxisAngle(_legAxis.set(0, 1, 0), angleDiff(f.yaw, ent.heading));
+    _stepQ.premultiply(_legTurn); _stepToes.premultiply(_legTurn);
+    _legAxis.set(1, 0, 0);
+    moveFoot(rig, i, f.off, _stepQ.multiply(_legTurn.setFromAxisAngle(_legAxis, f.pitch)), _stepToes.multiply(_legTurn.setFromAxisAngle(_legAxis, f.toes)));
+    ent.stride.feet[i].yaw = f.yaw;
   }
 }
 
@@ -6146,7 +6283,7 @@ function updateSpiderManVisuals(ent, dt, active) {
   ent.animHeading = ent.heading;
   const flying = ent.state === 'air' || ent.state === 'swing';
   const bankWant = flying ? Math.max(-0.45, Math.min(0.45, turning * HERO_MOVES.feel.bank))
-    : ent.state === 'ground' && !ent.perch.on && ent.brake.time < 0 ? Math.max(-0.2, Math.min(0.2, turning * 0.03 * Math.min(1, ent.speed / RUN_SPEED))) : 0;
+    : ent.state === 'ground' && !ent.perch.on && ent.brake.time < 0 ? Math.max(-0.3, Math.min(0.3, turning * 0.055 * Math.min(1, ent.speed / RUN_SPEED))) : 0;
   ent.bank += (bankWant - ent.bank) * (1 - Math.exp(-dt * 5));
 
   feelWeb(ent, dt);
@@ -6175,6 +6312,19 @@ function updateSpiderManVisuals(ent, dt, active) {
     : ent.state === 'air' && ent.flip < 1 ? mix(TRICK_EASE, TRICK_SNAP, smoothstep01(ent.flip * ent.trickTime / 0.2)) : 0;
   // (and a crawl: a stride or two a second, followed at the crawl's own quickness and damping)
   const crawling = ent.state === 'wall';
+  // (his stride itself he doesn't follow at all, a beat behind and evened out, but goes along with: what's eased is only how
+  // far he still is from being in it)
+  const last = ent.stride.last ||= Object.fromEntries(JOINTS.map((name) => [name, { x: 0, y: 0, z: 0 }]));
+  const along = Math.min(gait, ent.stride.lastShare || 0);
+  for (const name of JOINTS) {
+    const cur = ent.pose[name], want = _target[name], was = last[name];
+    if (along > 0) {
+      if (name === 'shL' || name === 'shR') anglesOfQuat(cur, quatOfAngles(_qArmAim, was).invert().premultiply(quatOfAngles(_qArmPose, want)).multiply(quatOfAngles(_qArmNow, cur)));
+      else { cur.x += (want.x - was.x) * along; cur.y += (want.y - was.y) * along; cur.z += (want.z - was.z) * along; }
+    }
+    was.x = want.x; was.y = want.y; was.z = want.z;
+  }
+  ent.stride.lastShare = gait;
   for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 60) {
     const h = Math.min(left, 1 / 60);
     for (const name of JOINTS) {
@@ -6227,7 +6377,10 @@ function updateSpiderManVisuals(ent, dt, active) {
   steadyHead(ent, dt);
   webArms(ent, dt, _pelvis);
   trailArms(ent);
+  takeStride(ent, dt);
+  const swayed = strideHips(ent, _pelvis);
   model.rig.poseFK(ent.bodyQuat, _pelvis, ent.pose, model.hands);
+  if (swayed) restoreHips(ent);
   restoreArms(ent);
   const planted = ent.state === 'ground' || ent.state === 'wallrun' || ent.state === 'sling';
   ent.footing = planted ? ent.footing + (1 - ent.footing) * (1 - Math.exp(-dt * 14)) : 0;
@@ -6236,6 +6389,8 @@ function updateSpiderManVisuals(ent, dt, active) {
   pullShoulder(ent, model);
   handsOnWeb(ent, model, dt);
   stepFeet(ent, model, dt);
+  if (ent.stride.on > 0 && !ent.feet.still) placeStride(ent, model, dt); else ent.stride.was = false;
+  for (let i = 0; i < 2; i++) { const f = ent.stride.feet[i]; readBone(model.rig, PERSON_BONES[LEG_BONES[i][2]], _legQ[0], f.at); f.set = true; }
   armsToWebs(ent, model, dt);
   layBack(ent, model, dt);
   shapeHands(ent, model, dt);

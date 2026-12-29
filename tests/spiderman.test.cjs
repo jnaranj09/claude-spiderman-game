@@ -39,9 +39,10 @@ class Rotation {
 const THREE = { Vector3, Quaternion: Rotation, Matrix4: Rotation };
 
 const ISLAND_BOUNDS = { minX: -5000, maxX: 5000, minZ: -5000, maxZ: 5000, sidewalkHeight: 0 };
+const stride = loadModule(readFileSync(join(__dirname, '../js/hero-stride.js'), 'utf8'), { globals: { Math } });
 const spider = loadModule(spiderSource, {
   globals: { Math }, // (the tests' own, so that one can settle what's left to chance)
-  imports: { 'three/webgpu': THREE, './city-config.js': { ISLAND_BOUNDS, streetZ: () => 0 }, './pedestrians.js': {}, './hero-body.js': { HAND_NAMES: [], handShare: () => [], heroGeometry: () => {}, heroJoints: () => {}, heroSkeleton: () => {}, writeHeroBones: () => {} } }
+  imports: { 'three/webgpu': THREE, './city-config.js': { ISLAND_BOUNDS, streetZ: () => 0 }, './pedestrians.js': {}, './hero-stride.js': stride, './hero-body.js': { HAND_NAMES: [], handShare: () => [], heroGeometry: () => {}, heroJoints: () => {}, heroSkeleton: () => {}, writeHeroBones: () => {} } }
 });
 
 // The real controller manager's collision code (nearColliders, resolveHorizontalCollision, ground)
@@ -2384,7 +2385,7 @@ const forces = (() => {
   }
   return loadModule(spiderSource, {
     globals: { Math },
-    imports: { 'three/webgpu': { Vector3: V, Quaternion: Q, Matrix4: Rotation }, './city-config.js': { ISLAND_BOUNDS, streetZ: () => 0 }, './pedestrians.js': {}, './hero-body.js': { HAND_NAMES: [], handShare: () => [], heroGeometry: () => {}, heroJoints: () => {}, heroSkeleton: () => {}, writeHeroBones: () => {} } }
+    imports: { 'three/webgpu': { Vector3: V, Quaternion: Q, Matrix4: Rotation }, './city-config.js': { ISLAND_BOUNDS, streetZ: () => 0 }, './pedestrians.js': {}, './hero-stride.js': stride, './hero-body.js': { HAND_NAMES: [], handShare: () => [], heroGeometry: () => {}, heroJoints: () => {}, heroSkeleton: () => {}, writeHeroBones: () => {} } }
   });
 })();
 // Falling free for half a second, then a web overhead that catches him with `pull` g, for `time` s more
@@ -2515,4 +2516,46 @@ test('jumping, he is off at once, but seen to push first, and then caught up; th
   for (let i = 0; i < 30; i++) { step(controllers, ent, 1 / 60, {}); most = Math.max(most, ent.pushBelow); }
   assert.ok(most > 0.5 && most < 1.6, `${most}`);
   assert.equal(ent.pushBelow, 0);
+});
+
+test('on foot, a foot that is down stays where it is, at any pace, and his hips come down onto it running', () => {
+  const G = spider.HERO_MOVES.gait, TURN = Math.PI * 2;
+  for (const speed of [0.8, 1.4, 2.2, 2.8, 4, 6, 9, 13, 18]) {
+    const S = stride.strideFor(speed, G), secs = TURN / stride.cadence(speed, G), at = `at ${speed} m/s`, N = 400;
+    assert.ok(Math.abs(S.far - speed * secs) < 1e-9);
+    let planted = null, was = null, first = null;
+    for (let i = 0; i <= N; i++) {
+      const u = i / N % 1, hips = stride.hipsAt(S, G, stride.phaseAt(u, 0)), f = stride.footAt(S, G, u, hips, {});
+      assert.ok(Object.values(f).every((v) => typeof v === 'boolean' || Number.isFinite(v)), at);
+      if (f.down && i < N) {
+        // (he's gone on over it by as much as it's come back under him)
+        planted ??= f.flat;
+        assert.ok(Math.abs(f.flat + speed * u * secs - planted) < 1e-6, `slides ${at}`);
+      }
+      // (his leg gets there, and never points its knee back)
+      const leg = stride.reach(f.z, f.y - hips, {});
+      assert.ok(Math.hypot(f.z, f.y - hips) < 0.84 && leg.knee >= 0 && leg.knee < 2.6, `a leg of ${Math.hypot(f.z, f.y - hips).toFixed(3)} m ${at}, ${u}`);
+      // (all in one movement, round into the next stride too)
+      if (was) assert.ok(Math.hypot(f.z - was.z, f.y - was.y) < 0.06, `jumps ${at}, ${u}`);
+      was = { ...f }; first ??= { ...f };
+    }
+    assert.ok(Math.hypot(was.z - first.z, was.y - first.y) < 1e-9);
+    const mid = stride.hipsAt(S, G, stride.phaseAt(S.down / 2, 0)), between = stride.hipsAt(S, G, stride.phaseAt((S.down + 0.5) / 2, 0));
+    if (speed >= 4) assert.ok(S.down < 0.5 && mid < between - 0.02, `lowest in the middle of a step ${at}`);
+    else if (speed < 2) assert.ok(S.down > 0.5 && mid > between + 0.005, `walking, up over the leg he stands on ${at}`);
+  }
+  for (const foot of [0, 1]) assert.ok(Math.abs(stride.strideAt(stride.phaseAt(0.3, foot), foot) - 0.3) < 1e-9);
+});
+
+test('coming down into a run he lands on the foot that is ahead, and strides on from it', () => {
+  for (const ahead of [0, 1]) {
+    const controllers = world([]), ent = spiderEntity(0, 3, 0, 0);
+    ent.state = 'air';
+    ent.velocity.set(0, 0, 14);
+    step(controllers, ent, 1 / 60, { forward: 1 });
+    ent.stride.feet[ahead].at.z = 0.3; ent.stride.feet[1 - ahead].at.z = -0.2;
+    for (let i = 0; ent.state === 'air' && i < 200; i++) step(controllers, ent, 1 / 60, { forward: 1 });
+    assert.equal(ent.state, 'ground');
+    assert.ok(stride.strideAt(ent.runPhase, ahead) < 0.06, `${stride.strideAt(ent.runPhase, ahead)}`);
+  }
 });
