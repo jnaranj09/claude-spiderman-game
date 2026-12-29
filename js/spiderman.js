@@ -963,7 +963,7 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
       cornering: 0,
       round: { on: false, s: 0, edge: 0, gap: 0, length: 0, x: 0, z: 0, nx: 0, nz: 0, tx: 0, tz: 0, dir: 1 } },
     // His hands and feet on the wall as he crawls (left hand, right hand, left foot, right foot): see holdWall
-    hold: { on: 0, near: 0, angle: 0, x: 0, y: 0, z: 0, passed: null, limbs: [0, 1, 2, 3].map(() => ({ off: new THREE.Vector3(), was: new THREE.Vector3(), by: new THREE.Vector3(), turn: new THREE.Quaternion(), toes: new THREE.Quaternion(), n: new THREE.Vector3(), push: new THREE.Vector3(), free: 1, on: 0, share: 0, down: false, from: [0, 0], drift: [0, 0] })) },
+    hold: { on: 0, near: 0, angle: 0, go: new THREE.Vector3(), side: new THREE.Vector3(), x: 0, y: 0, z: 0, passed: null, limbs: [0.38, -0.38, 0.18, -0.18].map((line) => ({ off: new THREE.Vector3(), was: new THREE.Vector3(), by: new THREE.Vector3(), turn: new THREE.Quaternion(), toes: new THREE.Quaternion(), n: new THREE.Vector3(), push: new THREE.Vector3(), free: 1, on: 0, share: 0, down: false, from: 0, drift: 0.2, wide: line, sure: false, line, poseWide: line })) },
     // Running along / up a wall: direction (in the wall's plane) and speed
     // (side: which way his chest turns sliding along it, +1 or -1 round the wall's normal from the way he's going)
     wallRun: { dx: 0, dy: 1, dz: 0, speed: 0 },
@@ -5809,21 +5809,22 @@ function moveHand(model, i, to) {
 // ball of the foot, heel off it), and one on its way to its next hold is a little clear of it. (Angles alone can't: they'd
 // have to be right to the centimetre for every body shape and every moment between two poses.) One that holds also stays
 // where it took hold, the wall going by under him: so it lands a little further on than the pose has it, and is let go of a
-// little further back, by however much the pose fell short of the wall's own pace over the last hold
+// little further back, by however much the pose fell short of the wall's own pace over the last hold. And it goes back up the line it came down:
+// between two poses an arm swings round in an arc, out to his side, and a hand that reaches goes straight there
 const HOLD_SPAN = 1.0;             // rad of his stride: a hold lasts this long either side of the middle of the pull
 const HOLD_TAKES = 0.4;            // rad: ...taking hold and letting go over this much of it
 const HOLD_LANDS = [0.2, 0.75];    // the share of that a hand, and a foot, lands ahead by (his arms reach no higher; his legs, no lower)
-const HOLD_WIDE = 0.85;            // ...and of what the pose moves in or out over a hold (his hands go up nearer his head than they come down)
+const HOLD_WIDE = 0.8;             // and the line it goes up and down, between how far out the pose has it as it lands (0) and as it lets go (1)
 const HOLD_LATE = [0.045, 0.045];  // s: how far his arms, and his legs, are behind the stride's own pose
 const HOLD_CLEAR = [0.4, 0.55];    // m off the wall halfway to the next hold, for each radian of the crawl's `lift`s
-const HOLD_REACH = 0.35;           // m: no further than this from where the pose has it
+const HOLD_REACH = 0.45;           // m: no further than this from where the pose has it
 const HOLD_ROUND = 0.32;           // m: how far out to his side a hand goes to get past his shoulder
 const HOLD_TIME = 0.22;            // s: ...taking hold of the wall as he gets to it
 const HOLD_FAR = 0.25;             // m: he goes for a wall this near where the pose has his hand or foot (and ever less for one further)
 const HOLD_EASE = 15;              // 1/s: ...and letting go of it
 const PALM_DEEP = 0.046, BALL_DEEP = 0.03, HAND_LENGTH = 0.17; // m: his wrist, and the ball of his foot, over what they're on
 const FOOT_ON_WALL = 0.7;          // rad: how far his heel's off it
-const _holdN = new THREE.Vector3(), _holdUp = new THREE.Vector3(), _holdOut = new THREE.Vector3(), _holdGo = new THREE.Vector3(), _holdSide = new THREE.Vector3(), _holdBy = new THREE.Vector3();
+const _holdN = new THREE.Vector3(), _holdUp = new THREE.Vector3(), _holdOut = new THREE.Vector3(), _holdGo = new THREE.Vector3(), _holdSide = new THREE.Vector3(), _holdMid = new THREE.Vector3(), _holdGoWas = new THREE.Vector3(), _holdSideWas = new THREE.Vector3(), _holdBy = new THREE.Vector3();
 const _holdAt = new THREE.Vector3(), _holdTo = new THREE.Vector3(), _holdFace = new THREE.Vector3(), _holdWay = new THREE.Vector3(), _holdInto = new THREE.Vector3();
 const _holdQ = new THREE.Quaternion(), _holdBack = new THREE.Quaternion(), _holdToes = new THREE.Quaternion(), _holdWayQ = new THREE.Quaternion();
 const _holdX = new THREE.Vector3();
@@ -5883,9 +5884,14 @@ function holdWall(ent, model, dt) {
   H.angle = w.angle;
   _holdUp.set(0, 1, 0).applyQuaternion(ent.bodyQuat);
   _holdBack.copy(ent.bodyQuat).invert();
-  const s = Math.sin(w.angle), going = smoothstep01((w.move - 0.15) / 0.8), pace = w.move * C.stride, down = crawlDownShare(w.angle);
-  _holdGo.set(-w.nz * s, Math.cos(w.angle), w.nx * s);
-  _holdSide.set(-w.nz * Math.cos(w.angle), -s, w.nx * Math.cos(w.angle));
+  const going = smoothstep01((w.move - 0.15) / 0.8), pace = w.move * C.stride, down = crawlDownShare(w.angle);
+  _holdGoWas.copy(H.go); _holdSideWas.copy(H.side);
+  // (up him, along the wall, and across to his left)
+  _holdN.set(w.nx, 0, w.nz);
+  _holdGo.copy(_holdUp).addScaledVector(_holdN, -_holdUp.dot(_holdN)).normalize();
+  _holdSide.crossVectors(_holdN, _holdGo);
+  H.go.copy(_holdGo); H.side.copy(_holdSide);
+  readBone(rig, PERSON_BONES.PELVIS, _holdQ, _holdMid);
   for (let i = 0; i < 4; i++) {
     const f = H.limbs[i], hand = i < 2, side = i % 2; // (0 his left, 1 his right)
     if (hand) wristOf(rig, side, _holdAt); else readBone(rig, PERSON_BONES[LEG_BONES[side][3]], _holdToes, _holdAt);
@@ -5896,17 +5902,30 @@ function holdWall(ent, model, dt) {
       const onward = Math.abs(u) < HOLD_SPAN ? 0 : (u > 0 ? u - HOLD_SPAN : u + TAU - HOLD_SPAN) / (TAU - 2 * HOLD_SPAN);
       const clear = Math.sin(Math.PI * onward) * going, holds = onward === 0 || going < 0.02;
       // Along the wall: held where it is, or on to where it'll land
-      if (!live) f.off.set(0, 0, 0);
+      if (!live || w.perchTurn > 0 || H.near < 0.5) { f.off.multiplyScalar(live ? 1 - ease : 0); f.poseWide = _holdWay.subVectors(_holdAt, _holdMid).dot(_holdSide); }
       else {
         const grip = (going < 0.02 ? 1 : smoothstep01((HOLD_SPAN - Math.abs(u)) / HOLD_TAKES)) * (1 - turning) * f.on;
+        // (as he turns, what isn't holding turns with him)
+        const ahead0 = f.off.dot(_holdGoWas), side0 = f.off.dot(_holdSideWas);
+        if (turning > 0) f.off.lerp(_holdWay.copy(f.off).addScaledVector(_holdGoWas, -ahead0).addScaledVector(_holdSideWas, -side0).addScaledVector(_holdGo, ahead0).addScaledVector(_holdSide, side0), turning);
+        // (how far out to his side the pose has it)
+        const wide = _holdWay.subVectors(_holdAt, _holdMid).dot(_holdSide);
         if (holds !== f.down) {
-          const along = f.off.dot(_holdGo), across = f.off.dot(_holdSide);
-          if (holds) { f.from[0] = along; f.from[1] = across; }
-          else if (going > 0.9 && turning === 0) { f.drift[0] += (f.from[0] - along - f.drift[0]) * 0.5; f.drift[1] += (f.from[1] - across - f.drift[1]) * 0.5; }
+          const along = f.off.dot(_holdGo);
+          if (holds) { f.from = along; f.wide = wide; f.sure = H.on > 0.99 && w.slide <= 0 && turning === 0; }
+          else if (f.sure && going > 0.9 && turning === 0) { // (a whole hold, well on the wall, to go by)
+            f.drift += (f.from - along - f.drift) * 0.5;
+            const own = side === 0 ? 1 : -1, least = hand ? 0.25 : 0.1; // (never across him)
+            f.line += (own * Math.max(least, own * mix(f.wide, wide, HOLD_WIDE)) - f.line) * 0.5;
+          }
         }
         if (grip > 0) f.off.addScaledVector(_holdWay.copy(f.was).add(p).sub(_holdAt).sub(_holdBy), grip);
-        _holdWay.copy(_holdGo).multiplyScalar(f.drift[0] * HOLD_LANDS[hand ? 0 : 1]).addScaledVector(_holdSide, f.drift[1] * HOLD_WIDE);
-        f.off.lerp(_holdWay, (1 - grip) * (1 - Math.exp(-dt * pace * 0.75)));
+        // (on its way: straight up the line it came down, where the pose would swing it round in an arc)
+        const on = (1 - grip) * (1 - Math.exp(-dt * pace * 0.75)), side1 = f.off.dot(_holdSide);
+        f.off.lerp(_holdWay.copy(_holdGo).multiplyScalar(f.drift * HOLD_LANDS[hand ? 0 : 1]), on);
+        const now = f.off.dot(_holdSide);
+        f.off.addScaledVector(_holdSide, mix(side1 + (f.poseWide - wide) * (1 - grip), f.line - wide, on) - now);
+        f.poseWide = wide;
         if (f.off.length() > HOLD_REACH) f.off.setLength(HOLD_REACH);
       }
       f.down = holds;

@@ -74,7 +74,8 @@ turn-over in `HERO_MOVES.crawl`, and its own `snap` and `settle` for how his joi
 springs are too soft for a cycle this quick: they left his hands going half as far as the poses reach). The poses
 say where along the wall his hands and feet go; how far out from it is worked out as he's drawn (`holdWall`): a palm that holds is
 flat on the wall's face, fingers up it, a foot is on its toes with its heel off, and the hand and foot on their way to the next hold
-are a little clear of it. A hold also stays where it was taken while he goes by it, so nothing slides under his hands and nothing
+are a little clear of it. A hold also stays where it was taken while he goes by it, and
+the hand goes back up the same straight line, not round in the arc an arm makes between two poses (`HOLD_WIDE`: how far out that line is), so nothing slides under his hands and nothing
 goes into the building, round corners, on a web's pull and into the perch too. All of it can
 be shaped in the moves editor (Wall crawl), where the wall goes by at his real speed, he turns over at the game's
 rate, and each crawl setting sets off its own demonstration as it's dragged. A **double click of the stick** while crawling turns him round to **perch on the wall**: his back to it,
