@@ -285,8 +285,8 @@ placed on the floor (or the wall) by moving the whole posed body. On foot he eit
 all of him goes over from the one to the other together, in about a step (`changeGait`: his feet, hips, arms and back by one
 share, `ent.stride.run`): nobody moves at the paces between, so the stick has none (`paceOf`: a little way out it walks him,
 past there, and all the way, he jogs). Running is a button (`ent.running`: the glide's, on his feet), pressed once: he runs until
-the stick's let go for a moment or it's pressed again, through jumps too; landing at speed without it he comes down to a jog in
-about a second. A jog isn't a slow run but its own: under three long, springy steps a second (7 m/s, further than anyone jogs, on the same legs),
+the stick's let go for a moment or it's pressed again, through jumps too. Landing as fast as he runs, or faster, with the stick all the way out, he runs on by himself (`runIn`), until it's let go of
+or comes back in (a jump from a jog, too, if the stick has had him gain that much in the air). With the stick less far out he comes down to a jog in about a second. A jog isn't a slow run but its own: under three long, springy steps a second (7 m/s, further than anyone jogs, on the same legs),
 his hips going up and down a tenth of a metre, his chest a little over his feet, elbows square, his arms going straight forward and back, never across him, and hanging nearer his ribs than when he runs (`jogArmsOut`), his hands in easy fists, his foot swinging through low to where it lands; the reach, the high heels and the lean come with the pace (`strideFor`'s `fast`).
 He's in no hurry (`cadence`), and a weight to get going and to stop: every push builds up and eases off into the pace he's after
 (`ent.push`, `PACE_EASE`), as his turns do.

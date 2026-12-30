@@ -1825,7 +1825,8 @@ test('landing at speed, webs to the floor behind him stop him within a few metre
   assert.equal(running.brake.time, -1);
   assert.ok(slowest > 14.9, `never slower than a run (${slowest.toFixed(1)} m/s)`);
   assert.ok(Math.abs(running.velocity.length() - 15) < 0.5, `running on at ${running.velocity.length().toFixed(1)} m/s`);
-  // (not asked to run, he skids as far as a run and comes down from there to a jog, in a second or so)
+  // (the stick not all the way out, and not asked to run, he skids as far as a run and comes down from there to a jog, in a second or so)
+  controllers.keys.forward = 0.75;
   const easing = spiderEntity(0, 1.5, 0, 0);
   easing.state = 'air';
   easing.velocity.set(0, -6, 40);
@@ -1836,7 +1837,7 @@ test('landing at speed, webs to the floor behind him stop him within a few metre
     if (easing.state === 'ground' && easing.brake.time < 0 && last < 18.5) most = Math.max(most, (last - pace) * 60);
     last = pace;
   }
-  assert.ok(Math.abs(last - 7) < 0.1 && most < 17, `down to a jog (${last.toFixed(1)} m/s), easily (${most.toFixed(0)} m/s²)`);
+  assert.ok(Math.abs(last - (4.5 + 2.5 * 0.3 / 0.55)) < 0.1 && most < 17, `down to a jog (${last.toFixed(1)} m/s), easily (${most.toFixed(0)} m/s²)`);
   // (let go of the stick on the way, and he stops after all)
   const halting = spiderEntity(0, 1.5, 0, 0);
   halting.state = 'air';
@@ -2743,6 +2744,57 @@ test('the glide button has him run on his feet: one press, until he stops or it 
   ent.state = 'air'; ent.position.y = 200;
   press();
   assert.ok(ent.gliding && !ent.running);
+});
+
+test('landing at a run or faster with the stick all the way out he runs on, till it comes back in; a jump that gets him up to it, too', () => {
+  const controllers = world([]), pace = (ent) => Math.hypot(ent.velocity.x, ent.velocity.z);
+  controllers.cameraYaw = 0;
+  const landing = (speed, stick, z = 1) => {
+    const ent = spiderEntity(0, 1.5, 0, 0);
+    ent.state = 'air';
+    ent.velocity.set(0, -6, speed * z);
+    step(controllers, ent, 0.5, { forward: stick, up: false });
+    assert.equal(ent.state, 'ground');
+    return ent;
+  };
+  // As fast as he runs, down from a swing (through the skid), or only just
+  for (const speed of [40, 18, 11]) {
+    const ent = landing(speed, 1);
+    let slowest = Infinity;
+    for (let i = 0; i < 600; i++) { step(controllers, ent, 1 / 60); slowest = Math.min(slowest, pace(ent)); }
+    assert.ok(ent.running && slowest > 10 && Math.abs(pace(ent) - 15) < 0.05, `from ${speed}: never under ${slowest.toFixed(1)}, ${pace(ent).toFixed(1)} m/s ten seconds on`);
+    // (through a jump, too, and a thumb that slips for a moment)
+    step(controllers, ent, 1 / 60, { up: true });
+    step(controllers, ent, 1.5, { up: false });
+    step(controllers, ent, 0.1, { forward: 0.5 });
+    step(controllers, ent, 1.5, { forward: 1 });
+    assert.ok(ent.running && Math.abs(pace(ent) - 15) < 0.05, `${pace(ent)}`);
+    // The stick back in a little: a jog, and pushed out again it stays one
+    step(controllers, ent, 2.5, { forward: 0.7 });
+    assert.ok(!ent.running && pace(ent) < 7, `${pace(ent)}`);
+    step(controllers, ent, 2, { forward: 1 });
+    assert.ok(Math.abs(pace(ent) - 7) < 0.05);
+  }
+  // Let go, he stops; and the button takes him down to a jog
+  const stops = landing(18, 1);
+  step(controllers, stops, 1.5, { forward: 0 });
+  assert.ok(!stops.running && pace(stops) < 0.05);
+  const jogs = landing(18, 1);
+  step(controllers, jogs, 0.1, { glide: true }); step(controllers, jogs, 3, { glide: false });
+  assert.ok(!jogs.running && Math.abs(pace(jogs) - 7) < 0.05);
+  // Slower than a run, the stick not all the way out, or pulled back the other way: not that
+  for (const ent of [landing(8, 1), landing(18, 0.7), landing(18, 1, -1)]) assert.equal(ent.running, false);
+  // A jump from a jog: with the stick held he gains enough in the air to land running; eased or let go up there, he lands to jog on
+  for (const [air, runs] of [[1, true], [0.6, false], [0, false]]) {
+    const hops = spiderEntity(0, 0, 0, 0);
+    step(controllers, hops, 3, { forward: 1 });
+    step(controllers, hops, 1 / 60, { up: true });
+    step(controllers, hops, 1 / 60, { up: false, forward: air });
+    for (let i = 0; i < 200 && hops.state === 'air'; i++) step(controllers, hops, 1 / 60);
+    assert.ok(hops.state === 'ground' && hops.running === runs, `the stick at ${air} in the air`);
+    step(controllers, hops, 3, { forward: 1 });
+    assert.ok(Math.abs(pace(hops) - (runs ? 15 : 7)) < 0.05, `${pace(hops)}`);
+  }
 });
 
 test('jogging, his arms hang closer than running, and his fingers are closed, though not as tight as round a web', () => {

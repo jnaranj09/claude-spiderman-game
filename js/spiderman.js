@@ -229,6 +229,9 @@ const RUN_EASY = 10;             // m/s: running, with the stick only just far e
 const EASE_DOWN = 9;             // m/s²: how he comes down out of a run to a jog, the stick still held
 const RUN_KEEP = 0.25;           // s: let go of the stick for longer than this, he's done running...
 const RUN_READY = 3;             // ...but asked to run while he stands, he waits this long for it
+// Landing at a run's pace or faster with the stick this far out, he runs on without being asked (see runIn), until it comes back in
+// further than this for as long as RUN_KEEP
+const RUN_ON = [0.9, 0.8];
 const GAIT_CHANGE = 5;           // 1/s: how quickly he goes over from a walk to a run, all of him together: about a step (into it and out of it smoothly)
 const BRAKE_MIN_SPEED = 22;      // m/s over the ground: landing faster than this, he webs the floor behind him to stop
 const BRAKE_RATE = 9;            // 1/s: the share of his speed those webs take off every second...
@@ -1138,6 +1141,7 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     // (and on his feet the same button has him run: on, and how much longer without the stick)
     running: false,
     runFor: 0,
+    ranIn: false, // (running since he landed at that pace, and not by the button)
     glide: 0,
     glideBank: 0,
     glidePitch: 0,
@@ -1175,7 +1179,7 @@ function resetSpiderMan(ent) {
   dropBrake(ent);
   ent.landing = ent.settle.time = -1;
   ent.hop.on = false;
-  ent.gliding = ent.diving = ent.running = false;
+  ent.gliding = ent.diving = ent.running = ent.ranIn = false;
   ent.webCooldown = 0;
   ent.crouch = 0;
   ent.flip = 1;
@@ -1274,6 +1278,14 @@ function dropBrake(ent) {
 // Whether the stick, held, asks him to run on the way he's going (so he skids, rather than stops: see startBrake)
 function runsOn(wantYaw, stickMag, v) {
   return wantYaw !== null && stickMag > 0.3 && Math.abs(angleDiff(wantYaw, Math.atan2(v.x, v.z))) < SKID_STICK;
+}
+
+// Coming down onto his feet as fast as he runs, or faster, with the stick all the way out: he runs on, for as long as it's held there.
+// (A jump from a jog too, if the stick had him gain that much in the air; eased in the air, he lands slower, and jogs on)
+function runIn(ent, speed, wantYaw, stickMag) {
+  if (ent.running || speed < RUN_EASY || stickMag < RUN_ON[0] || !runsOn(wantYaw, stickMag, ent.velocity)) return;
+  ent.running = ent.ranIn = true;
+  ent.runFor = RUN_KEEP;
 }
 
 // A double click of the stick near a roof's edge: looks all round him for the nearest place the floor drops away
@@ -2826,12 +2838,13 @@ function updateSpiderMan(controllers, ent, dt) {
     } else if (ent.state === 'ground') {
       // On his feet it's the run button: one press and he runs until he stops, or it's pressed again
       ent.running = !ent.running;
+      ent.ranIn = false;
       ent.runFor = RUN_READY;
     }
   }
   ent.glideHeld = glideBtn;
-  if (stickMag > 0.12) ent.runFor = RUN_KEEP;
-  else if ((ent.runFor -= dt) <= 0) ent.running = false;
+  if (stickMag > (ent.ranIn ? RUN_ON[1] : 0.12)) ent.runFor = RUN_KEEP;
+  else if ((ent.runFor -= dt) <= 0) ent.running = ent.ranIn = false;
 
   // A tap in the air zips forward instead (up to three in a row before landing, swinging or touching a wall)
   // (with the stick pushed well off his line of travel, the zip goes that way and turns him; with nothing that way
@@ -3280,6 +3293,7 @@ function updateSpiderMan(controllers, ent, dt) {
         // and one step would have him sinking in mid-air. The first comes down as he does, from where he had it)
         ent.stride.quick = 1 + LANDING_STEPS * ent.crouch * smoothstep01((landed - WALK_SPEED) / 6);
         ent.runPhase = phaseAt(mix(0.01, -0.09, smoothstep01((ent.stride.quick - 1) / 0.3)), ent.stride.foot);
+        runIn(ent, landed, wantYaw, stickMag);
         if (landed > BRAKE_MIN_SPEED) startBrake(ent, landed, runsOn(wantYaw, stickMag, v));
         // (a long drop without that much pace: down on a knee and a fist)
         else if (fallBefore < -HERO_LANDING_FALL) ent.landing = 0;
@@ -3526,6 +3540,7 @@ function updateSpiderMan(controllers, ent, dt) {
       p.y = ground;
       v.set(r.dx * r.speed, 0, r.dz * r.speed);
       ent.state = 'ground';
+      runIn(ent, Math.hypot(v.x, v.z), wantYaw, stickMag);
       if (Math.hypot(v.x, v.z) > BRAKE_MIN_SPEED) startBrake(ent, Math.hypot(v.x, v.z), runsOn(wantYaw, stickMag, v));
     }
     if (ent.state === 'wallrun' || ent.state === 'wall') {
@@ -3645,6 +3660,7 @@ function updateSpiderMan(controllers, ent, dt) {
         p.set(p.x - nx * 0.7, top, p.z - nz * 0.7);
         v.set(-nx * Math.max(4, hs * 0.5), 0, -nz * Math.max(4, hs * 0.5));
         ent.state = 'ground';
+        runIn(ent, Math.hypot(v.x, v.z), wantYaw, stickMag);
         ent.crouch = 0.6;
       } else if (mode && top > p.y + 2.2) {
         if (ent.state === 'swing' || ent.state === 'whip') releaseWeb(controllers, ent, false);
