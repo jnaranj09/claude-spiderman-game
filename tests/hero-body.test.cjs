@@ -203,3 +203,16 @@ test('the blue of his back and of his arms meet: the arm\'s own line, worked out
     assert.ok(Math.abs(arm - trunk) < 0.002 && Math.abs(d - down) < 1e-9, `${arm} ${trunk}`);
   }
 });
+
+test('the version of him in the game is kept whole: its file holds this very body and this very suit', () => {
+  const src = readFileSync(join(__dirname, '../js/hero-shape.js'), 'utf8');
+  const { HERO_VERSION, HERO_SHAPE, HERO_POINTS, HERO_SCULPT } = loadModule(src, { globals: { Float32Array } });
+  const kept = JSON.parse(readFileSync(join(__dirname, `../versions/${HERO_VERSION.id}.json`), 'utf8'));
+  const paint = readFileSync(join(__dirname, '../js/pedestrians.js'), 'utf8').match(/const SUIT_STYLE = (\{[\s\S]*?\n\});/)[1];
+  const plain = (v) => JSON.parse(JSON.stringify(v));
+  assert.equal(kept.name, HERO_VERSION.name);
+  assert.deepEqual(kept.shape, plain(HERO_SHAPE), 'run: node tools/apply-editor-save.mjs keep --write');
+  assert.deepEqual(kept.points, plain(HERO_POINTS));
+  assert.equal(kept.sculpt, HERO_SCULPT.moves);
+  assert.deepEqual(kept.suit, new Function(`return ${paint}`)());
+});

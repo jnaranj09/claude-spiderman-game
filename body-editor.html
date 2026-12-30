@@ -20,7 +20,22 @@
   main { height: 100vh; height: 100dvh; min-height: 540px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; max-width: 1240px; margin: 0 auto;
     padding: 0 max(8px, env(safe-area-inset-right, 0px)) max(8px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px)); }
   header { display: flex; align-items: center; gap: 6px; padding: 8px 0; }
-  h1 { font: 400 22px/1 "Anton", Impact, sans-serif; margin: 0; }
+  h1 { margin: 0; font: inherit; min-width: 0; }
+  #verBtn { display: flex; align-items: center; gap: 8px; max-width: 46vw; font: 400 18px/1.1 "Anton", Impact, sans-serif; }
+  #verName, .ver b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #verBtn svg { flex: none; width: 12px; height: 8px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  #versions { width: min(560px, 100%); max-width: 100%; max-height: 100dvh; margin: auto; padding: 14px max(14px, env(safe-area-inset-right, 0px)) max(14px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px)); color: var(--fg); background: var(--panel); border: 1px solid var(--rule); border-radius: 14px; overflow-y: auto; overscroll-behavior: contain; }
+  #versions::backdrop { background: rgba(5, 8, 18, .72); }
+  #versions h2 { font: 400 22px/1.1 "Anton", Impact, sans-serif; margin: 0; flex: 1; }
+  #versions h3 { font: 600 15px/1.3 var(--body); margin: 0; }
+  .bar { display: flex; align-items: center; gap: 8px; } .stack { display: grid; gap: 12px; }
+  .keep { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--rule); }
+  input[type="text"] { flex: 1; min-width: 0; width: 100%; min-height: 44px; font: 500 16px/1.2 var(--body); color: var(--fg); background: var(--night); border: 1px solid var(--rule); border-radius: 8px; padding: 6px 11px; user-select: text; -webkit-user-select: text; }
+  #verList { display: grid; margin: 0; padding: 0; list-style: none; }
+  .ver { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 0; border-top: 1px solid var(--rule); }
+  .ver .who { flex: 1 1 150px; display: grid; } .ver b { font-weight: 600; font-size: 16px; } .ver small { color: var(--muted); font-size: 13px; }
+  .swatches { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .swatches label { display: flex; align-items: center; gap: 10px; color: var(--muted); }
+  input[type="color"] { width: 52px; height: 40px; padding: 2px; background: none; border: 1px solid var(--rule); border-radius: 8px; }
   #status { flex: 1; color: var(--muted); font-size: 13px; line-height: 1.2; text-align: right; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   #status[data-state="ok"] { color: var(--ok); } #status[data-state="warn"] { color: #ff8a78; }
   .stage { position: relative; background: #0e1530; border-radius: 10px; overflow: hidden; touch-action: none; }
@@ -37,7 +52,7 @@
   button.go { background: var(--suit-red); border-color: var(--suit-red); font-weight: 600; }
   .panel { padding-top: 8px; display: grid; gap: 8px; align-content: start; }
   .turn { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; color: var(--muted); }
-  .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .tabs button { padding: 6px 4px; }
   .tab { display: grid; gap: 8px; align-content: start; height: 200px; overflow-y: auto; overscroll-behavior: contain; }
   .tab[hidden] { display: none; }
   .tools { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
@@ -71,7 +86,7 @@
 </script>
 
 <main>
-  <header><h1>Spidey body</h1><span id="status" role="status">Loading him…</span><button class="go" id="saveBtn" disabled>Save for Claude</button></header>
+  <header><h1><button id="verBtn" aria-haspopup="dialog" title="His versions"><span id="verName">Spidey</span><svg viewBox="0 0 12 8" aria-hidden="true"><path d="M1.500 1.500L6 6l4.500-4.500"/></svg></button></h1><span id="status" role="status">Loading him…</span><button class="go" id="saveBtn" disabled>Save</button></header>
   <section class="stage" id="stage" aria-label="Him in 3D">
     <canvas id="canvas" aria-hidden="true"></canvas><canvas id="over" aria-hidden="true"></canvas>
     <div id="read" role="status" hidden></div>
@@ -81,7 +96,7 @@
   </section>
   <section class="panel" aria-label="Tools">
     <label class="turn"><span>Turn him</span><input type="range" id="turn" min="-180" max="180" step="1" value="0"></label>
-    <div class="tabs" role="tablist"><button role="tab" data-tab="sculpt" aria-selected="true">Sculpt</button><button role="tab" data-tab="sizes" aria-selected="false">Exact sizes</button><button role="tab" data-tab="pose" aria-selected="false">Poses &amp; more</button></div>
+    <div class="tabs" role="tablist"><button role="tab" data-tab="sculpt" aria-selected="true">Sculpt</button><button role="tab" data-tab="sizes" aria-selected="false">Sizes</button><button role="tab" data-tab="suit" aria-selected="false">Suit</button><button role="tab" data-tab="pose" aria-selected="false">Poses</button></div>
     <div class="tab" id="tab-sculpt">
       <div class="tools" id="tools"></div>
       <p class="hint" id="hint"></p>
@@ -90,20 +105,35 @@
       <div class="row" id="forceRow"><label for="force">Strength</label><input type="range" id="force" min="5" max="100" step="5" value="45"><output id="o-force"></output></div>
     </div>
     <div class="tab" id="tab-sizes" hidden><div class="chips" id="groups"></div><div id="rows"></div></div>
+    <div class="tab" id="tab-suit" hidden><div class="chips" id="suitGroups"></div><div id="suitRows"></div></div>
     <div class="tab" id="tab-pose" hidden>
       <div class="chips" id="poses"></div>
-      <div class="chips"><button id="skinBtn" aria-pressed="false">Plain clay</button><button id="copyBtn">Copy code</button><button id="resetBtn">Start over from the game’s</button></div>
-      <p class="hint" id="saveNote">Save, then tell Claude “use my body” and it goes into the game. His colours and webbing have the <a href="https://claude.ai/artifact/EBVTzcutwjvBfVSUS6DKFQ" target="_blank" rel="noopener">suit editor</a>.</p>
+      <div class="chips" id="lights"><button data-time="midday">Midday</button><button data-time="golden">Golden hour</button><button data-time="twilight">Blue hour</button><button data-time="midnight">Night</button></div>
+      <div class="chips"><button id="skinBtn" aria-pressed="false">Plain clay</button><button id="copyBtn">Copy code</button><button id="resetBtn">Undo all since saving</button></div>
+      <p class="hint" id="saveNote">Each version is a body and its own suit, saved together. Tell Claude “use” and its name, and it goes into the game.</p>
       <textarea id="code" readonly hidden aria-label="Body code"></textarea>
     </div>
   </section>
 </main>
 
+<dialog id="versions" aria-labelledby="verTitle">
+  <div class="stack">
+    <div class="bar"><h2 id="verTitle">Versions</h2><button id="verClose">Close</button></div>
+    <p class="hint">Each one is a body and its own suit, kept together. To put one in the game, tell Claude “use” and its name.</p>
+    <div class="keep" id="keepBox"><h3 id="keepTitle"></h3><button class="go" id="updateBtn"></button></div>
+    <form class="keep" id="newForm"><h3><label for="newName">Save him as a new version</label></h3><div class="bar"><input type="text" id="newName" maxlength="40" autocomplete="off" placeholder="Name it"><button id="newBtn">Save as new</button></div></form>
+    <p class="hint" id="verNote" role="status" hidden></p>
+    <ul id="verList"></ul>
+  </div>
+</dialog>
+
 <script type="module">
 import * as THREE from 'three/webgpu';
 import { pass, vec4 } from 'three/tsl';
-import { HERO_POINTS, HERO_SCULPT, HERO_SHAPE_DEFAULT, HERO_SHAPE, packMoves, pullPoints, unpackMoves } from './js/hero-shape.js';
+import { HERO_POINTS, HERO_SCULPT, HERO_SHAPE_DEFAULT, HERO_SHAPE, HERO_VERSION, packMoves, pullPoints, unpackMoves } from './js/hero-shape.js';
 import { heroSkin } from './js/hero-body.js';
+import { SUIT_STYLE, setSuitStyle } from './js/pedestrians.js';
+import { SUIT_GROUPS, SUIT_UNIT } from './js/suit-settings.js';
 import { HERO_POSE_SET, createHeroPreview } from './js/hero-preview.js';
 import { LightingSystem } from './js/lighting.js';
 import { createPostProcessing } from './js/post-processing.js';
@@ -191,23 +221,32 @@ function fromPoints(points, moves = new Float32Array(PLACES * 3)) {
   half.first.forEach((v, i) => { moves[i * 3] += by[v * 3] * half.side[v]; moves[i * 3 + 1] += by[v * 3 + 1]; moves[i * 3 + 2] += by[v * 3 + 2]; });
   return moves;
 }
-const GAME = clone(HERO_SHAPE), GAME_MOVES = fromPoints(clone(HERO_POINTS), unpackMoves(HERO_SCULPT.moves, PLACES)); // (as he is in the game: hold “before” to see it)
-let shape = clone(GAME), moves = GAME_MOVES.slice();
+// (as he is in the game)
+const GAME = { shape: clone(HERO_SHAPE), moves: fromPoints(clone(HERO_POINTS), unpackMoves(HERO_SCULPT.moves, PLACES)), suit: clone(SUIT_STYLE) };
+// The version that's open, as it was last saved (hold “before” to see it), and him as he is now: his body and his suit
+let open = { ...HERO_VERSION, savedAt: 0 }, base = GAME;
+let shape = clone(GAME.shape), moves = GAME.moves.slice(), suit = clone(GAME.suit);
 const past = [], next = [];
-const now = () => ({ shape: clone(shape), moves: moves.slice() });
+const now = () => ({ shape: clone(shape), moves: moves.slice(), suit: clone(suit) });
 const enable = () => { $('undoBtn').disabled = !past.length; $('redoBtn').disabled = !next.length; };
 function remember(was = now()) { past.push(was); if (past.length > 50) past.shift(); next.length = 0; enable(); }
-function put(s) { shape = { ...clone(GAME), ...s.shape }; moves = s.moves.slice(); showValues(); apply(); enable(); }
-// (what's kept or was saved, by this editor or the one with points)
+function put(s) { shape = clone(s.shape); moves = s.moves.slice(); suit = clone(s.suit); setSuitStyle(suit); showValues(); apply(); enable(); }
+// (what's kept or was saved, by this editor or the one with points. A setting there wasn't yet: as he was made)
+const numbers = (from, usual) => Object.fromEntries(Object.entries(usual).map(([k, v]) => [k, from && Number.isFinite(from[k]) ? from[k] : v]));
 function read(d) {
   const nums = (p) => Array.isArray(p) && p.length === 7 && p.every(Number.isFinite), points = (d.points || []).map((p) => (Array.isArray(p) ? p : [...(p.at || []), ...(p.by || []), p.reach])).filter(nums);
-  return { shape: d.shape, moves: fromPoints(points, typeof d.sculpt === 'string' ? unpackMoves(d.sculpt, PLACES) : new Float32Array(PLACES * 3)) };
+  return { shape: numbers(d.shape, HERO_SHAPE_DEFAULT), suit: numbers(d.suit, SUIT_STYLE), moves: fromPoints(points, typeof d.sculpt === 'string' ? unpackMoves(d.sculpt, PLACES) : new Float32Array(PLACES * 3)) };
 }
-const DRAFT_KEY = 'spidey-shape-draft';
-const kept = () => ({ shape: clone(shape), points: [], sculpt: packMoves(moves) });
+const kept = (s = { shape, moves, suit }) => ({ shape: clone(s.shape), points: [], sculpt: packMoves(s.moves), suit: clone(s.suit) });
+const alike = (a, b) => ['shape', 'suit'].every((k) => Object.keys(b[k]).every((n) => Math.abs(a[k][n] - b[k][n]) < 1e-6)) && packMoves(a.moves) === packMoves(b.moves);
+const changed = () => !alike({ shape, moves, suit }, base);
+// What's not saved yet is kept on this device, each version's by itself
+const DRAFT = 'spidey-version-draft:', OPEN_KEY = 'spidey-version-open', OLD_DRAFT = 'spidey-shape-draft';
+const local = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* storage off */ } } };
 let draftIn = 0;
-function saveDraft() { clearTimeout(draftIn); draftIn = setTimeout(() => { try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...kept(), at: Date.now() })); } catch (e) { /* storage off */ } }, 250); }
-function loadDraft() { try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); return d && d.shape && d.points ? d : null; } catch (e) { return null; } }
+function keepDraft() { clearTimeout(draftIn); draftIn = 0; local.set(DRAFT + open.id, changed() ? JSON.stringify({ ...kept(), at: Date.now() }) : null); showOpen(); }
+function saveDraft() { clearTimeout(draftIn); draftIn = setTimeout(keepDraft, 250); }
+function draftOf(key) { try { const d = JSON.parse(local.get(key) || 'null'); return d && d.shape && d.points ? d : null; } catch (e) { return null; } }
 let queued = false, skinned = null, dirty = true;
 function applyNow() { hero.setShape(shape, [], moves); skinned = null; dirty = true; }
 function apply() { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; applyNow(); }); } }
@@ -263,7 +302,7 @@ function posed() {
   if (skinned) return skinned;
   const at = attr('position').array, S = hero.mesh.skeleton, out = new Float32Array(at.length), up = geometry.morphAttributes.position.map((m) => m.array), by = hero.mesh.morphTargetInfluences, M = S.bones.map((b, i) => new THREE.Matrix4().multiplyMatrices(b.matrixWorld, S.boneInverses[i]).elements);
   for (let v = 0; v < at.length / 3; v++) {
-    const [x, y, z] = [0, 1, 2].map((k) => at[v * 3 + k] + by[0] * up[0][v * 3 + k] + by[1] * up[1][v * 3 + k]);
+    const [x, y, z] = [0, 1, 2].map((k) => up.reduce((sum, m, i) => sum + by[i] * m[v * 3 + k], at[v * 3 + k]));
     for (let q = 0; q < 4; q++) { const w = skinWeight[v * 4 + q], m = M[skinIndex[v * 4 + q]]; if (w) for (let k = 0; k < 3; k++) out[v * 3 + k] += w * (m[k] * x + m[4 + k] * y + m[8 + k] * z + m[12 + k]); }
   }
   return (skinned = { at: out, M });
@@ -319,7 +358,7 @@ const TOOLS = {
   puff: ['Puff up', 'Rub him to add muscle there. Hold longer for more.'],
   slim: ['Slim', 'Rub him to take some off there. Hold longer for more.'],
   smooth: ['Smooth', 'Rub over bumps and dents to even them out.'],
-  back: ['Restore', 'Rub to bring a spot back to how it is in the game now.']
+  back: ['Restore', 'Rub to bring a spot back to how this version was saved.']
 };
 let tool = 'edge', round = false, stroke = null;
 const area = () => +$('area').value / 100, force = () => +$('force').value / 100;
@@ -434,7 +473,7 @@ function rub(s, t) {
     const nx = out[v * 3] * g, ny = out[v * 3 + 1], nz = out[v * 3 + 2];
     w *= Math.min(1, Math.max(0, (nx * o[0] + ny * o[1] + nz * o[2] + 0.35) * 1.6)); // (not the far side of him)
     s.weight[q] = w;
-    if (s.tool === 'back') { for (let k = 0; k < 3; k++) moves[q * 3 + k] += (GAME_MOVES[q * 3 + k] - was[q * 3 + k]) * w * home; continue; }
+    if (s.tool === 'back') { for (let k = 0; k < 3; k++) moves[q * 3 + k] += (base.moves[q * 3 + k] - was[q * 3 + k]) * w * home; continue; }
     if (s.tool === 'smooth') {
       let mx = 0, my = 0, mz = 0;
       for (const [b, turned] of beside[q]) { mx += at[b * 3] * turned; my += at[b * 3 + 1]; mz += at[b * 3 + 2]; }
@@ -453,7 +492,7 @@ function finish(cancel) {
   stroke = null; tell('');
   if (!s) return;
   if (cancel && s.started) { moves = s.from; past.pop(); enable(); apply(); return; }
-  if (s.moved) { saveDraft(); status('Changed, not saved for Claude yet'); }
+  if (s.moved) { saveDraft(); status('Changed, not saved yet'); }
   dirty = true;
 }
 let telling = 0;
@@ -522,32 +561,51 @@ function pickTool(name) {
   $('round').hidden = name !== 'edge'; $('round').style.display = name === 'edge' ? '' : 'none';
   $('forceRow').style.display = name === 'edge' || name === 'pull' ? 'none' : '';
 }
-let group = GROUPS[0];
-function pickGroup(g, zoom = true) {
-  group = g; press('[data-group]', 'group', g.id);
-  const box = $('rows'); box.replaceChildren();
-  for (const [key, label, min, max, step, unit] of g.rows) {
+// (his sizes and his suit alike: a row of buttons, one for each group, and the sliders of the one that's picked)
+const PANELS = {
+  sizes: { groups: GROUPS, unit: UNIT, rows: 'rows', chips: 'groups', of: () => shape, was: () => base.shape, set: () => apply() },
+  suit: { groups: SUIT_GROUPS, unit: SUIT_UNIT, rows: 'suitRows', chips: 'suitGroups', of: () => suit, was: () => base.suit, set: () => { setSuitStyle(suit); dirty = true; },
+    zooms: { torso: [1.25, 0, 2.2], arms: [1.15, 0.2, 2.3], legs: [0.45, 0, 2.6], web: [1.4, 0, 1.8], spiders: [1.3, 0, 1.6] } }
+};
+const hex = (v) => `#${Math.round(v).toString(16).padStart(6, '0')}`;
+function pickGroup(which, g, zoom = true) {
+  const P = PANELS[which], UNIT = P.unit;
+  P.group = g; all(`#${P.chips} button`).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.group === g.id)));
+  const box = $(P.rows), sized = () => { showValues(); P.set(); saveDraft(); status('Changed, not saved yet'); }; box.replaceChildren();
+  if (g.colours) {
+    const sw = document.createElement('div'); sw.className = 'swatches'; box.append(sw);
+    for (const [key, label] of g.colours) {
+      const l = document.createElement('label'); l.innerHTML = `<input type="color" id="s-${key}"><span>${label}</span>`; sw.append(l);
+      const el = l.querySelector('input'); let picking = false;
+      el.addEventListener('input', () => { if (!picking) { remember(); picking = true; } P.of()[key] = parseInt(el.value.slice(1), 16); sized(); });
+      el.addEventListener('change', () => { picking = false; });
+    }
+  }
+  for (const [key, label, min, max, step, unit] of g.rows || []) {
     const row = document.createElement('div'); row.className = 'row';
     row.innerHTML = `<label for="s-${key}">${label}</label><input type="range" id="s-${key}" min="${min}" max="${max}" step="${step}"><output id="o-${key}"></output>`;
     box.append(row);
     const el = row.querySelector('input');
     el.addEventListener('pointerdown', () => remember());
     el.addEventListener('keydown', (e) => { if (e.key.startsWith('Arrow') && !e.repeat) remember(); });
-    el.addEventListener('input', () => { shape[key] = r4(UNIT[unit].from(+el.value)); showValues(); apply(); saveDraft(); status('Changed, not saved for Claude yet'); });
+    el.addEventListener('input', () => { P.of()[key] = r4(UNIT[unit].from(+el.value)); sized(); });
   }
   if (g.note) { const n = document.createElement('p'); n.className = 'hint'; n.textContent = g.note; box.append(n); }
   const back = document.createElement('button'); back.textContent = `Reset ${g.title.toLowerCase()}`; back.style.marginTop = '6px';
-  back.addEventListener('click', () => { remember(); for (const [key] of g.rows) shape[key] = GAME[key]; showValues(); apply(); saveDraft(); });
+  back.addEventListener('click', () => { remember(); for (const [key] of [...(g.rows || []), ...(g.colours || [])]) P.of()[key] = P.was()[key]; sized(); });
   box.append(back);
-  showValues(); if (zoom) look(g);
+  showValues(); if (zoom) look(g.zoom ? g : P.zooms && P.zooms[g.id] ? { zoom: P.zooms[g.id] } : null);
 }
 function showValues() {
-  for (const [key, , , , , unit] of group.rows) {
-    const el = $(`s-${key}`), o = $(`o-${key}`);
-    if (!el) continue;
-    const v = UNIT[unit].to(shape[key]);
-    if (Math.abs(+el.value - v) > 1e-6) el.value = v;
-    o.textContent = UNIT[unit].fmt(v); o.classList.toggle('changed', Math.abs(shape[key] - GAME[key]) > 1e-6);
+  for (const P of Object.values(PANELS)) {
+    for (const [key, , , , , unit] of (P.group && P.group.rows) || []) {
+      const el = $(`s-${key}`), o = $(`o-${key}`);
+      if (!el) continue;
+      const v = P.unit[unit].to(P.of()[key]);
+      if (Math.abs(+el.value - v) > 1e-6) el.value = v;
+      o.textContent = P.unit[unit].fmt(v); o.classList.toggle('changed', Math.abs(P.of()[key] - P.was()[key]) > 1e-6);
+    }
+    for (const [key] of (P.group && P.group.colours) || []) if ($(`s-${key}`)) $(`s-${key}`).value = hex(P.of()[key]);
   }
 }
 const clay = new THREE.MeshStandardMaterial({ color: 0xb9bfcc, roughness: 0.75 });
@@ -560,10 +618,13 @@ function wirePanels() {
   all('[data-tab]').forEach((b) => b.addEventListener('click', () => {
     all('[data-tab]').forEach((o) => o.setAttribute('aria-selected', String(o === b)));
     all('.tab').forEach((t) => { t.hidden = t.id !== `tab-${b.dataset.tab}`; });
-    if (b.dataset.tab === 'sizes') look(group);
+    const P = PANELS[b.dataset.tab]; if (P) pickGroup(b.dataset.tab, P.group);
   }));
-  $('groups').innerHTML = GROUPS.map((g) => `<button data-group="${g.id}">${g.title.replace('&', '&amp;')}</button>`).join('');
-  all('[data-group]').forEach((b) => b.addEventListener('click', () => pickGroup(GROUPS.find((g) => g.id === b.dataset.group))));
+  for (const [which, P] of Object.entries(PANELS)) {
+    $(P.chips).innerHTML = P.groups.map((g) => `<button data-group="${g.id}">${g.title.replace('&', '&amp;')}</button>`).join('');
+    all(`#${P.chips} button`).forEach((b) => b.addEventListener('click', () => pickGroup(which, P.groups.find((g) => g.id === b.dataset.group))));
+  }
+  all('[data-time]').forEach((b) => b.addEventListener('click', () => setLight(b.dataset.time)));
   $('poses').innerHTML = Object.entries(HERO_POSE_SET).map(([k, p]) => `<button data-pose="${k}">${p.label}</button>`).join('');
   all('[data-pose]').forEach((b) => b.addEventListener('click', () => { pose = b.dataset.pose; press('[data-pose]', 'pose', pose); hero.setPose(pose); skinned = null; placeCamera(); }));
   press('[data-pose]', 'pose', pose);
@@ -572,41 +633,120 @@ function wirePanels() {
   $('undoBtn').addEventListener('click', () => { if (!past.length) return; next.push(now()); put(past.pop()); saveDraft(); status('Undone'); });
   $('redoBtn').addEventListener('click', () => { if (!next.length) return; past.push(now()); put(next.pop()); saveDraft(); status('Done again'); });
   addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); $(e.shiftKey ? 'redoBtn' : 'undoBtn').click(); } });
-  let suit = null;
-  $('skinBtn').addEventListener('click', () => { const plain = hero.mesh.material !== clay; if (plain) suit = hero.mesh.material; hero.mesh.material = plain ? clay : suit; $('skinBtn').setAttribute('aria-pressed', String(plain)); dirty = true; });
-  const cmp = $('compareBtn'), before = (on) => { hero.setShape(on ? GAME : shape, [], on ? GAME_MOVES : moves); skinned = null; dirty = true; tell(on ? 'In the game now' : ''); };
+  const cloth = hero.mesh.material;
+  $('skinBtn').addEventListener('click', () => { const plain = hero.mesh.material !== clay; hero.mesh.material = plain ? clay : cloth; $('skinBtn').setAttribute('aria-pressed', String(plain)); dirty = true; });
+  const cmp = $('compareBtn'), before = (on) => { const s = on ? base : { shape, moves, suit }; hero.setShape(s.shape, [], s.moves); setSuitStyle(s.suit); skinned = null; dirty = true; tell(on ? 'As it was saved' : ''); };
   cmp.addEventListener('pointerdown', (e) => { e.preventDefault(); cmp.setPointerCapture(e.pointerId); before(true); });
   for (const t of ['pointerup', 'pointercancel']) cmp.addEventListener(t, () => before(false));
   cmp.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) before(true); }); cmp.addEventListener('keyup', () => before(false));
-  $('resetBtn').addEventListener('click', () => { remember(); put({ shape: GAME, moves: GAME_MOVES }); saveDraft(); status('Back to the game’s. Undo brings yours back'); });
-  pickTool('edge'); pickGroup(GROUPS.find((g) => g.id === 'waist'), false);
+  $('resetBtn').addEventListener('click', () => { remember(); put(base); saveDraft(); status('As it was saved. Undo brings yours back'); });
+  pickTool('edge'); pickGroup('sizes', GROUPS.find((g) => g.id === 'waist'), false); pickGroup('suit', SUIT_GROUPS[0], false);
 }
 
-// ---- Keeping it ------------------------------------------------------------------------------------------------------------------
-let db = null;
-const SHAPE_DOC = 'shape/current';
+// ---- His versions: each a body and its suit in one, saved under its name -----------------------------------------------------------
+// (`saved`: all there are, by id: { id, name, savedAt, shape, sculpt, suit }. The game's own is always one of them)
+let db = null, busy = false;
+const saved = new Map(), VERSIONS = 'versions';
+const when = (v) => Date.parse(v.savedAt || '') || 0, nameOf = (v) => String(v.name || 'No name').slice(0, 40), short = (v) => `“${nameOf(v)}”`;
+saved.set(HERO_VERSION.id, { ...HERO_VERSION, ...kept(GAME) });
+function showOpen() { $('verName').textContent = nameOf(open) + (changed() ? ' *' : ''); $('verBtn').setAttribute('aria-label', `Version: ${nameOf(open)}${changed() ? ', changed since it was saved' : ''}. Show all`); }
+// Opens one: as saved, or with what was changed on this device since
+function openVersion(id) {
+  if (draftIn) keepDraft();
+  const v = saved.get(id) || saved.get(HERO_VERSION.id), draft = draftOf(DRAFT + v.id);
+  open = { id: v.id, name: v.name, savedAt: v.savedAt }; base = read(v);
+  past.length = next.length = 0;
+  put(draft && draft.at > when(v) ? read(draft) : base);
+  local.set(OPEN_KEY, v.id); showOpen();
+  return changed();
+}
+function note(text, bad) { $('verNote').textContent = text; $('verNote').hidden = !text; $('verNote').style.color = bad ? '#ff8a78' : ''; }
+const button = (text, act, label) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; if (label) b.setAttribute('aria-label', label); b.addEventListener('click', () => act(b)); return b; };
+function showVersions() {
+  const edited = changed();
+  $('keepBox').hidden = !edited; $('keepBox').style.display = edited ? '' : 'none';
+  $('keepTitle').textContent = `You changed ${short(open)}`; $('updateBtn').textContent = `Save over ${short(open)}`;
+  for (const id of ['updateBtn', 'newBtn', 'newName']) $(id).disabled = !db || busy;
+  const list = [...saved.values()].sort((a, b) => when(b) - when(a) || nameOf(a).localeCompare(nameOf(b)));
+  $('verList').replaceChildren(...list.map((v) => {
+    const li = document.createElement('li'), who = document.createElement('span'), b = document.createElement('b'), small = document.createElement('small'), mine = v.id === open.id, inGame = v.id === HERO_VERSION.id;
+    li.className = 'ver'; who.className = 'who'; b.textContent = nameOf(v);
+    small.textContent = [!inGame ? '' : alike(read(v), GAME) ? 'In the game' : 'In the game as it was before', when(v) ? `saved ${new Date(when(v)).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : '', (mine ? edited : draftOf(DRAFT + v.id)) ? 'has changes not saved' : ''].filter(Boolean).join(' · ');
+    who.append(b, small); li.append(who);
+    if (mine) { const tag = document.createElement('small'); tag.textContent = 'Open now'; li.append(tag); } else li.append(button('Open', () => { const edits = openVersion(v.id); $('versions').close(); status(edits ? `${short(v)}, with your changes not saved yet` : `Opened ${short(v)}`, 'ok'); }, `Open ${nameOf(v)}`));
+    if (db) {
+      li.append(button('Rename', () => {
+        const form = document.createElement('form'), input = document.createElement('input'), ok = document.createElement('button');
+        form.className = 'bar'; form.style.flex = '1 1 100%'; input.type = 'text'; input.maxLength = 40; input.value = nameOf(v); input.setAttribute('aria-label', 'New name'); ok.textContent = 'Rename';
+        form.append(input, ok); li.replaceChildren(form); input.focus(); input.select();
+        form.addEventListener('submit', (e) => { e.preventDefault(); const name = freeName(input.value, v.id); if (name) store({ ...v, name }, `Renamed to “${name}”`, true); });
+      }, `Rename ${nameOf(v)}`));
+      if (!inGame) li.append(button('Delete', (del) => { if (!del.dataset.sure) { del.dataset.sure = '1'; del.textContent = 'Really delete?'; return; } remove(v); }, `Delete ${nameOf(v)}`));
+    }
+    return li;
+  }));
+}
+function freeName(text, but) {
+  const name = text.trim().replace(/\s+/g, ' ');
+  if (!name) { note('Give it a name first', true); return ''; }
+  if ([...saved.values()].some((v) => v.id !== but && nameOf(v).toLowerCase() === name.toLowerCase())) { note(`There’s already one called “${name}”`, true); return ''; }
+  return name;
+}
+// Saves one whole, and then shows it so
+async function store(v, done, stay) {
+  if (!db || busy) return false;
+  busy = true; showVersions(); note('Saving…');
+  let ok = false;
+  try { await db.doc(`${VERSIONS}/${v.id}`).set(v); ok = true; } catch (e) { note(e && e.code === 'quota_exceeded' ? 'There’s no room for more. Delete one first' : 'Couldn’t save. Try again', true); }
+  busy = false;
+  if (ok) { saved.set(v.id, v); if (v.id === open.id) open = { id: v.id, name: v.name, savedAt: v.savedAt }; note(''); showOpen(); if (stay) note(done); else $('versions').close(); status(done, 'ok'); }
+  showVersions();
+  return ok;
+}
+async function saveAs(id, name) {
+  const s = now(), was = open.id; // (what he is as it's saved: he may be changed on while it is)
+  if (!await store({ id, name, ...kept(s), savedAt: new Date().toISOString() }, `Saved “${name}”`)) return;
+  if (id !== was) { clearTimeout(draftIn); draftIn = 0; local.set(DRAFT + was, null); } // (the changes went to the new one; the old one stays as it was saved)
+  open = { id, name, savedAt: saved.get(id).savedAt }; base = s; local.set(OPEN_KEY, id); showValues(); keepDraft();
+}
+async function remove(v) {
+  if (!db || busy) return;
+  busy = true;
+  try { await db.doc(`${VERSIONS}/${v.id}`).delete(); saved.delete(v.id); local.set(DRAFT + v.id, null); note(`Deleted ${short(v)}`); status(`Deleted ${short(v)}`, 'ok'); if (open.id === v.id) { clearTimeout(draftIn); draftIn = 0; openVersion(HERO_VERSION.id); } } catch (e) { note('Couldn’t delete it. Try again', true); }
+  busy = false; showVersions();
+}
 async function connectStore() {
   try { db = window.claude && window.claude.use ? await window.claude.use('db') : null; } catch (e) { db = null; }
   if (!db) { status('Saving works on claude.ai; Copy code works anywhere'); return; }
-  $('saveBtn').disabled = false;
   try {
-    const snap = await db.doc(SHAPE_DOC).get(), draft = loadDraft();
-    if (snap.exists) {
-      const saved = snap.data(), savedAt = Date.parse(saved.savedAt || '') || 0;
-      if (draft && draft.at > savedAt) status('Picked up your unsaved changes');
-      else if (saved.shape && !past.length) { put(read(saved)); status('Loaded the shape you saved', 'ok'); }
-    }
-  } catch (e) { /* first visit or no access */ }
+    const all = await db.collection(VERSIONS).get();
+    for (const d of all.docs) { const v = d.data(); if (v && v.shape && typeof v.sculpt === 'string') saved.set(d.id, { ...v, id: d.id }); }
+    // (changes made in the editor before there were versions, and never saved: they're the first one's)
+    const old = draftOf(OLD_DRAFT), first = DRAFT + HERO_VERSION.id;
+    if (old && !draftOf(first)) { const last = await db.doc('shape/current').get(); if (!last.exists || old.at > when(last.data()) + 2000) local.set(first, JSON.stringify({ ...old, suit: clone(SUIT_STYLE), at: Date.now() })); }
+    if (old) local.set(OLD_DRAFT, null);
+  } catch (e) { status('Couldn’t load your versions. Open this page again', 'warn'); return; } // (and nothing's saved over what it couldn't read)
+  $('saveBtn').disabled = false;
+  if (past.length) { keepDraft(); return; } // (he's being worked on already)
+  const edits = openVersion(local.get(OPEN_KEY));
+  status(edits ? 'Picked up your changes, not saved yet' : `Opened ${short(open)}`, 'ok');
 }
 function wireKeep() {
   $('copyBtn').addEventListener('click', () => {
-    const text = JSON.stringify(kept()), box = $('code'), fallback = () => { box.hidden = false; box.value = text; box.focus(); box.select(); status('Select all and copy the code below', 'warn'); };
+    const text = JSON.stringify({ id: open.id, name: open.name, ...kept() }), box = $('code'), fallback = () => { box.hidden = false; box.value = text; box.focus(); box.select(); status('Select all and copy the code below', 'warn'); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => status('Code copied', 'ok'), fallback); else fallback();
   });
-  $('saveBtn').addEventListener('click', async () => {
-    if (!db) return;
-    $('saveBtn').disabled = true;
-    try { await db.doc(SHAPE_DOC).set({ ...kept(), savedAt: new Date().toISOString() }); status('Saved. Tell Claude “use my body”', 'ok'); } catch (e) { status('Couldn’t save. Try again, or use Copy code', 'warn'); } finally { $('saveBtn').disabled = false; }
+  const list = () => { if (draftIn) keepDraft(); note(''); showVersions(); $('versions').showModal(); };
+  $('verBtn').addEventListener('click', list); $('saveBtn').addEventListener('click', list);
+  $('verClose').addEventListener('click', () => $('versions').close());
+  $('versions').addEventListener('click', (e) => { if (e.target === $('versions')) $('versions').close(); });
+  $('updateBtn').addEventListener('click', () => saveAs(open.id, open.name));
+  $('newForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = freeName($('newName').value);
+    if (!name) return;
+    const id = `${name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'version'}-${Date.now().toString(36)}`;
+    saveAs(id, name).then(() => { if (open.id === id) $('newName').value = ''; });
   });
 }
 
@@ -616,25 +756,27 @@ function frame(t) {
   if (pipeline && (dirty || stroke || performance.now() < settleUntil)) { dirty = false; pipeline.render(); drawOver(); }
   requestAnimationFrame(frame);
 }
+let lighting, grade;
+function setLight(time) { press('[data-time]', 'time', time); if (lighting) { lighting.applyPreset(time, true); grade.applyPreset(time); } settleUntil = performance.now() + 2000; }
 async function start() {
-  const draft = loadDraft();
   wirePanels(); wireStage(); wireKeep();
-  put(draft ? read(draft) : { shape: GAME, moves: GAME_MOVES }); applyNow();
+  const edits = openVersion(HERO_VERSION.id); applyNow();
   try {
     renderer = new THREE.WebGPURenderer({ canvas: $('canvas'), antialias: true });
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.shadowMap.enabled = true;
     await renderer.init();
-    new LightingSystem(scene, renderer).applyPreset('midday', true);
-    const scenePass = pass(scene, camera), grade = createPostProcessing(renderer, scenePass.getTextureNode('output'), vec4(0));
-    grade.applyPreset('midday');
+    lighting = new LightingSystem(scene, renderer);
+    const scenePass = pass(scene, camera);
+    grade = createPostProcessing(renderer, scenePass.getTextureNode('output'), vec4(0));
+    setLight('midday');
     pipeline = new THREE.RenderPipeline(renderer, grade.outputNode);
   } catch (e) { console.error(e); status('This browser can’t draw 3D here', 'warn'); return; }
   hero.setPose(pose); size();
   const watch = new ResizeObserver(size); watch.observe($('stage'));
   settleUntil = performance.now() + 3000; // (the lighting bakes its sky over a few frames)
   requestAnimationFrame(frame);
-  status(draft ? 'Picked up your unsaved changes' : 'Ready');
+  status(edits ? 'Picked up your changes, not saved yet' : 'Ready');
   connectStore();
   window.__bodyEditorReady = true;
 }

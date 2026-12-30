@@ -4,6 +4,8 @@
 // Every point of it is moved by a smooth function of where it is and which bones it goes with, and of nothing else: two points
 // in the same place always move together, so no setting can open his skin. The suit stretches along with it.
 
+// Which of his versions he is: a body and the suit cut for it, saved together (versions/<id>.json; body-editor.html makes them)
+const HERO_VERSION = { id: 'skinny-one', name: "Skinny one" };
 // Shares of the size he was sculpted at (1), or metres added to it (0)
 const HERO_SHAPE = {
   headWidth: 0.96, headHeight: 1, headDepth: 1,
@@ -210,4 +212,4 @@ function unpackMoves(text, places) {
   return out;
 }
 
-export { raisedShoulder, drawnChest, HERO_SCULPT, movePoints, packMoves, skinHalf, unpackMoves, HERO_POINTS, pullPoints, HERO_SHAPE, HERO_SHAPE_DEFAULT, shapePoints, shapedShoulder, stretchPoints };
+export { HERO_VERSION, raisedShoulder, drawnChest, HERO_SCULPT, movePoints, packMoves, skinHalf, unpackMoves, HERO_POINTS, pullPoints, HERO_SHAPE, HERO_SHAPE_DEFAULT, shapePoints, shapedShoulder, stretchPoints };
