@@ -8,8 +8,7 @@
 // body-editor.html makes them, tools/apply-editor-save.mjs puts them here). `savedAt`: which save of it this is
 const HERO_VERSIONS = [
   { id: 'skinny-one', name: "Skinny one", savedAt: "2026-12-30T04:54:46.000Z" },
-  { id: 'ultimate-one', name: "Ultimate one", savedAt: "2026-12-30T07:54:39.000Z" },
-  { id: 'ultimate-round-eyes', name: "Ultimate, round eyes", savedAt: "2026-12-30T07:54:39.000Z" }
+  { id: 'ultimate-round-eyes', name: "Ultimate, round eyes", savedAt: "2026-12-30T17:20:12.883Z" }
 ];
 // ...and the one he is until another's picked: the body below, and SUIT_STYLE (js/pedestrians.js)
 const HERO_VERSION = HERO_VERSIONS.find((v) => v.id === 'skinny-one');

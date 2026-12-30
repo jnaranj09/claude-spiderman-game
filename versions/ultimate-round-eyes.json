@@ -1,7 +1,7 @@
 {
  "id": "ultimate-round-eyes",
  "name": "Ultimate, round eyes",
- "savedAt": "2026-12-30T07:54:39.000Z",
+ "savedAt": "2026-12-30T17:20:12.883Z",
  "shape": {
   "headWidth": 1.05,
   "headHeight": 1.08,
@@ -41,7 +41,7 @@
  "suit": {
   "backLogo": 0,
   "backSpider": 1,
-  "backSpiderY": 1.285,
+  "backSpiderY": 1.245,
   "beltBottom": 0.978,
   "beltTop": 1.045,
   "blue": 727656,
