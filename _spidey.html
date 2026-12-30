@@ -11,7 +11,7 @@ import * as THREE from 'three/webgpu';
 import { pass, vec4 } from 'three/tsl';
 import { LightingSystem } from './js/lighting.js';
 import { createPostProcessing } from './js/post-processing.js';
-import { createSpiderManEntity, updateSpiderManVisuals } from './js/spiderman.js';
+import { changeSpiderMan, createSpiderManEntity, updateSpiderManVisuals } from './js/spiderman.js';
 import { HERO_BODY, setSuitStyle } from './js/pedestrians.js';
 import { handShare, writeHeroBones } from './js/hero-body.js';
 // &suit={"yoke":1.42,...}: try suit settings without saving them
@@ -72,7 +72,11 @@ else {
 const ent = createSpiderManEntity(scene);
 if (q.get('plain')) scene.traverse((o) => { if (o.name === 'SpiderMan') o.material = new THREE.MeshStandardNodeMaterial({ color: 0x8f9bb8, roughness: 0.8 }); }); // &plain=1: plain cloth
 if (q.get('noink')) scene.traverse((o) => { if (o.name === 'SpiderManOutline') o.visible = false; }); // &noink=1: no ink outline
-ent.position.set(0, 0, 0); ent.heading = 0;
+// &version=<id>: one of his versions (versions/<id>.json); &turn=<deg>: him and the camera round to the light
+if (q.get('version')) changeSpiderMan(ent, await (await fetch(`./versions/${q.get('version')}.json`)).json());
+if (q.get('version') && q.get('suit')) setSuitStyle(JSON.parse(q.get('suit')));
+const turned = (+(q.get('turn') || 0) * Math.PI) / 180;
+ent.position.set(0, 0, 0); ent.heading = turned;
 for (let i = 0; i < 120; i++) updateSpiderManVisuals(ent, 1 / 30, false);
 const camera = new THREE.PerspectiveCamera(S ? S.fov : 35, W / H, 0.05, 500);
 
@@ -99,10 +103,10 @@ if (S) {
   camera.lookAt(onBody(S.look));
 } else {
   const v = q.get('v') || 'front', d = +(q.get('d') || 3.6);
-  const ang = { front: 0, back: Math.PI, side: Math.PI / 2, '3q': Math.PI / 5, '3qb': Math.PI * 0.8 }[v] ?? 0;
+  const ang = { front: 0, back: Math.PI, side: Math.PI / 2, '3q': Math.PI / 5, '3qb': Math.PI * 0.8 }[v] ?? 0, round = ang + turned;
   const yc = +(q.get('y') || 1.0);
-  camera.position.set(Math.sin(ang) * d, yc + 0.25, Math.cos(ang) * d);
-  if (q.get('face')) { camera.position.set(Math.sin(ang) * 0.9, 1.65, Math.cos(ang) * 0.9); camera.lookAt(0, 1.6, 0); } else camera.lookAt(0, yc, 0);
+  camera.position.set(Math.sin(round) * d, yc + 0.25, Math.cos(round) * d);
+  if (q.get('face')) { camera.position.set(Math.sin(round) * 0.9, 1.65, Math.cos(round) * 0.9); camera.lookAt(0, 1.6, 0); } else camera.lookAt(0, yc, 0);
 }
 camera.updateMatrixWorld();
 

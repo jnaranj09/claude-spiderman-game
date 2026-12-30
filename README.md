@@ -273,10 +273,10 @@ shaped live in `body-editor.html`, by hand: drag his outline and the whole ring 
 or restore his skin under a finger, in any pose; or slide his parts to exact sizes. What's sculpted is how far each place on one half of him is moved
 (`HERO_SCULPT`, packed as text; the other half mirrors it; `HERO_POINTS` are a few places pulled by the editor before it). His skin is stretched by place
 alone, points in the same place always together, so nothing can open it, and moves his shoulders', head's and fingers' joints to match; limbs keep their lengths, which
-his steps and grips are measured to. The suit's every setting (colours, where red meets blue, webbing, spiders) is `SUIT_STYLE`, shaped live in
+his steps and grips are measured to. The suit's every setting (colours, gleam, which eyes, where red meets blue, webbing, which spiders) is `SUIT_STYLE`, shaped live in
 `body-editor.html`'s Suit tab (or `suit-editor.html`, the suit alone) under the game's own lighting and grade. A suit is cut for a body, so the two are
 kept as one, a version of him: `body-editor.html` opens, saves, renames and deletes them by name, `versions/<id>.json` keeps those in the game,
-`HERO_VERSIONS` in `js/hero-shape.js` lists them ("Skinny one" is the first), and `HERO_VERSION` is the one he starts as, whose numbers are in the code itself. Any of them
+`HERO_VERSIONS` in `js/hero-shape.js` lists them ("Skinny one" is the first; "Ultimate one" is broad in the shoulders with narrow, pointed eyes, a cap that comes to a point on each arm, an oval spider front and back and a flat gleam on the blue; "Ultimate, round eyes" is him with Skinny one's eyes), and `HERO_VERSION` is the one he starts as, whose numbers are in the code itself. Any of them
 can be picked in the game, at the top left, and he changes on the spot (`changeSpiderMan`; `js/hero-versions.js` reads the others from their files and remembers the pick).
 `node tools/apply-editor-save.mjs add <save.json> --write` adds a version or a newer save of one, `version` makes it the one he starts as too, `drop <id>` takes one out;
 after changing the code's body or suit by hand, `keep --write` brings its file up to date (a test checks they match). His skeleton's 15 bones are posed by forward kinematics from joint

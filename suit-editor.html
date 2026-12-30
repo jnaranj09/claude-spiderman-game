@@ -378,7 +378,7 @@ function wireRef() {
 function codeFor(s) {
   const lines = Object.keys(SUIT_STYLE).map((k) => {
     const v = s[k] ?? SUIT_STYLE[k];
-    return `  ${k}: ${['red', 'blue', 'ink', 'lens'].includes(k) ? `0x${new THREE.Color(v).getHexString()}` : r4(v)}`;
+    return `  ${k}: ${GROUPS.some((g) => (g.colours || []).some(([c]) => c === k)) ? `0x${new THREE.Color(v).getHexString()}` : r4(v)}`;
   });
   return `const SUIT_STYLE = {\n${lines.join(',\n')}\n};\n`;
 }

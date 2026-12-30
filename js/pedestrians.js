@@ -1085,11 +1085,32 @@ const LENS_OUTLINE = {
     { x: 0.0393, y: 1.6069, corner: false }
   ]
 };
+// The other eyes there are (SUIT_STYLE.eyes picks: 0 the ones above). Big drops, wide low by the nose and narrow at the top
+// outside, in a black frame that's heavier on the outside (`outer`: that much more, m) and runs up past the lens to a sharp
+// `tip` ([where it ends, a point down its outside edge, a point along its top edge])
+const EYE_SHAPES = [LENS_OUTLINE, {
+  rim: 0.0052, outer: 0.0045,
+  tip: [[0.0735, 1.6825], [0.0768, 1.655], [0.0515, 1.6614]],
+  points: [
+    { x: 0.0658, y: 1.6613, corner: true },
+    { x: 0.0667, y: 1.6449, corner: false },
+    { x: 0.0641, y: 1.6302, corner: false },
+    { x: 0.0563, y: 1.6146, corner: false },
+    { x: 0.0438, y: 1.6062, corner: false },
+    { x: 0.0313, y: 1.6066, corner: false },
+    { x: 0.0225, y: 1.6125, corner: false },
+    { x: 0.0225, y: 1.6215, corner: false },
+    { x: 0.0301, y: 1.6335, corner: false },
+    { x: 0.0428, y: 1.6476, corner: false },
+    { x: 0.0544, y: 1.6562, corner: false }
+  ]
+}];
 // The outline as the shader gets it: the curve sampled into a closed polygon (uniforms, so the editor can reshape it
-// live)
+// live). The tip as the two lines it lies between (which way is out, how far out they are: far, there's none)
 const LENS_SAMPLES = 48;
 const lensPolygon = uniformArray(Array.from({ length: LENS_SAMPLES }, () => new THREE.Vector2()), 'vec2');
-const lensRim = uniform(LENS_OUTLINE.rim);
+const lensRim = uniform(LENS_OUTLINE.rim), lensRimOuter = uniform(0);
+const lensTip = [uniform(new THREE.Vector3(0, 0, 1)), uniform(new THREE.Vector3(0, 0, 1))], lensTipFrom = uniform(9);
 
 // Points along a closed curve through `points` ({x, y, corner}): Hermite segments with Catmull-Rom tangents, a zero
 // tangent (a sharp corner) at the corner points
@@ -1125,13 +1146,18 @@ function sampleLensOutline(points, count = LENS_SAMPLES) {
   return out;
 }
 
-// Reshapes the lenses (on every suit material, live): { points, rim }
+// Reshapes the lenses (on every suit material, live): { points, rim, outer, tip } (the last two if it has them)
 function setLensOutline(outline) {
   sampleLensOutline(outline.points).forEach(([x, y], i) => lensPolygon.array[i].set(x, y));
   if (outline.rim !== undefined) lensRim.value = outline.rim;
+  lensRimOuter.value = outline.outer || 0;
+  lensTipFrom.value = outline.tip ? (outline.tip[1][1] + outline.tip[2][1]) / 2 : 9; // (only up from there)
+  lensTip.forEach((line, i) => {
+    if (!outline.tip) return line.value.set(0, 0, 1);
+    const [t, a] = [outline.tip[0], outline.tip[i + 1]], d = [t[0] - a[0], t[1] - a[1]], l = Math.hypot(...d), out = i ? -1 : 1;
+    return line.value.set(d[1] / l * out, -d[0] / l * out, -(t[0] * d[1] - t[1] * d[0]) / l * out);
+  });
 }
-setLensOutline(LENS_OUTLINE);
-
 
 // Anti-aliased line of half-width w at distance d (both in metres). Where the surface is seen edge-on (or folds
 // sharply) the distance changes fast across a pixel: the line is softened over that width but fades in proportion, so
@@ -1165,10 +1191,49 @@ const segment = (p, a, b) => {
   const h = clamp(dot(pa, ba).div(dot(ba, ba)), 0.0, 1.0);
   return length(pa.sub(ba.mul(h)));
 };
-// Distance to a leg drawn as a polyline (2D points, in metres)
-const polyline = (p, pts) => {
-  let d = segment(p, vec2(...pts[0]), vec2(...pts[1]));
-  for (let i = 2; i < pts.length; i++) d = min(d, segment(p, vec2(...pts[i - 1]), vec2(...pts[i])));
+// ...of a stroke that is `ra` thick (half) at a and `rb` at b: negative in it
+const stroke = (p, a, b, ra, rb) => {
+  const pa = p.sub(a), ba = b.sub(a), h = clamp(dot(pa, ba).div(dot(ba, ba)), 0.0, 1.0);
+  return length(pa.sub(ba.mul(h))).sub(mix(ra, rb, h));
+};
+// His spiders as they can be drawn (SUIT_STYLE.chestLogo and backLogo pick), about their own middle (m, at 100%): the
+// `body`'s ovals [middle's height, half width, half height], the legs down one side as strokes, and how thick those are
+// (half: at the body, at their ends)
+const CHEST_LOGOS = [
+  { body: [[0, 0.011, 0.024], [0.03, 0.008, 0.008]], thick: [0.0026, 0.0026], legs: [
+    [[0.005, 0.012], [0.03, 0.035], [0.034, 0.06]], [[0.008, 0.004], [0.04, 0.012], [0.05, 0.03]],
+    [[0.008, -0.004], [0.04, -0.014], [0.05, -0.035]], [[0.005, -0.012], [0.03, -0.035], [0.034, -0.062]]] },
+  // long in the body, its legs bent up and down close by it
+  { body: [[-0.0235, 0.0092, 0.0385], [0.028, 0.008, 0.0165]], thick: [0.0026, 0.0012], legs: [
+    [[0.003, 0.0075], [0.029, 0.0095], [0.0345, 0.028], [0.0275, 0.055]], [[0.003, 0.0085], [0.019, 0.0145], [0.0235, 0.03], [0.0155, 0.054]],
+    [[0.003, 0], [0.0275, -0.0025], [0.0315, -0.018], [0.0215, -0.064]], [[0.003, -0.004], [0.0185, -0.0115], [0.0225, -0.025], [0.0145, -0.056]]] }
+];
+const BACK_LOGOS = [
+  { body: [0, 0.07, 0.07], thick: [0.0105, 0.0105], legs: [
+    [[0.05, 0.05], [0.082, 0.072], [0.082, 0.094]], [[0.06, 0.018], [0.1, 0.03], [0.1, 0.052]],
+    [[0.06, -0.018], [0.1, -0.03], [0.1, -0.052]], [[0.05, -0.05], [0.082, -0.072], [0.082, -0.094]]] },
+  // a big egg of a body with short thick claws, bent down
+  { body: [0, 0.0545, 0.1], thick: [0.0125, 0.0008], legs: [
+    [[0.037, 0.057], [0.067, 0.0675], [0.0835, 0.041]], [[0.046, 0.022], [0.0785, 0.022], [0.0905, -0.0105]],
+    [[0.046, -0.02], [0.0765, -0.0345], [0.076, -0.0655]], [[0.037, -0.052], [0.064, -0.0775], [0.053, -0.1085]]] }
+];
+// (each leg in `most` strokes: one with fewer has its first in two)
+const logoLegs = (logo, most) => logo.legs.flatMap((l) => (l.length > most ? l : [l[0], [(l[0][0] + l[1][0]) / 2, (l[0][1] + l[1][1]) / 2], ...l.slice(1)]));
+const vec2s = (n) => uniformArray(Array.from({ length: n }, () => new THREE.Vector2()), 'vec2'), ovals = (n) => Array.from({ length: n }, () => uniform(new THREE.Vector3()));
+const chestLogo = { legs: vec2s(16), body: ovals(2), thick: uniform(new THREE.Vector2()) }, backLogo = { legs: vec2s(12), body: ovals(1), thick: uniform(new THREE.Vector2()) };
+function setLogos(chest, back) {
+  logoLegs(chest, 3).forEach((p, i) => chestLogo.legs.array[i].set(...p)); chest.body.forEach((o, i) => chestLogo.body[i].value.set(...o)); chestLogo.thick.value.set(...chest.thick);
+  back.legs.flat().forEach((p, i) => backLogo.legs.array[i].set(...p)); backLogo.body[0].value.set(...back.body); backLogo.thick.value.set(...back.thick);
+}
+// Nearest of the legs' strokes at p (all as thick as at the body but for the last `ends` strokes of each, which run out to the end's)
+const legStrokes = (p, legs, points, thick, scale) => {
+  let d = null;
+  for (let l = 0; l < 4; l++) {
+    for (let i = 0; i < points - 1; i++) {
+      const last = i === points - 2, one = stroke(p, legs.element(l * points + i), legs.element(l * points + i + 1), thick.x, last ? thick.y : thick.x).mul(scale);
+      d = d ? min(d, one) : one;
+    }
+  }
   return d;
 };
 
@@ -1179,6 +1244,10 @@ const polyline = (p, pts) => {
 const SUIT_STYLE = {
   // colours
   red: 0x8f0032, blue: 0x00236e, ink: 0x292929, lens: 0x858585,
+  // the gleam down the blue where it catches the light: how broad (0: none), and its colour
+  gleam: 0, gleamColor: 0x1a4a6e,
+  // which eyes (EYE_SHAPES), which spider on his chest and which on his back (CHEST_LOGOS, BACK_LOGOS)
+  eyes: 0, chestLogo: 0, backLogo: 0,
   // torso: the red front panel, how far round from the front it reaches at the chest and at the waist (then blue
   // flanks), where it narrows (waist height, chest height), the belt
   chestWrap: 0.6283, waistWrap: 0.5236, waistY: 1.04, chestY: 1.235, beltBottom: 1.03, beltTop: 1.085,
@@ -1191,7 +1260,9 @@ const SUIT_STYLE = {
   trunksDepth: 0.03, trunksWidth: 0.9425,
   // arms: the red shoulder cap down the outside of the arm (length from the shoulder, how far round), the red stripe
   // down the arm (how wide, and where round it: 0 the outside, towards the front positive), where the red glove & forearm start (share of the arm's length)
-  capLength: 0.03, capWrap: 0.8727, stripeWrap: 1.3963, stripeCenter: 0.6, gloveStart: 0.65,
+  // (capPoint: how far below that it comes to a point, on the outside of the arm, its edge falling to it from capWrap round on
+  // either side; 0: it eases into the stripe)
+  capLength: 0.03, capPoint: 0, capWrap: 0.8727, stripeWrap: 1.3963, stripeCenter: 0.6, gloveStart: 0.65,
   // legs: the boots' top (and how far it dips to a point at the shin), the red stripe down the inside of each leg
   bootTop: 0.335, bootPoint: 0, innerStripe: 0,
   // webbing: line half-width; torso: strands (counted all the way round the neck) & ring spacing; limbs: spokes, ring spacing; head: spokes, ring spacing
@@ -1210,7 +1281,8 @@ const SUIT_STYLE = {
   outline: 0.2
 };
 // Live uniforms for every setting (the suit editor changes them without rebuilding anything)
-const suitUniforms = Object.fromEntries(Object.entries(SUIT_STYLE).map(([k, v]) => [k, uniform(['red', 'blue', 'ink', 'lens'].includes(k) ? new THREE.Color(v) : v)]));
+const suitUniforms = Object.fromEntries(Object.entries(SUIT_STYLE).map(([k, v]) => [k, uniform(['red', 'blue', 'ink', 'lens', 'gleamColor'].includes(k) ? new THREE.Color(v) : v)]));
+const oneOf = (list, i) => list[Math.max(0, Math.min(list.length - 1, Math.round(i) || 0))];
 function setSuitStyle(style) {
   for (const [k, v] of Object.entries(style)) {
     const u = suitUniforms[k];
@@ -1218,7 +1290,10 @@ function setSuitStyle(style) {
     if (u.value && u.value.isColor) u.value.set(v);
     else u.value = v;
   }
+  if (style.eyes !== undefined) setLensOutline(oneOf(EYE_SHAPES, style.eyes));
+  if (style.chestLogo !== undefined || style.backLogo !== undefined) setLogos(oneOf(CHEST_LOGOS, suitUniforms.chestLogo.value), oneOf(BACK_LOGOS, suitUniforms.backLogo.value));
 }
+setSuitStyle(SUIT_STYLE); // (the eyes and the spiders he starts with)
 
 // His arms' own middle line, for the paint on his trunk beside them: where from (m), and how far out they were sculpted (rad)
 const ARM_LINE = { root: 0.15, out: 1 };
@@ -1253,11 +1328,16 @@ function suitPattern(place) {
   const trunksV = step(fromFront, q.y.sub(U.beltBottom.sub(U.trunksDepth)).div(max(U.trunksDepth, 0.001)).mul(U.trunksWidth)).mul(step(q.y, U.beltBottom));
   // arms: a red stripe down the outside, as wide as the shoulder's cap up there and easing into its own width below it
   // (measured along the arm and round it, so it stays put whatever the arm does), the red glove & forearm; blue between
-  const capShare = (a) => float(1.0).sub(smoothstep(U.capLength.div(0.55), U.capLength.div(0.55).add(0.25), a)).mul(smoothstep(0.0, 0.02, U.capLength));
+  const capEased = (a) => float(1.0).sub(smoothstep(U.capLength.div(0.55), U.capLength.div(0.55).add(0.25), a)).mul(smoothstep(0.0, 0.02, U.capLength));
+  // (with a point, it's red all round the arm above an edge that falls from the cap's length, capWrap round from the outside,
+  // to its point on the outside: how far below that edge a place is (m), by how far down the arm it is and where round it)
+  const pointed = step(0.001, U.capPoint);
+  const belowCap = (a, round) => a.mul(0.55).sub(U.capLength).sub(U.capPoint.mul(clamp(float(1.0).sub(abs(round).div(max(U.capWrap, 0.01))), 0.0, 1.0)));
+  const capShare = (a) => capEased(a).mul(float(1.0).sub(pointed));
   const [stripeBack, stripeFront] = [U.stripeCenter.sub(U.stripeWrap), U.stripeCenter.add(U.stripeWrap)];
   const armBack = (a) => mix(stripeBack, min(stripeBack, U.capWrap.negate()), capShare(a));
   const armFront = mix(stripeFront, max(stripeFront, U.capWrap), capShare(along));
-  const armRed = max(step(U.gloveStart, along), step(armBack(along), limbAngle).mul(step(limbAngle, armFront)));
+  const armRed = max(max(step(U.gloveStart, along), pointed.mul(step(belowCap(along, limbAngle), 0.0))), step(armBack(along), limbAngle).mul(step(limbAngle, armFront)));
   // the blue back's top edge, one line from arm to arm: yoke in the middle of the back, curving by yokeCurve out to his
   // sides (by how far across his back it is: by the angle round him it came to a point in the middle, where his neck's
   // thin), and coming in to the red of the arm's own stripe at the seam (`along` is how near that is, on his trunk). Each as
@@ -1268,8 +1348,9 @@ function suitPattern(place) {
   const aboveBack = q.y.sub(U.yoke.add(U.yokeCurve.mul(acrossBack.mul(acrossBack)))).add(overTop).add(groove);
   const [sx, sy, sz] = [abs(q.x).sub(ARM_LINE.root), q.y.sub(1.43), q.z.add(0.015)]; // (from his shoulder joint, arms out as he was sculpted)
   const [ac, as] = [Math.cos(ARM_LINE.out), Math.sin(ARM_LINE.out)];
-  const armEdge = armBack(sx.mul(as).sub(sy.mul(ac)).add(0.022).div(0.572));
-  const aboveArm = sz.mul(cos(armEdge)).sub(sx.mul(ac).add(sy.mul(as)).mul(0.99).mul(sin(armEdge)));
+  const downArm = sx.mul(as).sub(sy.mul(ac)).add(0.022).div(0.572), armEdge = armBack(downArm);
+  const outArm = sx.mul(ac).add(sy.mul(as)).mul(0.99);
+  const aboveArm = mix(sz.mul(cos(armEdge)).sub(outArm.mul(sin(armEdge))), belowCap(downArm, atan(sz, outArm)).negate(), pointed);
   const backRed = step(0.0, mix(aboveBack, aboveArm, along));
   const behind = step(Math.PI / 2, fromFront);
   const torsoRed = max(max(mix(chest, backRed, behind), belt), trunksV);
@@ -1368,7 +1449,9 @@ function suitPattern(place) {
   }
   const lensD = edge.mul(float(1.0).sub(mod(inside, 2.0).mul(2.0)));
   const lens = fillSDF(lensD).mul(faceFront);
-  const rim = fillSDF(lensD.sub(lensRim)).mul(faceFront);
+  const tipD = max(max(dot(lp, lensTip[0].xy).add(lensTip[0].z), dot(lp, lensTip[1].xy).add(lensTip[1].z)), lensTipFrom.sub(lp.y));
+  const rimD = lensD.sub(lensRim.add(lensRimOuter.mul(smoothstep(0.04, 0.07, lp.x))));
+  const rim = fillSDF(min(rimD, tipD)).mul(faceFront);
 
   // Spiders: small and black on the chest (thin legs), big and red on the blue back (a round body, short thick legs
   // with hooked ends); each drawn at its size about its centre
@@ -1376,19 +1459,14 @@ function suitPattern(place) {
   const back = step(q.z, -0.02).mul(torso);
   const cs = U.chestSpider;
   const cp = vec2(abs(q.x), q.y.sub(U.chestSpiderY)).div(cs);
-  const chestBody = max(step(length(vec2(cp.x.div(0.011), cp.y.div(0.024))), 1.0), step(length(cp.sub(vec2(0.0, 0.03))), 0.008));
-  const chestLegs = min(
-    min(polyline(cp, [[0.005, 0.012], [0.03, 0.035], [0.034, 0.06]]), polyline(cp, [[0.008, 0.004], [0.04, 0.012], [0.05, 0.03]])),
-    min(polyline(cp, [[0.008, -0.004], [0.04, -0.014], [0.05, -0.035]]), polyline(cp, [[0.005, -0.012], [0.03, -0.035], [0.034, -0.062]]))
-  );
-  const chestSpider = max(chestBody, inkLine(chestLegs.mul(cs), float(0.0026).mul(cs))).mul(front);
+  const oval = (p, o) => length(vec2(p.x.div(o.y), p.y.sub(o.x).div(o.z)));
+  const chestBody = max(step(oval(cp, chestLogo.body[0]), 1.0), step(oval(cp, chestLogo.body[1]), 1.0));
+  const chestLegs = legStrokes(cp, chestLogo.legs, 4, chestLogo.thick, cs);
+  const chestSpider = max(chestBody, inkLine(chestLegs.add(chestLogo.thick.x.mul(cs)), chestLogo.thick.x.mul(cs))).mul(front);
   const bs = U.backSpider;
   const bp = vec2(abs(q.x), q.y.sub(U.backSpiderY)).div(bs);
-  const backLegs = min(
-    min(polyline(bp, [[0.05, 0.05], [0.082, 0.072], [0.082, 0.094]]), polyline(bp, [[0.06, 0.018], [0.1, 0.03], [0.1, 0.052]])),
-    min(polyline(bp, [[0.06, -0.018], [0.1, -0.03], [0.1, -0.052]]), polyline(bp, [[0.05, -0.05], [0.082, -0.072], [0.082, -0.094]]))
-  );
-  const backSpider = max(fillSDF(length(bp).sub(0.07).mul(bs)), fillSDF(backLegs.sub(0.0105).mul(bs))).mul(back);
+  const backBody = oval(bp, backLogo.body[0]).sub(1.0).mul(backLogo.body[0].y);
+  const backSpider = max(fillSDF(backBody.mul(bs)), fillSDF(legStrokes(bp, backLogo.legs, 3, backLogo.thick, bs))).mul(back);
   const isRed = max(red0, backSpider);
 
   const web = max(
@@ -1397,7 +1475,7 @@ function suitPattern(place) {
   ).mul(red0).mul(float(1.0).sub(backSpider));
 
   const suit = mix(U.blue, mix(U.red, U.ink, web), isRed);
-  return { color: mix(mix(suit, U.ink, max(chestSpider, rim)), U.lens, lens), lens };
+  return { color: mix(mix(suit, U.ink, max(chestSpider, rim)), U.lens, lens), lens, blue: float(1.0).sub(isRed) };
 }
 
 /**
@@ -1446,11 +1524,15 @@ function createSpiderSuitMaterial(pose = null, place = 'position') {
   mat.outputNode = Fn(() => {
     const lw = vec3(0.2126, 0.7152, 0.0722);
     const albedo = diffuseColor.rgb;
+    // (the gleam down the blue: where he'd shine if he were polished, as one flat strip of a lighter colour)
+    const half = normalize(normalize(cityUniforms.uSkySunDir).add(normalize(cameraPosition.sub(positionWorld))));
+    const shine = float(1.0).sub(suitUniforms.gleam.mul(0.3)), facing = dot(normalWorld, half);
+    const gleam = smoothstep(shine, shine.add(0.015), facing).mul(step(0.001, suitUniforms.gleam)).mul(pattern.blue);
     const level0 = dot(output.rgb, lw).div(max(dot(albedo, lw), 0.001));
     // ...and within the range the cartoon's colours keep: a stronger sun (midday) no longer bleaches them pale, and
     // at night they keep some of their colour instead of sinking into mud (still darker, and still lit by the lamps)
     const level = min(max(level0, level0.mul(0.5).add(0.22)), 1.3);
-    const neutral = albedo.mul(level);
+    const neutral = mix(albedo, suitUniforms.gleamColor, gleam).mul(level);
     const grey = dot(neutral, lw);
     const shadowGrey = smoothstep(0.3, 0.06, grey).mul(0.5);
     return vec4(mix(output.rgb, mix(neutral, vec3(grey), shadowGrey), 0.85), output.a);

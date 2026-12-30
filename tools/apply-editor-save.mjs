@@ -138,7 +138,7 @@ if (kind === 'suit' || kind === 'version') {
   const style = doc.style || doc.suit;
   const table = tableOf('js/pedestrians.js', 'SUIT_STYLE');
   let text = table.text;
-  const colours = ['red', 'blue', 'ink', 'lens'];
+  const colours = ['red', 'blue', 'ink', 'lens', 'gleamColor'];
   const hex = (v) => `0x${Math.round(v).toString(16).padStart(6, '0')}`;
   for (const key in style) {
     const a = style[key], b = table.value[key];

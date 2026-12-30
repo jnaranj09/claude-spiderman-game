@@ -182,7 +182,7 @@ const GROUPS = [
     ['upperArm', 'Upper arm', 65, 150, 1, '%'],
     ['elbow', 'Elbow', 70, 135, 1, '%'],
     ['forearm', 'Forearm', 65, 150, 1, '%'],
-    ['wrist', 'Wrist', 70, 140, 1, '%'],
+    ['wrist', 'Wrist', 70, 170, 1, '%'],
     ['hand', 'Hand size', 75, 135, 1, '%']
   ] },
   { id: 'legs', title: 'Legs & feet', zoom: [0.5, 0, 2.6], rows: [
@@ -565,7 +565,7 @@ function pickTool(name) {
 const PANELS = {
   sizes: { groups: GROUPS, unit: UNIT, rows: 'rows', chips: 'groups', of: () => shape, was: () => base.shape, set: () => apply() },
   suit: { groups: SUIT_GROUPS, unit: SUIT_UNIT, rows: 'suitRows', chips: 'suitGroups', of: () => suit, was: () => base.suit, set: () => { setSuitStyle(suit); dirty = true; },
-    zooms: { torso: [1.25, 0, 2.2], arms: [1.15, 0.2, 2.3], legs: [0.45, 0, 2.6], web: [1.4, 0, 1.8], spiders: [1.3, 0, 1.6] } }
+    zooms: { eyes: [1.62, 0, 1.3], torso: [1.25, 0, 2.2], arms: [1.15, 0.2, 2.3], legs: [0.45, 0, 2.6], web: [1.4, 0, 1.8], spiders: [1.3, 0, 1.6] } }
 };
 const hex = (v) => `#${Math.round(v).toString(16).padStart(6, '0')}`;
 function pickGroup(which, g, zoom = true) {

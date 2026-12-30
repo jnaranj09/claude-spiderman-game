@@ -225,3 +225,12 @@ test('his versions in the game are all there and whole, and the one he starts as
   assert.equal(kept.sculpt, HERO_SCULPT.moves);
   assert.deepEqual(kept.suit, SUIT);
 });
+
+test('everything there is to set on his suit can be set in the editors, and only that', () => {
+  const read = (f) => readFileSync(join(__dirname, '..', f), 'utf8');
+  const { SUIT_GROUPS, SUIT_UNIT } = loadModule(read('js/suit-settings.js'));
+  const SUIT = new Function(`return ${read('js/pedestrians.js').match(/const SUIT_STYLE = (\{[\s\S]*?\n\});/)[1]}`)();
+  const rows = SUIT_GROUPS.flatMap((g) => [...(g.rows || [])]), colours = SUIT_GROUPS.flatMap((g) => [...(g.colours || [])]);
+  assert.deepEqual([...rows, ...colours].map(([key]) => key).sort(), Object.keys(SUIT).sort());
+  for (const [key, , min, max, , unit] of rows) { const v = SUIT_UNIT[unit].to(SUIT[key]); assert.ok(v >= min - 1e-6 && v <= max + 1e-6, `${key} ${v}`); }
+});
