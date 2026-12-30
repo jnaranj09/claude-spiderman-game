@@ -3902,10 +3902,9 @@ function gaitPose(t, ent, speed, lean, standing = true) {
     // only driving up in front of him as he sprints)
     const sa = Math.sin(turn + i * Math.PI - 0.15);
     const arm = G.walkArms * mix(0.6, 1, smoothstep01(speed / 2.6)) * sa * walk + (G.runArms * 0.93 * mix(0.55, 1, S.fast) * sa + mix(0.36, -0.15, S.fast)) * run;
-    // (and jogging they hang easy, close by his ribs, each forearm drifting in towards his middle as it comes up in front of
-    // him, and just clear of his hip as it goes back past it)
-    const drift = run * (1 - S.fast) * (0.27 * Math.exp(-(((sa - 0.35) / 0.55) ** 2)) - 0.26 * smoothstep01((0.5 - sa) / 1.5));
-    setPose(t, `sh${side}`, arm - c * 0.6, sign * drift, sign * (0.12 + mix(G.jogArmsOut, G.runArmsOut, S.fast) * run + c * 0.5));
+    // (they go straight forward and back, never across him. Jogging they hang lower from the shoulder than when he runs, near his
+    // ribs, as far out all the way through)
+    setPose(t, `sh${side}`, arm - c * 0.6, 0, sign * (0.12 + mix(G.jogArmsOut, G.runArmsOut, S.fast) * run + c * 0.5));
     setPose(t, `el${side}`, -0.2 - (0.22 - 0.13 * sa) * walk - (G.runElbow * mix(0.95, 1, S.fast) - mix(0.1, 0.35, S.fast) * sa) * run, 0, 0);
   }
   // (and round a turn his chest goes ahead of his hips, and his eyes ahead of both)
@@ -4214,7 +4213,7 @@ const HERO_MOVES = {
   // against the hips, and how much he bobs up and down walking and running (a share: 0 glides level, 1 follows his feet's every rise and fall)
   gait: {
     walkStride: 0.3142, walkKnee: 0.4189, walkArms: 0.5585, walkBounce: 0.49, walkLean: 0.1,
-    runStride: 1.2217, runReach: 0.192, runKnee: 2.1817, runArms: 0.9774, runArmsOut: 0.192, jogArmsOut: 0.0349, runElbow: 1.501, runLean: 0.4538, runTwist: 0.3142, runBounce: 0.1
+    runStride: 1.2217, runReach: 0.192, runKnee: 2.1817, runArms: 0.9774, runArmsOut: 0.192, jogArmsOut: 0.0698, runElbow: 1.501, runLean: 0.4538, runTwist: 0.3142, runBounce: 0.1
   },
   // How far the whole figure tips (rad): forward as he sets up a slingshot, perched, and in the hard landing, back against a drawn
   // slingshot
@@ -6922,7 +6921,7 @@ export {
   softReach, holdPath, holdSway, holdSpan, handLean,
   wallFace,
   cadence, angleDiff, hardTurn, turnBend,
-  HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, GROUND_JUMP, SETTLE_DOWN, changeGait, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, wallZipLift, SLING_DRAW, TRICKS, FLAIL_SHOWN, flailPose, feelLoad, feelWeb, moveBody, supple, passedOn, heldOn, tugRate,
+  HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, GROUND_JUMP, SETTLE_DOWN, changeGait, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, wallZipLift, SLING_DRAW, TRICKS, FLAIL_SHOWN, flailPose, gaitPose, feelLoad, feelWeb, moveBody, supple, passedOn, heldOn, tugRate,
   createSpiderManEntity, createSpiderManState, changeSpiderMan, updateSpiderMan, updateSpiderManVisuals, resetSpiderMan,
   perchOnRooftop, clipCameraToBuildings, findAnchor, rayBox, footprintContains
 };

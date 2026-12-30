@@ -2755,6 +2755,22 @@ test('jogging, his arms hang closer than running, and his fingers are closed, th
   });
 });
 
+test('jogging, his arms go straight forward and back, never in and out: as far from his side all the way through, lower than he carries them running', () => {
+  const at = (speed, phase) => { const t = Object.fromEntries(spider.HERO_JOINTS.map((n) => [n, { x: 0, y: 0, z: 0 }])); spider.gaitPose(t, { crouch: 0, runPhase: phase }, speed, 0); return t; };
+  const over = (speed) => [...Array(40).keys()].map((i) => at(speed, i / 40 * Math.PI * 2));
+  for (const speed of [4.5, 7]) {
+    const all = over(speed), out = all[0].shL.z;
+    for (const t of all) {
+      assert.ok(t.shL.y === 0 && Math.abs(t.shR.y) === 0 && Math.abs(t.shL.z - out) < 1e-9 && Math.abs(t.shR.z + out) < 1e-9, `${t.shL.y} ${t.shL.z}`);
+      assert.ok(t.elL.y === 0 && t.elL.z === 0);
+    }
+    // (about 11 degrees at the armpit; running, 18)
+    assert.ok(out > 0.15 && out < 0.23 && out < over(18)[0].shL.z - 0.08, `${out}`);
+    const swing = all.map((t) => t.shL.x);
+    assert.ok(Math.max(...swing) - Math.min(...swing) > 0.8);
+  }
+});
+
 test('a jog is not a slow run: springy, his foot swinging through low to where it lands, his knee never locked', () => {
   const G = spider.HERO_MOVES.gait, jog = stride.strideFor(7, G), run = stride.strideFor(18, G);
   assert.ok(jog.fast === 0 && run.fast === 1);
