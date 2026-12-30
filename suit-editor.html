@@ -1,5 +1,6 @@
 <meta charset="utf-8">
 <title>Spidey Suit Editor</title>
+<meta name="claude:search" content="An editor for a superhero's suit in a comic-style web game. Pick one of his versions and change its colours, webbing, eyes, spiders and outlines with sliders, live on a lit 3D body that turns with a finger. Has poses, times of day, a reference picture overlay and saving. Also called a costume editor or character customiser.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -49,6 +50,7 @@
   .stage canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; }
   .stage img.ref { position: absolute; left: 50%; top: 50%; max-width: none; transform-origin: center; pointer-events: none; }
   .toolbar { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--rule); align-items: center; }
+  .toolbar.versions { border-top: 0; border-bottom: 1px solid var(--rule); }
   .toolbar .lab { color: var(--muted); font-size: 12px; min-width: 40px; }
 
   button, .file { font: 500 13px/1 var(--body); color: var(--fg); background: var(--panel-2); border: 1px solid var(--rule); border-radius: 7px; padding: 8px 11px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
@@ -101,13 +103,14 @@
 <header>
   <div>
     <h1>Spidey <span>Suit</span> Editor</h1>
-    <p class="lede">Every setting changes the suit live on his body, lit like the game. Drag the view to turn him, try him in the poses and times of day. To make a version of him, body and suit together, use the Suit tab in the <a href="https://claude.ai/artifact/E3NbRQBKpGszStpMpQFs8M" target="_blank" rel="noopener">body editor</a>. His lenses have the <a href="https://claude.ai/artifact/FPugiwF4zQ6FHzUjaAyooY" target="_blank" rel="noopener">lens editor</a>.</p>
+    <p class="lede">Pick one of his versions and change its suit, live on its own body and lit like the game. Drag the view to turn him, try him in the poses and times of day. His bodies, and new versions, are made in the <a href="https://claude.ai/artifact/E3NbRQBKpGszStpMpQFs8M" target="_blank" rel="noopener">body editor</a>. His lenses have the <a href="https://claude.ai/artifact/FPugiwF4zQ6FHzUjaAyooY" target="_blank" rel="noopener">lens editor</a>.</p>
   </div>
   <span class="status" id="status" role="status">Loading the suit…</span>
 </header>
 
 <main class="bench">
   <section class="pane viewer" aria-label="3D view">
+    <div class="toolbar versions" role="group" aria-label="Version" id="versions"><span class="lab">Version</span></div>
     <div class="stage" id="stage">
       <canvas id="canvas" aria-hidden="true"></canvas>
       <img class="ref" id="refImg" alt="" hidden>
@@ -140,6 +143,7 @@ import { pass, vec4 } from 'three/tsl';
 import { SUIT_STYLE, setSuitStyle } from './js/pedestrians.js';
 import { SUIT_GROUPS as GROUPS, SUIT_UNIT as UNIT } from './js/suit-settings.js';
 import { HERO_POSE_SET, createHeroPreview } from './js/hero-preview.js';
+import { HERO_VERSION, HERO_VERSIONS, heroVersion } from './js/hero-versions.js';
 import { LightingSystem } from './js/lighting.js';
 import { createPostProcessing } from './js/post-processing.js';
 
@@ -152,10 +156,46 @@ const ROW_OF = Object.fromEntries(GROUPS.flatMap((g) => (g.rows || []).map((r) =
 const hex = (v) => `#${new THREE.Color(v).getHexString()}`;
 
 // ---- State ----------------------------------------------------------------------------------------------------------
-let style = clone(SUIT_STYLE);
-const DRAFT_KEY = 'spidey-suit-draft';
-function saveDraft() { try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ style, at: Date.now() })); } catch (e) { /* storage off */ } }
-function loadDraft() { try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); return d && d.style ? d : null; } catch (e) { return null; } }
+// The version that's open, its suit as it is in the game, that suit as it was last saved here, and as it is now
+let open = HERO_VERSION, game = clone(SUIT_STYLE), base = game, style = clone(game);
+const saves = new Map(); // (by version: { style, over: the game's suit it was made from, savedAt })
+const alike = (a, b) => Object.keys(SUIT_STYLE).every((k) => Math.abs(a[k] - b[k]) < 1e-6);
+const whole = (s) => ({ ...clone(game), ...s }); // (a setting there wasn't yet when it was saved: as it is in the game)
+const savedOn = (v) => Date.parse((v && v.savedAt) || '') || 0;
+// What's not saved yet is kept on this device, each version's by itself (the first one's: from before there were versions too)
+const DRAFT = 'spidey-suit-draft', OPEN_KEY = 'spidey-suit-open';
+const local = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* storage off */ } } };
+const draftKey = (id) => (id === HERO_VERSION.id ? DRAFT : `${DRAFT}:${id}`);
+function saveDraft() { local.set(draftKey(open.id), alike(style, base) ? null : JSON.stringify({ style, at: Date.now() })); showOpen(); }
+function loadDraft(id) { try { const d = JSON.parse(local.get(draftKey(id)) || 'null'); return d && d.style ? d : null; } catch (e) { return null; } }
+function showOpen() {
+  document.querySelectorAll('[data-version]').forEach((b) => {
+    const mine = b.dataset.version === open.id;
+    b.setAttribute('aria-pressed', String(mine));
+    b.textContent = b.dataset.name + (mine && !alike(style, base) ? ' *' : '');
+  });
+  $('saveNote').textContent = db ? `Saves the suit of “${open.name}”. Then tell Claude you saved it and it goes into the game.` : 'Saving for Claude works when this page is open on claude.ai; Copy code works anywhere.';
+}
+// Opens one of his versions, on its own body: with what was changed on this device since, or its suit as it was last saved here
+// (until that's in the game, or the game has a newer one), or as it is in the game
+let opening = 0;
+async function openVersion(id, quiet) {
+  const v = HERO_VERSIONS.find((x) => x.id === id) || HERO_VERSION, turn = ++opening;
+  let him;
+  try { him = await heroVersion(v.id); } catch (e) { status(`Couldn’t load “${v.name}”. Try again`, 'warn'); return false; }
+  if (turn !== opening) return false; // (another was picked meanwhile)
+  open = v; game = clone(him.suit);
+  const kept = saves.get(v.id), draft = loadDraft(v.id);
+  const newest = kept && kept.style && ((kept.over && alike(whole(kept.over), game)) || savedOn(kept) > savedOn(v));
+  base = newest ? whole(kept.style) : game;
+  const mine = draft && draft.at > Math.max(kept ? savedOn(kept) : 0, savedOn(v));
+  style = mine ? whole(draft.style) : clone(base);
+  local.set(OPEN_KEY, v.id);
+  hero.setBody(him); showValues(); apply(); showOpen();
+  settle(300);
+  if (!quiet) status(mine && !alike(style, base) ? `“${v.name}”, with your changes not saved yet` : `Opened “${v.name}”`, 'ok');
+  return true;
+}
 
 // ---- Controls ---------------------------------------------------------------------------------------------------------
 function buildControls() {
@@ -217,7 +257,7 @@ function buildControls() {
         <button id="copyBtn">Copy code</button>
         <button id="resetBtn">Reset everything</button>
       </div>
-      <p class="note" id="saveNote">Save, then tell Claude “use my suit” and it goes into the game.</p>
+      <p class="note" id="saveNote"></p>
       <textarea id="code" readonly hidden aria-label="Suit code"></textarea>
     </div>`;
   root.append(keep);
@@ -231,28 +271,28 @@ function showValues() {
   }
   for (const g of GROUPS) for (const [key] of g.colours || []) $(`c-${key}`).value = hex(style[key]);
 }
+let touched = false;
 function apply() { setSuitStyle(style); dirty = true; }
 
-let pushed = false;
 function wireControls() {
   for (const [key, , , , , unit] of Object.values(ROW_OF)) {
     const el = $(`s-${key}`);
     el.addEventListener('input', () => {
-      style[key] = r4(UNIT[unit].from(+el.value));
+      style[key] = r4(UNIT[unit].from(+el.value)); touched = true;
       $(`o-${key}`).textContent = UNIT[unit].fmt(+el.value);
       apply(); saveDraft();
     });
   }
   for (const g of GROUPS) for (const [key] of g.colours || []) {
-    $(`c-${key}`).addEventListener('input', (e) => { style[key] = parseInt(e.target.value.slice(1), 16); apply(); saveDraft(); });
+    $(`c-${key}`).addEventListener('input', (e) => { style[key] = parseInt(e.target.value.slice(1), 16); touched = true; apply(); saveDraft(); });
   }
   document.querySelectorAll('[data-reset]').forEach((b) => b.addEventListener('click', () => {
     const g = GROUPS.find((x) => x.id === b.dataset.reset);
-    for (const [key] of [...(g.rows || []), ...(g.colours || [])]) style[key] = SUIT_STYLE[key];
+    for (const [key] of [...(g.rows || []), ...(g.colours || [])]) style[key] = game[key];
     showValues(); apply(); saveDraft();
     status(`${g.title} back to the game’s`);
   }));
-  $('resetBtn').addEventListener('click', () => { style = clone(SUIT_STYLE); showValues(); apply(); saveDraft(); status('Everything back to the game’s'); });
+  $('resetBtn').addEventListener('click', () => { style = clone(game); showValues(); apply(); saveDraft(); status(`“${open.name}” as he is in the game`); });
 }
 
 // ---- 3D: the game's lighting, colour grade and his posed body ------------------------------------------------------
@@ -304,6 +344,12 @@ function size() {
 
 function setPressed(sel, attr, value) { document.querySelectorAll(sel).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset[attr] === value))); }
 function wireView() {
+  for (const v of HERO_VERSIONS) {
+    const b = document.createElement('button');
+    b.dataset.version = v.id; b.dataset.name = v.name;
+    b.addEventListener('click', () => { if (v.id !== open.id) openVersion(v.id); });
+    $('versions').append(b);
+  }
   const bar = $('poses');
   for (const [name, P] of Object.entries(HERO_POSE_SET)) {
     const b = document.createElement('button');
@@ -380,24 +426,22 @@ function codeFor(s) {
     const v = s[k] ?? SUIT_STYLE[k];
     return `  ${k}: ${GROUPS.some((g) => (g.colours || []).some(([c]) => c === k)) ? `0x${new THREE.Color(v).getHexString()}` : r4(v)}`;
   });
-  return `const SUIT_STYLE = {\n${lines.join(',\n')}\n};\n`;
+  return `// ${open.name}\nconst SUIT_STYLE = {\n${lines.join(',\n')}\n};\n`;
 }
 let db = null;
-const SUIT_DOC = 'suit/current';
-async function connectStore() {
+const SUITS = 'suit', BEFORE = 'current'; // (suit/<version>; the first one's was suit/current before there were versions)
+async function connectStore(last) {
   try { db = window.claude && window.claude.use ? await window.claude.use('db') : null; } catch (e) { db = null; }
-  if (!db) { $('saveNote').textContent = 'Saving for Claude works when this page is open on claude.ai; Copy code works anywhere.'; return; }
-  $('saveBtn').disabled = false;
+  if (!db) { await openVersion(last); showOpen(); return; }
   try {
-    const snap = await db.doc(SUIT_DOC).get();
-    const draft = loadDraft();
-    if (snap.exists) {
-      const saved = snap.data();
-      const savedAt = Date.parse(saved.savedAt || '') || 0;
-      if (draft && draft.at > savedAt) status('Picked up your unsaved changes');
-      else if (saved.style) { style = { ...clone(SUIT_STYLE), ...saved.style }; showValues(); apply(); status(`Loaded the suit saved ${new Date(savedAt).toLocaleString()}`, 'ok'); }
-    }
-  } catch (e) { /* first visit or no access */ }
+    const all = await db.collection(SUITS).get();
+    for (const d of all.docs) { const v = d.data(); if (v && v.style && d.id !== BEFORE) saves.set(d.id, v); }
+    const before = all.docs.find((d) => d.id === BEFORE);
+    if (before && before.data().style && !saves.has(HERO_VERSION.id)) saves.set(HERO_VERSION.id, before.data());
+  } catch (e) { status('Couldn’t load your saved suits. Open this page again', 'warn'); return; } // (and nothing's saved over what it couldn't read)
+  $('saveBtn').disabled = false;
+  if (touched) { showOpen(); return; } // (he's being worked on already)
+  await openVersion(last);
 }
 function wireKeep() {
   $('copyBtn').addEventListener('click', () => {
@@ -409,9 +453,12 @@ function wireKeep() {
   $('saveBtn').addEventListener('click', async () => {
     if (!db) return;
     $('saveBtn').disabled = true;
+    const he = open, it = { id: he.id, name: he.name, style: clone(style), over: clone(game), savedAt: new Date().toISOString() }; // (as it is now: he may be changed on while it's saved)
     try {
-      await db.doc(SUIT_DOC).set({ style: clone(style), savedAt: new Date().toISOString() });
-      status('Saved · tell Claude “use my suit”', 'ok');
+      await db.doc(`${SUITS}/${he.id}`).set(it);
+      saves.set(he.id, it);
+      if (open.id === he.id) { base = it.style; saveDraft(); }
+      status(`Saved the suit of “${he.name}”`, 'ok');
     } catch (e) {
       status(e && e.code === 'not_granted' ? 'Saving isn’t allowed for you here · use Copy code' : 'Couldn’t save · try again or use Copy code', 'warn');
     } finally { $('saveBtn').disabled = false; }
@@ -421,10 +468,8 @@ function wireKeep() {
 // ---- Start ----------------------------------------------------------------------------------------------------------------
 async function start() {
   buildControls();
-  const draft = loadDraft();
-  if (draft) style = { ...clone(SUIT_STYLE), ...draft.style };
   showValues(); apply();
-  wireControls(); wireView(); wireRef(); wireKeep();
+  wireControls(); wireView(); wireRef(); wireKeep(); showOpen();
   try {
     renderer = new THREE.WebGPURenderer({ canvas: $('canvas'), antialias: true });
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
@@ -448,8 +493,8 @@ async function start() {
   new ResizeObserver(size).observe($('stage'));
   settle(3000);
   requestAnimationFrame(frame);
-  status(draft ? 'Picked up your unsaved changes' : 'Ready');
-  connectStore();
+  status('Ready');
+  await connectStore(local.get(OPEN_KEY));
   window.__suitEditorReady = true;
 }
 start();

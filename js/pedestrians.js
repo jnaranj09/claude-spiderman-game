@@ -34,6 +34,7 @@ import {
   fwidth,
   dFdx,
   dFdy,
+  select,
   acos,
   dot,
   pow,
@@ -1277,8 +1278,9 @@ const SUIT_STYLE = {
   waistPinch: 0.7,
   // spiders: chest (black) size & height, back (red) size & height
   chestSpider: 0.75, chestSpiderY: 1.345, backSpider: 1.05, backSpiderY: 1.31,
-  // the black ink line round his silhouette: its thickness (1 = the original, about two pixels on screen)
-  outline: 0.2
+  // the black ink line round his silhouette: its thickness (1 = the original, about two pixels on screen), what it's never thinner
+  // than (m: up close it would be, next to his webbing), and how thick the same line is along his jaw (a share of it; 0: none)
+  outline: 0.2, outlineNear: 0, jawLine: 0
 };
 // Live uniforms for every setting (the suit editor changes them without rebuilding anything)
 const suitUniforms = Object.fromEntries(Object.entries(SUIT_STYLE).map(([k, v]) => [k, uniform(['red', 'blue', 'ink', 'lens', 'gleamColor'].includes(k) ? new THREE.Color(v) : v)]));
@@ -1294,6 +1296,27 @@ function setSuitStyle(style) {
   if (style.chestLogo !== undefined || style.backLogo !== undefined) setLogos(oneOf(CHEST_LOGOS, suitUniforms.chestLogo.value), oneOf(BACK_LOGOS, suitUniforms.backLogo.value));
 }
 setSuitStyle(SUIT_STYLE); // (the eyes and the spiders he starts with)
+
+// The ink line round him, how thick it is (m) at this distance (m)
+const outlineWidth = (dist) => max(clamp(dist.mul(0.0024), 0.004, 0.025).mul(suitUniforms.outline), suitUniforms.outlineNear);
+// His jaw's edge, where that line runs on over him, between his face and his neck: from the middle of his chin back along it and
+// up behind it to where it runs out (his left side: a place on the head he was made with, the paint's, so it stays on his jaw
+// whatever he's sculpted into), and which way is across it on his skin there, up onto his face
+const JAW_EDGE = [
+  [0, 1.5513, 0.0787, 0, 0.86, 0.5],
+  [0.0131, 1.551, 0.0757, 0.53, 0.78, 0.33],
+  [0.0187, 1.5437, 0.0665, 0.84, 0.53, -0.13],
+  [0.02, 1.5355, 0.0556, 0.83, 0.56, -0.05],
+  [0.0246, 1.533, 0.0438, 0.64, 0.62, 0.46],
+  [0.0331, 1.5379, 0.0343, 0.25, 0.63, 0.74],
+  [0.0417, 1.5458, 0.0272, 0.13, 0.51, 0.85],
+  [0.0501, 1.5549, 0.0213, 0.1, 0.37, 0.92],
+  [0.0593, 1.5643, 0.0177, 0.08, 0.27, 0.96],
+  [0.0666, 1.5753, 0.0142, 0.06, 0.2, 0.98],
+  [0.0731, 1.5872, 0.012, -0.01, 0.12, 0.99],
+  [0.0778, 1.6, 0.0113, -0.09, 0.06, 0.99],
+  [0.0804, 1.6135, 0.011, -0.19, 0.06, 0.98]
+];
 
 // His arms' own middle line, for the paint on his trunk beside them: where from (m), and how far out they were sculpted (rad)
 const ARM_LINE = { root: 0.15, out: 1 };
@@ -1453,6 +1476,28 @@ function suitPattern(place) {
   const rimD = lensD.sub(lensRim.add(lensRimOuter.mul(smoothstep(0.04, 0.07, lp.x))));
   const rim = fillSDF(min(rimD, tipD)).mul(faceFront);
 
+  // The ink line of his silhouette carried on along his jaw, running out to nothing at its end behind it. A drawn line: as thick
+  // on screen as the rest of his outline whichever way the skin it's on is turned (measured across his view, not along the skin)
+  const jawAt = vec3(abs(q.x), q.y, q.z);
+  let jaw = { far: float(1.0), off: float(1.0), across: vec3(0.0, 1.0, 0.0), thick: float(0.0) };
+  const jawThick = (k) => Math.min(1, (JAW_EDGE.length - 1 - k) / 2.5);
+  for (let i = 0; i < JAW_EDGE.length - 1; i++) {
+    const [a, b] = [JAW_EDGE[i], JAW_EDGE[i + 1]], ba = [0, 1, 2].map((k) => b[k] - a[k]);
+    const pa = jawAt.sub(vec3(a[0], a[1], a[2])), h = clamp(dot(pa, vec3(...ba)).div(ba[0] ** 2 + ba[1] ** 2 + ba[2] ** 2), 0.0, 1.0);
+    const from = pa.sub(vec3(...ba).mul(h)), across = mix(vec3(a[3], a[4], a[5]), vec3(b[3], b[4], b[5]), h);
+    const far = length(from), nearer = far.lessThan(jaw.far);
+    jaw = {
+      far: min(far, jaw.far), off: select(nearer, dot(from, across), jaw.off), across: select(nearer, across, jaw.across),
+      thick: select(nearer, mix(float(jawThick(i)), float(jawThick(i + 1)), h), jaw.thick)
+    };
+  }
+  const toEye = cameraPosition.sub(positionWorld), eyeWay = normalize(toEye);
+  const pixel = [dFdx, dFdy].map((d) => max(length(cross(d(positionWorld), eyeWay)), 1e-7)); // (how much of the view one covers, m)
+  const jawSlope = length(vec2(...[dFdx, dFdy].map((d, i) => dot(jaw.across, d(q).mul(vec3(side, 1.0, 1.0))).div(pixel[i]))));
+  const jawHalf = outlineWidth(length(toEye)).mul(0.65).mul(U.jawLine).mul(jaw.thick), soft = max(pixel[0], pixel[1]).mul(0.8);
+  const jawInk = smoothstep(jawHalf.add(soft), jawHalf.sub(soft), abs(jaw.off).div(max(jawSlope, 0.2)))
+    .mul(clamp(jawHalf.div(soft), 0.0, 1.0)).mul(smoothstep(0.016, 0.012, jaw.far)).mul(head);
+
   // Spiders: small and black on the chest (thin legs), big and red on the blue back (a round body, short thick legs
   // with hooked ends); each drawn at its size about its centre
   const front = step(0.02, q.z).mul(torso);
@@ -1475,7 +1520,7 @@ function suitPattern(place) {
   ).mul(red0).mul(float(1.0).sub(backSpider));
 
   const suit = mix(U.blue, mix(U.red, U.ink, web), isRed);
-  return { color: mix(mix(suit, U.ink, max(chestSpider, rim)), U.lens, lens), lens, blue: float(1.0).sub(isRed) };
+  return { color: mix(mix(suit, U.ink, max(max(chestSpider, rim), jawInk)), U.lens, lens), lens, blue: float(1.0).sub(isRed) };
 }
 
 /**
@@ -1542,14 +1587,13 @@ function createSpiderSuitMaterial(pose = null, place = 'position') {
 
 // Black, back faces only, every vertex pushed out along its (skinned) normal: what shows round the edge of the body is
 // a line. Its width grows with the distance to the camera (so it stays about two pixels thick on screen), within limits
-// (never a thick black shell far away, never a hairline up close), all of it scaled by SUIT_STYLE.outline
+// (never a thick black shell far away, never a hairline up close): outlineWidth
 function createInkOutlineMaterial() {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
   mat.colorNode = suitUniforms.ink;
   mat.positionNode = Fn(() => {
     const dist = length(cameraPosition.sub(positionLocal));
-    const width = clamp(dist.mul(0.0024), 0.004, 0.025).mul(suitUniforms.outline);
-    return positionLocal.add(normalLocal.mul(width));
+    return positionLocal.add(normalLocal.mul(outlineWidth(dist)));
   })();
   mat.fog = true;
   return mat;

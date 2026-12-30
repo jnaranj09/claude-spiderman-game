@@ -59,8 +59,10 @@ const SUIT_GROUPS = [
     ['backSpiderY', 'Back spider height', 110, 148, 0.5, 'cm']
   ] },
   { id: 'outline', title: 'Ink outline', rows: [
-    ['outline', 'Outline thickness', 10, 200, 5, '%']
-  ], note: 'The black line round his silhouette. 100% is the original: about two pixels at play distance, never thinner than 4 mm or thicker than 2.5 cm on his body (both scale with this).' }
+    ['outline', 'Outline thickness', 10, 200, 5, '%'],
+    ['outlineNear', 'Never thinner than', 0, 12, 0.5, 'mm'],
+    ['jawLine', 'Along his jaw', 0, 200, 5, '%']
+  ], note: 'The black line round his silhouette. 100% is the original: about two pixels at play distance. Never thinner than: how thick it stays on his body when he is seen up close. Along his jaw: the same line between his face and his neck, compared with the rest of it (0%: none).' }
 ];
 const SUIT_UNIT = {
   deg: { to: (v) => v * DEG, from: (v) => v / DEG, fmt: (v) => `${Math.round(v)}°` },

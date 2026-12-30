@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { PersonRig, createSpiderSuitMaterial, createInkOutlineMaterial } from './pedestrians.js';
-import { bindHero, handShare, heroGeometry, heroJoints, heroSkeleton, setHeroShape, writeHeroBones } from './hero-body.js';
+import { bindHero, changeHeroBody, handShare, heroGeometry, heroJoints, heroSkeleton, setHeroShape, writeHeroBones } from './hero-body.js';
 
 // js/hero-preview.js
 // Spider-Man as the game draws him (his body, suit & ink outline), posed in a few
@@ -19,7 +19,7 @@ const HERO_POSE_SET = {
   crouch: { label: 'Crouch', pelvis: 0.5, pitch: 0.75, j: J({ spine: [0.2], neck: [-0.92], shL: [-0.7, 0, 0.75], elL: [-0.9], shR: [-0.35, 0, -1.25], elR: [-0.25], hipL: [-2.1, 0, 0.45], knL: [2.3], ftL: [0.2], hipR: [-2.1, 0, -0.45], knR: [2.3], ftR: [0.2] }) }
 };
 
-// { group (add it to a scene), setPose(name), setShape(shape), mesh, outline }
+// { group (add it to a scene), setPose(name), setShape(shape), setBody(version), mesh, outline }
 function createHeroPreview() {
   const rig = new PersonRig({ seed: 1, scale: 1, girth: 1, hair: 0, bind: heroJoints() });
   const { skeleton, matrices } = heroSkeleton(rig);
@@ -47,8 +47,17 @@ function createHeroPreview() {
     bindHero(rig, skeleton);
     setPose(posed);
   }
+  // Another body altogether (one of his versions': js/hero-versions.js)
+  function setBody({ shape, sculpt }) {
+    const old = mesh.geometry, before = outline.geometry;
+    mesh.geometry = outline.geometry = changeHeroBody(shape, sculpt);
+    rig.bind = heroJoints();
+    bindHero(rig, skeleton);
+    setPose(posed);
+    old.dispose(); if (before !== old) before.dispose();
+  }
   setPose('stand');
-  return { group, mesh, outline, setPose, setShape };
+  return { group, mesh, outline, setPose, setShape, setBody };
 }
 
 export { HERO_POSE_SET, createHeroPreview };

@@ -715,7 +715,7 @@ async function remove(v) {
   try { await db.doc(`${VERSIONS}/${v.id}`).delete(); saved.delete(v.id); local.set(DRAFT + v.id, null); note(`Deleted ${short(v)}`); status(`Deleted ${short(v)}`, 'ok'); if (open.id === v.id) { clearTimeout(draftIn); draftIn = 0; openVersion(HERO_VERSION.id); } } catch (e) { note('Couldn’t delete it. Try again', true); }
   busy = false; showVersions();
 }
-async function connectStore() {
+async function connectStore(last) {
   try { db = window.claude && window.claude.use ? await window.claude.use('db') : null; } catch (e) { db = null; }
   if (!db) { status('Saving works on claude.ai; Copy code works anywhere'); return; }
   try {
@@ -728,7 +728,7 @@ async function connectStore() {
   } catch (e) { status('Couldn’t load your versions. Open this page again', 'warn'); return; } // (and nothing's saved over what it couldn't read)
   $('saveBtn').disabled = false;
   if (past.length) { keepDraft(); return; } // (he's being worked on already)
-  const edits = openVersion(local.get(OPEN_KEY));
+  const edits = openVersion(last);
   status(edits ? 'Picked up your changes, not saved yet' : `Opened ${short(open)}`, 'ok');
 }
 function wireKeep() {
@@ -760,6 +760,7 @@ let lighting, grade;
 function setLight(time) { press('[data-time]', 'time', time); if (lighting) { lighting.applyPreset(time, true); grade.applyPreset(time); } settleUntil = performance.now() + 2000; }
 async function start() {
   wirePanels(); wireStage(); wireKeep();
+  const last = local.get(OPEN_KEY); // (whoever was open last: the game's own is shown until his versions are read)
   const edits = openVersion(HERO_VERSION.id); applyNow();
   try {
     renderer = new THREE.WebGPURenderer({ canvas: $('canvas'), antialias: true });
@@ -777,7 +778,7 @@ async function start() {
   settleUntil = performance.now() + 3000; // (the lighting bakes its sky over a few frames)
   requestAnimationFrame(frame);
   status(edits ? 'Picked up your changes, not saved yet' : 'Ready');
-  connectStore();
+  connectStore(last);
   window.__bodyEditorReady = true;
 }
 start();

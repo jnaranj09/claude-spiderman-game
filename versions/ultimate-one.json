@@ -1,7 +1,7 @@
 {
  "id": "ultimate-one",
  "name": "Ultimate one",
- "savedAt": "2026-12-30T07:19:15.000Z",
+ "savedAt": "2026-12-30T07:54:39.000Z",
  "shape": {
   "headWidth": 1.05,
   "headHeight": 1.08,
@@ -83,6 +83,8 @@
   "chestSpiderY": 1.35,
   "backSpider": 1,
   "backSpiderY": 1.285,
-  "outline": 0.5
+  "outline": 0.5,
+  "outlineNear": 0.006,
+  "jawLine": 1
  }
 }

@@ -83,6 +83,8 @@
   "chestSpiderY": 1.345,
   "backSpider": 1.05,
   "backSpiderY": 1.31,
-  "outline": 0.2
+  "outline": 0.2,
+  "outlineNear": 0,
+  "jawLine": 0
  }
 }

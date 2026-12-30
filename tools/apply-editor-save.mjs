@@ -8,7 +8,8 @@
 // database (moves/current, suit/current, shape/current). Without --write it only lists what would change. Only the
 // numbers are rewritten: the tables' comments and layout stay as they are.
 //   moves -> HERO_MOVES in js/spiderman.js (pose-editor.html)
-//   suit  -> SUIT_STYLE in js/pedestrians.js (suit-editor.html)
+//   suit  -> the suit of the version it was made for (suit/<id> in the suit editor's database: { id, style }), the rest of him as
+//            he is in the game; without an id, SUIT_STYLE in js/pedestrians.js (suit-editor.html)
 //   body  -> HERO_SHAPE, HERO_POINTS and HERO_SCULPT in js/hero-shape.js (body-editor.html)
 //   add   -> a body and its own suit in one, a version (versions/<id> in the body editor's database): kept as
 //            versions/<id>.json and listed in HERO_VERSIONS, to be picked in the game
@@ -19,7 +20,7 @@ import fs from 'node:fs';
 let [kind, file, ...flags] = process.argv.slice(2);
 const write = flags.includes('--write') || file === '--write';
 const raw = kind === 'keep' || kind === 'drop' ? {} : JSON.parse(fs.readFileSync(file, 'utf8'));
-const doc = raw.data || raw;
+let doc = raw.data || raw;
 const r4 = (v) => Math.round(v * 10000) / 10000;
 const same = (a, b) => Math.abs(a - b) < 5e-5;
 let n = 0;
@@ -64,6 +65,14 @@ function keepVersion() {
   const src = readShape(), v = versionList().find((x) => x.id === firstId());
   if (!/const HERO_POINTS = \[\s*\];/.test(src)) throw new Error('points pulled by hand can\'t be kept in a version: sculpt them in');
   writeVersion({ ...v, shape: tableOf(SHAPE, 'HERO_SHAPE').value, points: [], sculpt: src.match(/const HERO_SCULPT = \{ moves: '([^']*)' \};/)[1], suit: tableOf('js/pedestrians.js', 'SUIT_STYLE').value });
+}
+if (kind === 'suit' && doc.id) {
+  const he = versionList().find((v) => v.id === doc.id);
+  if (!he) throw new Error(`no version ${doc.id}`);
+  const was = JSON.parse(fs.readFileSync(`versions/${he.id}.json`, 'utf8'));
+  for (const k in doc.style) if (was.suit[k] !== doc.style[k]) console.log(`${k}: ${was.suit[k]} -> ${doc.style[k]}`);
+  doc = { ...was, name: he.name, suit: { ...was.suit, ...doc.style }, savedAt: [was.savedAt || '', String(doc.savedAt || '')].sort().pop() };
+  kind = 'add';
 }
 if (kind === 'add' || kind === 'version') {
   if (!/^[a-z0-9][a-z0-9-]{0,60}$/.test(doc.id) || typeof doc.name !== 'string' || !doc.name || doc.name.length > 40 || !doc.shape || !doc.suit || typeof doc.sculpt !== 'string') throw new Error('not a version');
