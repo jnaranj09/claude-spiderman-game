@@ -1181,12 +1181,12 @@ const SUIT_STYLE = {
   red: 0x8f0032, blue: 0x00236e, ink: 0x292929, lens: 0x858585,
   // torso: the red front panel, how far round from the front it reaches at the chest and at the waist (then blue
   // flanks), where it narrows (waist height, chest height), the belt
-  chestWrap: 0.6283, waistWrap: 0.5236, waistY: 1.04, chestY: 1.235, beltBottom: 0.98, beltTop: 1.035,
+  chestWrap: 0.6283, waistWrap: 0.5236, waistY: 1.04, chestY: 1.235, beltBottom: 1.03, beltTop: 1.085,
   // ... and over the tops of the shoulders: how far round from the front, at what height
   shoulderWrap: 1.85, shoulderY: 1.5,
   // the top of the blue back: its height in the middle of the back, and how much the edge drops (negative) or rises
   // towards the shoulders (red above it)
-  yoke: 1.47, yokeCurve: -0.03,
+  yoke: 1.495, yokeCurve: -0.03,
   // red V below the belt at the front: how far down it reaches (m) and how wide it is at the belt (radians)
   trunksDepth: 0.03, trunksWidth: 0.9425,
   // arms: the red shoulder cap down the outside of the arm (length from the shoulder, how far round), the red stripe
@@ -1220,6 +1220,8 @@ function setSuitStyle(style) {
   }
 }
 
+// His arms' own middle line, for the paint on his trunk beside them: where from (m), and how far out they were sculpted (rad)
+const ARM_LINE = { root: 0.15, out: 1 };
 function suitPattern(place) {
   const U = suitUniforms;
   const isPart = (partId, id) => step(abs(partId.sub(id)), 0.25);
@@ -1249,15 +1251,28 @@ function suitPattern(place) {
   const chest = step(fromFront, frontWidth).mul(step(U.beltTop, q.y));
   const belt = step(U.beltBottom, q.y).mul(step(q.y, U.beltTop));
   const trunksV = step(fromFront, q.y.sub(U.beltBottom.sub(U.trunksDepth)).div(max(U.trunksDepth, 0.001)).mul(U.trunksWidth)).mul(step(q.y, U.beltBottom));
-  // the blue back's top edge: yoke in the middle of the back, curving by yokeCurve out to his sides
-  const fromBack = clamp(abs(torsoAngle.add(Math.PI / 2)).div(Math.PI / 2), 0.0, 1.0);
-  const backTop = U.yoke.add(U.yokeCurve.mul(fromBack.mul(fromBack)));
-  const torsoRed = max(max(chest, belt), max(trunksV, step(backTop, q.y)));
-  // arms: a red cap over the outside of the shoulder (measured along the arm and round its outside, so it stays on
-  // the shoulder whatever the arm does), a red stripe down the outside, the red glove & forearm; blue between
-  const toOutside = abs(limbAngle);
-  const cap = step(along, U.capLength.div(0.55)).mul(step(toOutside, U.capWrap));
-  const armRed = max(max(step(U.gloveStart, along), cap), step(abs(limbAngle.sub(U.stripeCenter)), U.stripeWrap));
+  // arms: a red stripe down the outside, as wide as the shoulder's cap up there and easing into its own width below it
+  // (measured along the arm and round it, so it stays put whatever the arm does), the red glove & forearm; blue between
+  const capShare = (a) => float(1.0).sub(smoothstep(U.capLength.div(0.55), U.capLength.div(0.55).add(0.25), a)).mul(smoothstep(0.0, 0.02, U.capLength));
+  const [stripeBack, stripeFront] = [U.stripeCenter.sub(U.stripeWrap), U.stripeCenter.add(U.stripeWrap)];
+  const armBack = (a) => mix(stripeBack, min(stripeBack, U.capWrap.negate()), capShare(a));
+  const armFront = mix(stripeFront, max(stripeFront, U.capWrap), capShare(along));
+  const armRed = max(step(U.gloveStart, along), step(armBack(along), limbAngle).mul(step(limbAngle, armFront)));
+  // the blue back's top edge, one line from arm to arm: yoke in the middle of the back, curving by yokeCurve out to his
+  // sides (by how far across his back it is: by the angle round him it came to a point in the middle, where his neck's
+  // thin), and coming in to the red of the arm's own stripe at the seam (`along` is how near that is, on his trunk). Each as
+  // how far above the edge a point is (m)
+  const acrossBack = abs(q.x).div(0.15);
+  const overTop = max(q.z.add(U.shoulderWrap.sub(Math.PI / 2).mul(0.18)), 0.0).mul(0.8); // (forward over his shoulders it's red sooner)
+  const groove = clamp(q.z.add(0.076), 0.0, 0.016).mul(0.45); // (his spine's in a groove: seen from above, a level line across it peaks)
+  const aboveBack = q.y.sub(U.yoke.add(U.yokeCurve.mul(acrossBack.mul(acrossBack)))).add(overTop).add(groove);
+  const [sx, sy, sz] = [abs(q.x).sub(ARM_LINE.root), q.y.sub(1.43), q.z.add(0.015)]; // (from his shoulder joint, arms out as he was sculpted)
+  const [ac, as] = [Math.cos(ARM_LINE.out), Math.sin(ARM_LINE.out)];
+  const armEdge = armBack(sx.mul(as).sub(sy.mul(ac)).add(0.022).div(0.572));
+  const aboveArm = sz.mul(cos(armEdge)).sub(sx.mul(ac).add(sy.mul(as)).mul(0.99).mul(sin(armEdge)));
+  const backRed = step(0.0, mix(aboveBack, aboveArm, along));
+  const behind = step(Math.PI / 2, fromFront);
+  const torsoRed = max(max(mix(chest, backRed, behind), belt), trunksV);
   // legs: red boots (the top dipping to a point at the front of the shin) and stripes down the inside
   const bootTop = U.bootTop.add(smoothstep(0.6, 0.0, abs(limbAngle.sub(Math.PI / 2))).mul(U.bootPoint));
   const innerStripe = step(float(Math.PI).sub(U.innerStripe), abs(limbAngle));

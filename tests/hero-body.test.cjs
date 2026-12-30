@@ -178,3 +178,17 @@ test('the shoulder of a raised arm bunches up: a ball, a dip, then the biceps, b
   assert.deepEqual([...right], [-left[0], left[1], left[2]]);
   assert.ok(raisedShoulder(Float32Array.from(p), -1, frame).every((v) => v === 0), 'each arm its own');
 });
+
+test('the blue of his back and of his arms meet: the arm\'s own line, worked out on his trunk, is where it is on his arm', () => {
+  const src = readFileSync(join(__dirname, '../js/pedestrians.js'), 'utf8'), body = readFileSync(join(__dirname, '../js/hero-body.js'), 'utf8');
+  const [, root, out] = src.match(/const ARM_LINE = \{ root: ([\d.]+), out: ([\d.]+) \}/).map(Number), HANGING = +body.match(/const HANGING = ([\d.]+)/)[1];
+  assert.equal(root, +src.match(/armRoot: ([\d.]+)/)[1]);
+  assert.equal(out, +readFileSync(join(__dirname, '../js/hero-mesh.js'), 'utf8').match(/"arm":([\d.]+)/)[1], 'his arms as he was sculpted');
+  for (const [u, down, f] of [[0.05, 0.02, -0.05], [0.04, -0.03, -0.06], [0.06, 0.08, 0.03]]) {
+    // the point as sculpted, and hanging, as heroGeometry has it for an arm
+    const at = (a) => [root + Math.sin(a) * down + Math.cos(a) * u, 1.43 - Math.cos(a) * down + Math.sin(a) * u];
+    const [hx, hy] = at(HANGING), d = (hx - root) * Math.sin(HANGING) - (hy - 1.43) * Math.cos(HANGING), arm = Math.atan2(f, hx - root - Math.sin(HANGING) * d);
+    const [x, y] = at(out), trunk = Math.atan2(f, 0.99 * ((x - root) * Math.cos(out) + (y - 1.43) * Math.sin(out)));
+    assert.ok(Math.abs(arm - trunk) < 0.002 && Math.abs(d - down) < 1e-9, `${arm} ${trunk}`);
+  }
+});

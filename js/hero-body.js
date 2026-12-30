@@ -258,6 +258,16 @@ function heroGeometry() {
     } else extra.set([p[0], p[2] - middle(p[1]), 0], v * 3);
     paint.set(at, v * 3);
   }
+  // (on his trunk, the last of `extra`: how near the seam with his arm it is, 1 on it to 0 at 7 cm: the paint of the two meets there)
+  const key = (v) => `${position[v * 3]},${position[v * 3 + 1]},${position[v * 3 + 2]}`, arms = new Set(), seam = [];
+  for (let v = 0; v < n; v++) if (skin[v * 4 + 3] === PART.ARM) arms.add(key(v));
+  for (let v = 0; v < n; v++) if (skin[v * 4 + 3] === PART.BODY && arms.has(key(v))) seam.push(v);
+  for (let v = 0; v < n; v++) {
+    if (skin[v * 4 + 3] !== PART.BODY) continue;
+    let near = 1;
+    for (const s of seam) near = Math.min(near, Math.hypot(position[v * 3] - position[s * 3], position[v * 3 + 1] - position[s * 3 + 1], position[v * 3 + 2] - position[s * 3 + 2]) / 0.07);
+    extra[v * 3 + 2] = 1 - smooth(0, 1, near);
+  }
   for (let i = 0; i < m; i++) index[i] = view.getUint16(8 + n * 18 + i * 2, true);
   const geometry = new THREE.BufferGeometry();
   const set = (name, array, size) => geometry.setAttribute(name, new THREE.BufferAttribute(array, size));
@@ -317,7 +327,7 @@ function heroSkin() {
 }
 function keepSculpted() {
   const at = shared.getAttribute('position').array.slice();
-  sculpted = { at, normals: shared.getAttribute('normal').array.slice(), facing: facing(at, shared.index.array), half: skinHalf(at) };
+  sculpted = { at, normals: shared.getAttribute('normal').array.slice(), facing: facing(at, shared.index.array), half: skinHalf(at), paint: shared.getAttribute('paint').array.slice() };
 }
 function shapeGeometry() {
   const position = shared.getAttribute('position'), normal = shared.getAttribute('normal'), index = shared.index.array;
@@ -329,7 +339,16 @@ function shapeGeometry() {
     { ...HERO_MESH_POSE, root: HERO_BODY.armRoot }));
   pullPoints(sculpted.at, position.array, HERO_POINTS);
   if (!moves && HERO_SCULPT.moves) moves = unpackMoves(HERO_SCULPT.moves, sculpted.half.first.length);
-  if (moves) movePoints(sculpted.half, position.array, moves);
+  if (moves) {
+    movePoints(sculpted.half, position.array, moves);
+    // (the suit's cut to him as he's sculpted: the lines across his trunk stay level, where paint stuck to his skin would go up
+    // and down with it. Beside his arms it keeps to them)
+    const paint = shared.getAttribute('paint'), extra = shared.getAttribute('extra').array, part = shared.getAttribute('skin').array;
+    for (let v = 0; v < position.count; v++) {
+      if (part[v * 4 + 3] === PART.BODY) paint.array[v * 3 + 1] = sculpted.paint[v * 3 + 1] + moves[sculpted.half.of[v] * 3 + 1] * (1 - extra[v * 3 + 2]);
+    }
+    paint.needsUpdate = true;
+  }
   const now = facing(position.array, index);
   for (let v = 0; v < position.count; v++) {
     _v.fromArray(sculpted.normals, v * 3).add(_t.fromArray(now, v * 3)).sub(_t.fromArray(sculpted.facing, v * 3)).normalize().toArray(normal.array, v * 3);
