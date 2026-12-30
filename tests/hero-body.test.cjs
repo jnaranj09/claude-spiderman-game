@@ -179,6 +179,17 @@ test('the shoulder of a raised arm bunches up: a ball, a dip, then the biceps, b
   assert.ok(raisedShoulder(Float32Array.from(p), -1, frame).every((v) => v === 0), 'each arm its own');
 });
 
+test('the chest beside an arm drawn back swells forward, both sides alike, and not his back, his belly or his neck', () => {
+  const { drawnChest } = loadModule(readFileSync(join(__dirname, '../js/hero-shape.js'), 'utf8'), { globals: { Float32Array } });
+  const by = (x, y, z, side = 1) => [...drawnChest(Float32Array.from([x, y, z]), side)];
+  assert.ok(by(0.085, 1.37, 0.1)[2] > 0.015 && by(0.085, 1.37, 0.1)[1] > 0, 'forward and up');
+  assert.ok(by(0, 1.37, 0.1)[2] < 0.4 * by(0.085, 1.37, 0.1)[2], 'less over his breastbone');
+  for (const p of [[0.085, 1.37, -0.08], [0.05, 1.15, 0.1], [0.03, 1.53, 0.05]]) assert.ok(by(...p).every((v) => Math.abs(v) < 1e-4), `${p}`);
+  const [x, y, z] = by(0.1, 1.4, 0.08), other = by(-0.1, 1.4, 0.08, -1);
+  assert.deepEqual(other, [-x, y, z]);
+  for (let px = -0.3; px < 0.3; px += 0.005) assert.ok(Math.abs(by(px + 0.005, 1.37, 0.1)[2] - by(px, 1.37, 0.1)[2]) < 0.0025, 'no step anywhere across him');
+});
+
 test('the blue of his back and of his arms meet: the arm\'s own line, worked out on his trunk, is where it is on his arm', () => {
   const src = readFileSync(join(__dirname, '../js/pedestrians.js'), 'utf8'), body = readFileSync(join(__dirname, '../js/hero-body.js'), 'utf8');
   const [, root, out] = src.match(/const ARM_LINE = \{ root: ([\d.]+), out: ([\d.]+) \}/).map(Number), HANGING = +body.match(/const HANGING = ([\d.]+)/)[1];

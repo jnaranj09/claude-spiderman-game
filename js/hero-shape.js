@@ -9,7 +9,7 @@ const HERO_SHAPE = {
   headWidth: 0.96, headHeight: 1, headDepth: 1,
   neckWidth: 0.94, neckDepth: 1, neckHeight: 0,
   shoulderWidth: 1, traps: -0.005, deltoids: 1, shoulderFlex: 1,
-  chestWidth: 1, chestDepth: 0.9, pecs: 0.004, lats: -0.011,
+  chestWidth: 1, chestDepth: 0.9, chestFlex: 1, pecs: 0.004, lats: -0.011,
   waistWidth: 0.96, waistDepth: 0.93, belt: 0, hipWidth: 0.98, hipDepth: 1, buttocks: -0.015,
   upperArm: 1, elbow: 1, forearm: 1, wrist: 1, hand: 0.9,
   thigh: 1, knee: 1, calf: 1, ankle: 1, footLength: 0.87, footWidth: 0.9
@@ -148,6 +148,24 @@ function raisedShoulder(at, side, frame) {
   return out;
 }
 
+// His chest with an arm drawn back. That pulls his chest muscle out towards the arm: skin that only follows bones went flat
+// there, a sheet from his breastbone to his shoulder. But drawing his elbows back is also what lifts his ribs and squares his
+// chest, so it swells. This is how far each point of it comes out, forward and a little up: [middle, out from his breastbone and
+// up (m), over how much of it inwards, outwards, up and down (m), how far out (m)]
+const DRAWN = [[0.085, 1.37, 0.07, 0.055, 0.066, 0.06, 0.024]], DRAWN_WAY = [0.12, 0.28, 0.95];
+function drawnChest(at, side) {
+  const out = new Float32Array(at.length);
+  for (let v = 0; v < at.length; v += 3) {
+    const x = at[v] * side, y = at[v + 1], front = ease(-0.02, 0.05, at[v + 2]);
+    if (!front || x < -0.08 || x > 0.24 || y < 1.2 || y > 1.52) continue;
+    let far = 0;
+    for (const [cx, cy, inner, outer, over, under, much] of DRAWN) far += much * hump(x - cx, x < cx ? inner : outer) * hump(y - cy, y > cy ? over : under);
+    far *= front;
+    out[v] = side * DRAWN_WAY[0] * far; out[v + 1] = DRAWN_WAY[1] * far; out[v + 2] = DRAWN_WAY[2] * far;
+  }
+  return out;
+}
+
 // The places on one half of his skin (`at`: as sculpted): for every point of it, which place it's at (`of`) and on which side
 // (1 his left, -1 his right); and the first point at each (`first`). Points in the same place, and both sides, share theirs, so
 // that whatever is done to a place his skin stays closed and he stays even
@@ -192,4 +210,4 @@ function unpackMoves(text, places) {
   return out;
 }
 
-export { raisedShoulder, HERO_SCULPT, movePoints, packMoves, skinHalf, unpackMoves, HERO_POINTS, pullPoints, HERO_SHAPE, HERO_SHAPE_DEFAULT, shapePoints, shapedShoulder, stretchPoints };
+export { raisedShoulder, drawnChest, HERO_SCULPT, movePoints, packMoves, skinHalf, unpackMoves, HERO_POINTS, pullPoints, HERO_SHAPE, HERO_SHAPE_DEFAULT, shapePoints, shapedShoulder, stretchPoints };

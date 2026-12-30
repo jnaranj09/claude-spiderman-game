@@ -3957,19 +3957,19 @@ const HERO_MOVES = {
     // Standing still: not to attention but ready, feet a little apart with his weight a little more on his right
     // leg, knees soft, back a little arched, arms hanging close to his sides, a touch behind him, with the elbows a
     // little bent. (He fades out of it over his first steps, and sways and breathes on top of it: see gaitPose)
-    stand: { spine: [-0.0873, 0, 0.03], neck: [0.0698, 0, 0], shL: [0.1771, -0.1028, 0.193], elL: [-0.3665, 0, 0], shR: [0.0698, 0, -0.2269], elR: [-0.2269, 0, 0],
+    stand: { spine: [-0.0873, 0, 0.03], neck: [0.2443, 0, 0.0349], shL: [0.1771, -0.1028, 0.193], elL: [-0.3665, 0, 0], shR: [0.0698, 0, -0.2269], elR: [-0.2269, 0, 0],
       hipL: [-0.145, 0, 0.0524], knL: [0.25, 0, 0], ftL: [-0.1, 0, 0], hipR: [-0.065, 0, -0.0698], knR: [0.11, 0, 0], ftR: [0, 0, 0] },
     // As he sets up a slingshot, the webs just stuck and not yet drawn: both arms held out ahead to them. (The arms
     // and head are as he holds them for webs stuck level with his shoulders, here and in slingBrace: the game raises
     // or lowers them to where the webs really are)
-    crouch: { spine: [-0.0524, -0.0873, 0], neck: [-0.087, 0, 0], shL: [-1.658, 0, 0.25], elL: [-0.1, 0, 0], shR: [-1.658, 0, -0.25], elR: [-0.1, 0, 0],
+    crouch: { spine: [-0.0524, -0.0873, 0], neck: [-0.087, 0, 0], shL: [-1.0821, 0, 0.25], elL: [-0.1, 0, 0], shR: [-1.658, 0, -0.25], elR: [-0.1, 0, 0],
       hipL: [-0.5411, 0.5061, 0.2618], knL: [0.2967, 0, 0], ftL: [0.0524, 0, 0], hipR: [-0.4538, -0.0698, -0.1745], knR: [0.5061, 0, 0], ftR: [-0.192, 0, 0] },
     // Perched on a roof's edge: hunched right over, both arms straight down between his knees, fingertips on the
     // roof just ahead of his feet, head lifted to look down over the edge
     perch: { spine: [0.576, 0.0175, 0.2443], neck: [-0.3665, -0.4014, -0.2269], shL: [-0.3316, -0.4887, 0.5411], elL: [-1.501, 0, 0], shR: [-1.0996, 0, 0.15], elR: [-0.1396, 0, 0],
       hipL: [-2.618, 0, 0.45], knL: [2.2689, 0, 0], ftL: [-0.5061, 0, 0], hipR: [-2.5307, 0, -0.45], knR: [2.3, 0, 0], ftR: [-0.6458, 0, 0], lean: [-0.4014, 0, 0] },
     // Leaning back against a drawn slingshot: sat back with his feet braced out ahead, back a little rounded
-    slingBrace: { spine: [0.1222, 0, 0], neck: [0.7854, 0.3665, 0], shL: [0.2967, -0.1571, 1.2566], elL: [-1.5533, 0, 0], shR: [0.1047, -0.6632, -1.6755], elR: [-1.9024, 0, 0],
+    slingBrace: { spine: [0.1222, 0, 0], neck: [0.7854, 0.3665, 0], shL: [2.4947, -0.2301, 1.0962], elL: [-1.5533, 0, 0], shR: [0.1047, -0.6632, -1.6755], elR: [-1.9024, 0, 0],
       hipL: [-0.9076, 0, 0.32], knL: [1.45, 0, 0], ftL: [0.2967, 0, 0],
       hipR: [-0.925, 0, -0.32], knR: [1.45, 0, 0], ftR: [0.2967, 0, 0] },
     // Held back by the webs he stuck to the floor as he landed: a deep lunge, sliding, chest down over the front
@@ -3979,8 +3979,8 @@ const HERO_MOVES = {
     // Landing at speed and running on: side on to the way he's going (here his right side first), skidding on both feet,
     // the front leg reaching ahead and the back one bent under him, his left hand back along the web to the floor, the
     // other out ahead of him for balance and his eyes on where he's going
-    brakeRun: { spine: [0.3, -0.12, 0.12], neck: [-0.05, -0.75, 0], shL: [0.35, 0, 1.15], elL: [-0.12, 0, 0], shR: [-0.6, 0, -0.85], elR: [-0.75, 0, 0],
-      hipL: [-1.18, 0.3, 0.38], knL: [1.58, 0, 0], ftL: [-0.3, 0, -0.1], hipR: [-0.5, -0.1, -0.7], knR: [0.3, 0, 0], ftR: [0.1, 0, 0.1] },
+    brakeRun: { spine: [0.3, -0.12, 0.12], neck: [0.1396, -0.75, 0], shL: [-0.2094, 0, 1.5882], elL: [-0.12, 0, 0], shR: [-0.614, 0.3167, -1.0186], elR: [-1.0647, 0, 0],
+      hipL: [-1.18, 0.3, 0.38], knL: [1.58, 0, 0], ftL: [-0.3, 0, -0.1], hipR: [-0.5, -0.1, -0.7], knR: [0.3, 0, 0], ftR: [0.1, 0, 0.1], lean: [0.1745, 0.5585, 0] },
     // A hard landing: down on his right knee and right fist, the left foot planted with its knee up, the left arm
     // thrown back and up, head lifting to look ahead
     heroLanding: { spine: [0.65, 0, 0], neck: [-0.95, 0, 0], shR: [-1.2, 0, 0.1], elR: [-0.05, 0, 0], shL: [1.1, 0, 0.6], elL: [-0.25, 0, 0],
@@ -4085,11 +4085,11 @@ const HERO_MOVES = {
     // wall (his left; mirrored, the right), chest turned after it, the other arm folded, one knee tucked and both
     // legs kicked up behind him off the wall...
     wallZip: { spine: [0.1396, -0.4363, 0], neck: [-1.0297, 0.384, 0], shL: [-2.3017, -1.0981, 0.8135], elL: [-0.2899, 0, 0], shR: [-0.576, -0.2967, -1.0821], elR: [-1.7977, 0, 0],
-      hipL: [-0.4887, 0.0524, 0.6458], knL: [1.9373, 0, 0], ftL: [0.6, 0, 0], hipR: [-0.1047, -0.3316, -0.4887], knR: [0.9, 0, 0], ftR: [0.6, 0, 0] },
+      hipL: [-1.2114, 0.5881, 1.0443], knL: [1.1519, 0, 0], ftL: [0.6, 0, 0], hipR: [-0.4656, -0.7975, -0.6887], knR: [0.9, 0, 0], ftR: [0.6, 0, 0] },
     // ...then hauled through on it into a tuck, his hips out from the wall and his head tipped up off it (the pull's
     // tip and out settings): knees drawn up wide, feet under him at the wall, that arm hauled straight down past
     // his chest to the wall, the other flung out to the side
-    wallZipPull: { spine: [0.8552, -0.35, -0.3491], neck: [-1.0647, -0.0175, 0.384], shL: [-1.0612, -0.0158, 0.3922], elL: [-0.0175, 0, 0], shR: [0.1222, 0.1745, -1.2043], elR: [-0.5411, 0, 0],
+    wallZipPull: { spine: [0.8552, -0.35, -0.3491], neck: [-1.0647, -0.0175, 0.384], shL: [-1.0612, -0.0158, 0.3922], elL: [-0.0175, 0, 0], shR: [-0.6282, -0.013, -1.5591], elR: [-0.5411, 0, 0],
       hipL: [-1.7039, -0.0952, 0.7727], knL: [2.3623, 0, 0], ftL: [0.562, 0, 0], hipR: [-1.4169, -0.0908, -0.9496], knR: [2.0549, 0, 0], ftR: [0.7015, 0, 0] },
     // Between webs. Reaching forward & up for the next one, a knee driven up
     airReach: { spine: [0.2967, -0.5934, 0.192], neck: [0.0698, 0.2269, 0.1222], shL: [-0.4363, -0.8378, 1.1519], elL: [-0.8727, 0, 0], shR: [0.3491, -0.1745, -0.8901], elR: [-1.1519, 0, 0],
@@ -4228,7 +4228,7 @@ const HERO_MOVES = {
   // own four (named after it: tuckKickAt, ...): the crouch hauls its web down at once, the others take their time
   swing: {
     pumpKickAt: 0.4, pumpKickSpan: 0.6, pumpFlowAt: -0.2, pumpFlowSpan: 0.8,
-    tuckKickAt: -1, tuckKickSpan: 0.04, tuckFlowAt: -1, tuckFlowSpan: 0.8,
+    tuckKickAt: -1, tuckKickSpan: 0.04, tuckFlowAt: -0.6, tuckFlowSpan: 1.08,
     strideKickAt: 0.4, strideKickSpan: 0.6, strideFlowAt: -0.2, strideFlowSpan: 0.8,
     layoutKickAt: 0.4, layoutKickSpan: 0.6, layoutFlowAt: -0.2, layoutFlowSpan: 0.8
   },
