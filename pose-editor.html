@@ -36,7 +36,10 @@
   h1 span { color: var(--suit-red); }
   .lede { color: var(--muted); margin: 6px 0 0; max-width: 64ch; }
   .lede a { color: var(--lens); }
-  .status { font-family: var(--mono); font-size: 12px; color: var(--muted); border: 1px solid var(--rule); border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
+  .status { font-family: var(--mono); font-size: 12px; color: var(--muted); border: 1px solid var(--rule); border-radius: 999px; padding: 4px 10px; white-space: nowrap;
+    /* (the same room whatever it says: longer, it would wrap, and move the page from under a finger) */
+    box-sizing: border-box; width: min(100%, 290px); overflow: hidden; text-overflow: ellipsis; text-align: center; }
+  header > div { flex: 1 1 320px; min-width: 0; }
   .status[data-state="ok"] { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--rule)); }
   .status[data-state="warn"] { color: var(--suit-red-ink); border-color: color-mix(in srgb, var(--suit-red) 50%, var(--rule)); }
 
@@ -97,11 +100,18 @@
   /* The two halves of the page: his moves, and how far his joints go */
   .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--rule); }
   .modes button { justify-content: center; padding: 10px; }
-  .natural { display: flex; align-items: center; gap: 8px; min-height: 20px; margin: 0; padding: 8px 12px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--ok); }
+  .natural { display: flex; align-items: center; gap: 8px; min-height: 38px; margin: 0; padding: 6px 12px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--ok); }
   .natural::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
   .natural[data-past="1"] { color: var(--suit-red-ink); }
   .scrub { position: relative; display: grid; }
   .scrub canvas { width: 100%; height: 5px; border-radius: 3px; background: var(--panel-2); }
+  .band { display: grid; gap: 2px; }
+  .band canvas { width: 100%; height: 6px; border-radius: 3px; }
+  summary .badge { margin-left: auto; font: 500 12px/1 var(--mono); color: var(--muted); }
+  summary .badge[data-past="1"] { color: var(--suit-red-ink); }
+  summary .badge[data-past="0"] { color: var(--ok); }
+  .keys button[data-past="1"]::after, option[data-past="1"]::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--suit-red-ink); }
+  .found h3 { font: 600 13px/1.3 var(--body); margin: 8px 0 0; }
   .found { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
   .found button { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; text-align: left; line-height: 1.3; padding: 8px 10px; }
   .found b { font-weight: 600; }
@@ -110,10 +120,14 @@
   body.limits .moves-only { display: none; }
   body:not(.limits) .limits-only { display: none; }
   @media (max-width: 820px) {
-    /* (him in sight over the sliders, on a phone) */
-    body.limits .bench { display: flex; flex-direction: column; align-items: stretch; }
-    body.limits .viewer { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 2; box-shadow: 0 10px 18px rgb(4 8 20 / 0.55); }
-    body.limits .stage { aspect-ratio: 1 / 0.86; }
+    /* (him in sight over the sliders, on a phone: he stays at the top, and all the rest goes by under him) */
+    .bench { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+    .viewer { display: contents; }
+    .seen { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 2; background: var(--panel); border: solid var(--rule); border-width: 0 1px 1px; box-shadow: 0 10px 18px rgb(4 8 20 / 0.55); }
+    .seen .stage { aspect-ratio: 1 / 0.86; }
+    .modes, .timeline, .viewer > .toolbar { background: var(--panel); border: solid var(--rule); border-width: 0 1px 1px; }
+    .modes { border-width: 1px; border-radius: 10px 10px 0 0; }
+    .controls { margin-top: 16px; }
     body.limits .views { display: none; }
   }
   [hidden] { display: none !important; }
@@ -146,8 +160,10 @@
       <button id="modeMoves" aria-pressed="true">Moves</button>
       <button id="modeLimits" aria-pressed="false">Joint limits</button>
     </div>
+    <div class="seen">
     <div class="stage" id="stage"><canvas id="canvas" aria-hidden="true"></canvas></div>
     <p class="natural" id="natural" role="status">Natural</p>
+    </div>
     <div class="timeline moves-only">
       <button id="playBtn" aria-pressed="false">Play</button>
       <div class="scrub"><input type="range" id="scrub" min="0" max="1000" step="1" value="0" aria-label="Where in the move"><canvas id="strip" width="300" height="5" aria-hidden="true"></canvas></div>
@@ -165,6 +181,12 @@
       <button id="sideWebBtn" aria-pressed="true" title="In the game a web sticks to a building well off to one side of him, not straight ahead. On: the web is 13 m to the side, as in the game. Off: almost straight ahead" hidden>Web off to the side</button>
       <button id="websBtn" aria-pressed="false" title="The slingshot's webs stuck to the floor ahead instead of high on a building" hidden>Webs on floor</button>
     </div>
+    <div class="toolbar moves-only" role="group" aria-label="Shaping this pose">
+      <span class="lab">Pose</span>
+      <button id="rangeBtn" aria-pressed="true" title="How far each arm and leg can go, on him and on the sliders. Tap a ball at an elbow or a knee to pick that limb">Ranges</button>
+      <button id="undoBtn" disabled title="Take back the last change to a pose">Undo</button>
+      <button id="beforeBtn" title="While it's held down: this pose as it is in the game">Hold: as in the game</button>
+    </div>
     <div class="toolbar views" role="group" aria-label="View">
       <span class="lab">View</span>
       <button data-view="front">Front</button>
@@ -180,6 +202,7 @@
       <div class="line"><label for="moveSel">Move</label><select id="moveSel"></select></div>
       <div class="line" id="poseLine"><label>Pose</label><div class="keys" id="poseKeys"></div></div>
       <p class="note" id="moveNote"></p>
+      <p class="note">The strip under each slider is green where that joint looks natural with the rest of him as he is. On him, the green is where the picked arm or leg can go: drag the ball at the knee or elbow to move it, the ball at the foot or hand to fold and turn it. A pose with a red dot is past a limit.</p>
     </div>
     <div id="controls" class="moves-only"></div>
     <div id="limits" class="limits-only"></div>
@@ -212,7 +235,7 @@
 import * as THREE from 'three/webgpu';
 import { pass, vec4 } from 'three/tsl';
 import { HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, createSpiderManEntity, updateSpiderManVisuals, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, SLING_DRAW, TRICKS, FLAIL_SHOWN, feelLoad, cadence, GROUND_JUMP, SETTLE_DOWN } from './js/spiderman.js';
-import { LIMITS, copyPose, createLimitsEditor, createMarks, pastOf, readJoints, sayPast, setPose } from './js/joint-limits-editor.js';
+import { LIMITS, copyPose, createLimitsEditor, createMarks, createNudge, limbOf, limbPast, pastOf, readJoints, sayPast, setPose } from './js/joint-limits-editor.js';
 import { LightingSystem } from './js/lighting.js';
 import { createPostProcessing } from './js/post-processing.js';
 
@@ -680,7 +703,7 @@ function setCrawlDir(deg) {
 function saveDraft() { try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ moves: clone(HERO_MOVES), at: Date.now() })); } catch (e) { /* storage off */ } }
 function loadDraft() { try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); return d && d.moves ? d : null; } catch (e) { return null; } }
 let saveTimer = 0;
-function changed() { clearTimeout(saveTimer); saveTimer = setTimeout(saveDraft, 400); frozen = false; lookOver(); status('Changed · not saved for Claude yet'); }
+function changed() { clearTimeout(saveTimer); saveTimer = setTimeout(saveDraft, 400); frozen = false; bandsDue = true; shaped = 0.4; lookOver(); status('Changed · not saved for Claude yet'); }
 
 // ---- Controls -------------------------------------------------------------------------------------------------------
 function sliderRow(label, min, max, step, value, fmt, onInput) {
@@ -719,8 +742,92 @@ function crawlShow(how) {
     if (!playing) setPlaying(true);
   };
 }
+// ---- His poses against his joint limits: a band under each slider, green where that part of him is natural with the rest as it is, and
+// redder the further past; and on him (`nudge`) ---------------------------------------------------------------------------------------------
+const bands = [], groupBoxes = new Map(), openGroups = new Set();
+let bandsDue = false, ranges = true, shaped = 0, wasMovable = '';
+const quatFrom = ([x, y, z]) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'XYZ'));
+const LIMB_JOINTS = { sh: ['shoulder', 'el'], hip: ['hip', 'kn'] };
+const poseLimb = (pose, name, S, angles) => limbOf(name, quatFrom(angles || pose[(name === 'shoulder' ? 'sh' : 'hip') + S]).toArray(), quatFrom(pose[(name === 'shoulder' ? 'el' : 'kn') + S] || [0, 0, 0]).toArray(), S === 'L' ? 1 : -1);
+// (how far past it'd be with this joint at these angles)
+function pastWith(pose, joint, a, axis) {
+  const S = joint.slice(-1), part = joint.slice(0, -1), out = (v, lo, hi) => Math.max(0, lo - v, v - hi);
+  if (LIMB_JOINTS[part]) { const p = limbPast(LIMB_JOINTS[part][0], poseLimb(pose, LIMB_JOINTS[part][0], S, a), LIMITS); return Math.max(p.reach, Math.abs(p.turn)); }
+  if (part === 'el') return out(-a[0] * DEG, ...LIMITS.elbow.bend);
+  if (part === 'kn') return out(a[0] * DEG, ...LIMITS.knee.bend);
+  if (part === 'ft') return out(a[0] * DEG, ...LIMITS.ankle.bend);
+  const L = LIMITS[joint];
+  return axis === 'x' ? out(a[0] * DEG, ...L.bend) : axis === 'y' ? out(a[1] * DEG, -L.turn, L.turn) : out(a[2] * DEG, -L.side, L.side);
+}
+function withBand(row, past, min, max, group) {
+  if (!past) return row;
+  const input = row.querySelector('input'), wrap = document.createElement('div'), c = document.createElement('canvas');
+  wrap.className = 'band'; c.width = 120; c.height = 1; c.setAttribute('aria-hidden', 'true'); input.replaceWith(wrap); wrap.append(input, c);
+  bands.push({ c, past, min, max, group, input });
+  return row;
+}
+const groupLimb = (g) => { const j = g.rows[0][0], part = j.slice(0, -1); return LIMB_JOINTS[part] ? { name: LIMB_JOINTS[part][0], S: j.slice(-1) } : null; };
+// (his limb on the screen that a pose's own is: the other side's, led by his right)
+const shownSide = (S) => (side < 0 && move.sided ? (S === 'L' ? 'R' : 'L') : S);
+function drawBands() {
+  bandsDue = false;
+  if (!poseName) return;
+  const worst = new Map(), held = (g) => { const l = groupLimb(g); return l && nudge.on && nudge.movable[`${l.name} ${shownSide(l.S)}`] === false; };
+  for (const { c, past, min, max, group, input } of bands) {
+    const ctx = c.getContext('2d'), show = ranges && !held(group);
+    ctx.clearRect(0, 0, 120, 1); c.style.visibility = show ? '' : 'hidden';
+    // (a slider's thumb doesn't reach its ends: nor does what's under it)
+    if (show) for (let i = 0; i < 120; i++) {
+      const t = Math.max(0, Math.min(1, (i - 5) / 109)), by = past(min + (max - min) * t);
+      ctx.fillStyle = by < 0.5 ? '#46d184' : `hsl(${Math.max(4, 44 - by * 0.9)} ${Math.min(90, 70 + by * 0.4)}% ${Math.max(38, 58 - by * 0.3)}%)`; ctx.fillRect(i, 0, 1, 1);
+    }
+    worst.set(group, Math.max(worst.get(group) || 0, past(+input.value)));
+  }
+  for (const [g, { badge }] of groupBoxes) {
+    const by = worst.get(g), h = held(g);
+    badge.textContent = by === undefined ? '' : h ? (groupLimb(g).name === 'shoulder' ? 'held by the web' : 'held by the floor') : by < 0.5 ? 'natural' : `${Math.round(by)}° past`;
+    if (by === undefined || h) delete badge.dataset.past; else badge.dataset.past = by < 0.5 ? '0' : '1';
+  }
+  [...$('poseKeys').children].forEach((b, i) => { b.dataset.past = posePast(HERO_MOVES.poses[move.poses[i]]) >= 5 ? '1' : '0'; });
+}
+// (how far past a pose is itself, at the worst: his legs, back and head, and the arm that isn't on a web)
+function posePast(pose) {
+  let worst = 0;
+  for (const joint in pose) {
+    if (joint === 'lean' || joint === 'shL' || joint === 'elL') continue;
+    const part = joint.slice(0, -1);
+    if (joint === 'spine' || joint === 'neck') for (const axis of 'xyz') worst = Math.max(worst, pastWith(pose, joint, pose[joint], axis));
+    else if (LIMB_JOINTS[part] || ['el', 'kn', 'ft'].includes(part)) worst = Math.max(worst, pastWith(pose, joint, pose[joint]));
+  }
+  return worst;
+}
+// What shows it on him, and moves him by it
+const undone = [];
+function keepForUndo() { if (!poseName) return; undone.push([poseName, clone(HERO_MOVES.poses[poseName])]); if (undone.length > 60) undone.shift(); $('undoBtn').disabled = false; }
+function undo() {
+  const last = undone.pop(); $('undoBtn').disabled = !undone.length;
+  if (!last) return;
+  HERO_MOVES.poses[last[0]] = last[1]; buildControls(); changed();
+}
+const mirrored = (q) => new THREE.Quaternion(q.x, -q.y, -q.z, q.w);
+let pickDue = 0;
+const poseAt = () => { const T = move.time, i = move.poses ? move.poses.indexOf(poseName) : -1; return !T || !move.at || Math.abs(u - move.at[i]) < 0.02 * (T.max - T.min); };
+function runNudge(dt) {
+  const on = ranges && Boolean(poseName) && !limits.on && !playing && !seq && !frozen && !turning && replay <= 0 && poseAt();
+  if (on !== nudge.on) { nudge.on = on; bandsDue = true; if (on && !nudge.pick) pickDue = 0.7; }
+  if (on && pickDue > 0 && (pickDue -= dt) <= 0) {
+    // (the limb that's worst, if one's past: the first to look at)
+    const p = pastOf(readJoints(ent.model.rig), LIMITS, 5).find((q) => q.side && q.joint !== 'ankle');
+    if (p) nudge.pick = `${p.joint === 'elbow' ? 'shoulder' : p.joint === 'knee' ? 'hip' : p.joint} ${p.side}`;
+    bandsDue = true;
+  }
+  nudge.draw();
+  const movable = on ? JSON.stringify(nudge.movable) : '';
+  if (movable !== wasMovable) { wasMovable = movable; bandsDue = true; }
+  if (bandsDue) drawBands();
+}
 function buildControls() {
-  const box = $('controls'); box.textContent = '';
+  const box = $('controls'); box.textContent = ''; bands.length = 0; groupBoxes.clear();
   if (poseName) {
     const pose = HERO_MOVES.poses[poseName];
     JOINT_GROUPS.forEach((g, i) => {
@@ -733,17 +840,22 @@ function buildControls() {
             left = { at: ballSliders(pose[joint], joint), gave: [...pose[joint]] };
             ballLeft.set(key, left);
           }
-          return sliderRow(label, min, max, 1, left.at[n] * DEG * sign, (v) => `${Math.round(v)}°`, (v) => {
+          return withBand(sliderRow(label, min, max, 1, left.at[n] * DEG * sign, (v) => `${Math.round(v)}°`, (v) => {
             left.at[n] = v / DEG * sign;
             ballAngles(left.at).forEach((angle, i) => { pose[joint][i] = angle; });
             left.gave = [...pose[joint]];
             changed();
-          });
+          }), (v) => { const at = [...left.at]; at[n] = v / DEG * sign; return pastWith(pose, joint, ballAngles(at)); }, min, max, g);
         }
-        return sliderRow(label, min, max, 1, pose[joint][k] * DEG * sign, (v) => `${Math.round(v)}°`, (v) => { pose[joint][k] = v / DEG * sign; changed(); });
+        return withBand(sliderRow(label, min, max, 1, pose[joint][k] * DEG * sign, (v) => `${Math.round(v)}°`, (v) => { pose[joint][k] = v / DEG * sign; changed(); }),
+          joint === 'lean' ? null : (v) => { const a = [...pose[joint]]; a[k] = v / DEG * sign; return pastWith(pose, joint, a, axis); }, min, max, g);
       });
-      if (rows.length) box.append(section(g.title, rows, i < 4));
+      if (!rows.length) return;
+      const box2 = section(g.title, rows, i < 4 || openGroups.has(g.title)), badge = document.createElement('span'); badge.className = 'badge';
+      box2.addEventListener('toggle', () => { if (i >= 4) openGroups[box2.open ? 'add' : 'delete'](g.title); });
+      box2.querySelector('h2').after(badge); groupBoxes.set(g, { box: box2, badge }); box.append(box2);
     });
+    bandsDue = true;
   }
   if (move.group === 'gait') box.append(section('Walk & run', GAIT_ROWS.map((r) => tableRow(HERO_MOVES.gait, r))));
   if (move.web) box.append(section('Timing along the arc (this swing only)', SWING_ROWS.map((r) => tableRow(HERO_MOVES.swing, [move.web + r[0][0].toUpperCase() + r[0].slice(1), ...r.slice(1)])), true,
@@ -812,6 +924,7 @@ function buildPoseKeys() {
       if (move.onPose) move.onPose(i);
       if (!keepOn) setPlaying(false);
       setSeq(false);
+      nudge.pick = null; pickDue = 0.7;
       buildPoseKeys(); buildControls();
     });
     keys.append(b);
@@ -860,6 +973,7 @@ function pickMove(id) {
   wall.visible = wallGrid.visible = Boolean(move.wall);
   if (move.view) setView(move.view);
   else if (orbit.view === 'top') setView('three');
+  nudge.pick = null; pickDue = 0.7;
   buildPoseKeys(); buildControls(); lookOver();
 }
 
@@ -971,6 +1085,29 @@ const LIMITS_KEY = 'spidey-limits-draft-v1';
 const marks = createMarks(scene);
 const limits = createLimitsEditor({ ent, scene, camera, stage: $('stage'), box: $('limits'), sliderRow, section, changed: limitsChanged,
   setCamera: (tab) => { [orbit.yaw, orbit.pitch, orbit.dist] = LIMIT_VIEWS[tab]; orbit.view = ''; } });
+const nudge = createNudge({ scene, camera, stage: $('stage'), body: ent.model, picked: showLimb,
+  // (his pose's limb, if it's what's moving the one on the screen, told by their being much the same: an arm on a web isn't)
+  poseOf(S, name, seen) {
+    const pose = HERO_MOVES.poses[poseName], own = shownSide(S), joint = (name === 'shoulder' ? 'sh' : 'hip') + own, hinge = pose[(name === 'shoulder' ? 'el' : 'kn') + own];
+    if (!pose[joint] || !hinge) return null;
+    const l = poseLimb(pose, name, own), apart = Math.acos(Math.max(-1, Math.min(1, l.d[0] * seen.d[0] + l.d[1] * seen.d[1] + l.d[2] * seen.d[2]))) * DEG;
+    const q = quatFrom(pose[joint]);
+    return apart > 35 ? null : { q: own === S ? q : mirrored(q), bend: Math.abs(hinge[0]) * DEG };
+  },
+  write(S, name, q, bend, first) {
+    if (first) keepForUndo();
+    const pose = HERO_MOVES.poses[poseName], own = shownSide(S), joint = (name === 'shoulder' ? 'sh' : 'hip') + own, was = pose[joint], e = new THREE.Euler().setFromQuaternion(own === S ? q : mirrored(q), 'XYZ');
+    // (of the angles that make this turn, the ones nearest his pose's in the game: wound any further round, he'd get there the long way)
+    pose[joint] = nearestTo(HERO_MOVES_DEFAULT.poses[poseName][joint] || was, [[e.x, e.y, e.z], [e.x + Math.PI, Math.PI - e.y, e.z + Math.PI]]);
+    pose[(name === 'shoulder' ? 'el' : 'kn') + own][0] = Math.min(170, bend) / DEG * (name === 'shoulder' ? -1 : 1);
+    changed();
+  } });
+// (the limb picked on him: its sliders open)
+function showLimb(key) {
+  if (!key) return;
+  const [name, S] = key.split(' '), g = JOINT_GROUPS.find((o) => { const l = groupLimb(o); return l && l.name === name && l.S === shownSide(S); }), b = g && groupBoxes.get(g);
+  if (b) b.box.open = true;
+}
 function limitsChanged() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => { try { localStorage.setItem(LIMITS_KEY, JSON.stringify({ limits: LIMITS, at: Date.now() })); } catch (e) { /* storage off */ } }, 400);
@@ -985,19 +1122,22 @@ function setLimitsMode(on) {
   $('modeMoves').setAttribute('aria-pressed', String(!on)); $('modeLimits').setAttribute('aria-pressed', String(on));
   $('saveNote').textContent = !db ? NO_STORE : on ? 'Save for Claude keeps your limits where Claude can read them; then tell Claude “use my limits”.' : 'Save for Claude keeps your moves where Claude can read them; then tell Claude “use my moves”.';
   $('code').hidden = true; marks.show(ent.model.rig, ent.model.hands, []);
-  limits.on = on;
+  nudge.on = false; nudge.limitsChanged(); limits.on = on;
   if (!on) { orbit.dist = 5.2; setView('three'); $('found').textContent = ''; $('checkNote').hidden = true; lookOver(); }
   size();
 }
 // What's past his limits right now: said under him, and red on him (the worst few)
 let saidAt = 0;
+// (an arm a web holds goes where the web does: its own sliders don't move it, the rest of him does)
+const heldByWeb = (p) => (p.joint === 'shoulder' || p.joint === 'elbow') && nudge.movable[`shoulder ${p.side}`] === false;
 function sayNatural() {
   const past = limits.on ? limits.past() : pastOf(readJoints(ent.model.rig), LIMITS, 3), now = performance.now(), el = $('natural');
-  if (!limits.on) marks.show(ent.model.rig, ent.model.hands, past);
+  // (his own red lines, while the ranges themselves aren't on him)
+  if (!limits.on) marks.show(ent.model.rig, ent.model.hands, nudge.on ? [] : past);
   // (a move going by is too quick to read: what was past stays up a moment)
   if (!past.length && el.dataset.past === '1' && playing && now - saidAt < 500) return;
   if (past.length) saidAt = now;
-  const text = past.length ? past.slice(0, 2).map((p) => sayPast(limits.on ? { ...p, side: '' } : p)).join(' · ') : 'Natural';
+  const text = past.length ? past.slice(0, 2).map((p) => sayPast(limits.on ? { ...p, side: '' } : p) + (nudge.on && heldByWeb(p) ? ' (the web holds it: lean him or bend his back)' : '')).join(' · ') : 'Natural';
   if (el.textContent !== text) { el.textContent = text; el.dataset.past = past.length ? '1' : '0'; }
 }
 // Going through moves on another of him, out of sight and a few milliseconds of every frame, as they play in the game: each held
@@ -1041,7 +1181,7 @@ function* through(m, ways, wide) {
   };
   let worst = 0;
   const held = m.time ? m.at || [m.time.min, m.time.max] : [0];
-  for (const at of wide ? held : []) { state.u = at; for (let i = 0; i < 90; i++) { go(() => step('held', null, i)); yield; } take('held', null, at); }
+  for (const at of wide ? held : []) { state.u = at; for (let i = 0; i < 90; i++) { go(() => step('held', null, i)); yield; } take('held', null, at); if (m.poses && m.poses.length === held.length) out.at(-1).pose = m.poses[held.indexOf(at)]; }
   if (m.time) for (const way of ways) {
     const n = go(() => { if (way) extras[way[0]] = way[1]; return playedSteps(); }), pre = m.time.loop ? Math.min(150, n * 2) : n;
     for (let i = 0; i < pre + n; i++) { go(() => step('played', way, i)); if (i >= pre) take('played', way, i); yield; }
@@ -1074,21 +1214,23 @@ function checkAll() {
   if (allJob) { allJob = null; $('checkBtn').textContent = 'Check all his moves'; $('checkNote').hidden = true; return; }
   const note = $('checkNote'), found = [], list = $('found'); let total = 0, bad = 0;
   list.textContent = ''; note.hidden = false; $('checkBtn').textContent = 'Stop';
-  function* all() { for (const [i, m] of MOVES.entries()) { note.textContent = `Going through ${m.label.toLowerCase()} · ${i + 1} of ${MOVES.length}`; const moments = yield* through(m, WAYS[m.id] || [null], true); total += moments.length; bad += moments.filter((f) => f.by).length; found.push(worstOf(moments)); } }
+  function* all() { for (const [i, m] of MOVES.entries()) { note.textContent = `Going through ${m.label.toLowerCase()} · ${i + 1} of ${MOVES.length}`; const moments = yield* through(m, WAYS[m.id] || [null], true); total += moments.length; bad += moments.filter((f) => f.by).length; found.push(...move1(moments)); } }
   allJob = { steps: all(), done() {
     allJob = null; $('checkBtn').textContent = 'Check again';
-    const past = found.filter(Boolean).sort((a, b) => b.by - a.by);
-    note.textContent = past.length ? `${past.length} of his ${MOVES.length} moves go past the limits somewhere, ${Math.round(bad / total * 100)}% of the time in all. The worst of each:` : 'Every move is inside his limits.';
-    for (const f of past) {
+    const past = found.sort((a, b) => (b.how === 'held') - (a.how === 'held') || b.by - a.by), own = past.filter((f) => f.how === 'held').length;
+    note.textContent = past.length ? `${new Set(past.map((f) => f.move)).size} of his ${MOVES.length} moves go past the limits somewhere, ${Math.round(bad / total * 100)}% of the time in all.` : 'Every move is inside his limits.';
+    for (const [n, f] of past.entries()) {
+      if (n === 0 || n === own) { const h = document.createElement('li'); h.innerHTML = '<h3></h3>'; h.firstChild.textContent = n < own ? 'Poses to nudge' : 'On the way between poses, the worst of each move'; list.append(h); }
       const li = document.createElement('li'), b = document.createElement('button'); b.type = 'button';
       const words = sayPast({ ...f.past, side: '' }).replace(/ \d+° too far$/, '').toLowerCase();
       b.innerHTML = '<b></b><output></output><span></span>';
-      b.querySelector('b').textContent = f.move.label; b.querySelector('output').textContent = `${Math.round(f.by)}°`;
-      b.querySelector('span').textContent = `${words}${f.how === 'held' ? ', in the pose itself' : f.how === 'swing' ? ', in a whole swing' : ', on the way through'}`;
+      b.querySelector('b').textContent = f.move.label + (f.how === 'held' && f.pose ? ` · ${POSE_LABEL[f.pose] || f.pose}` : ''); b.querySelector('output').textContent = `${Math.round(f.by)}°`;
+      b.querySelector('span').textContent = `${words}${f.how === 'swing' ? ', in a whole swing' : f.how === 'played' ? ', on the way through' : f.pose && posePast(HERO_MOVES.poses[f.pose]) < 5 ? ', on the web: lean him or bend his back' : ''}`;
       b.addEventListener('click', () => goSee(f)); li.append(b); list.append(li);
     }
   } };
 }
+const move1 = (moments) => [...moments.filter((f) => f.how === 'held' && f.by >= 5), worstOf(moments.filter((f) => f.how !== 'held'))].filter(Boolean);
 const worstOf = (moments) => { const w = moments.reduce((a, b) => (b.by > a.by ? b : a), moments[0]); return w && w.by >= 5 ? w : null; };
 // To a moment it found: up to it as it was played, and stopped there
 function goSee(f) {
@@ -1096,7 +1238,7 @@ function goSee(f) {
   if (side < 0) $('sideBtn').click();
   if (!sideWeb) $('sideWebBtn').click();
   if (f.way) { const input = { pace: 'paceRow', crawlDir: 'dirRow', runDir: 'runDirRow' }[f.way[0]], el = $(input).querySelector('input'); el.value = f.way[0] === 'pace' ? f.way[1] : f.way[1] * DEG; el.dispatchEvent(new Event('input')); }
-  if (f.how === 'held') { setU(f.i); return; }
+  if (f.how === 'held') { const k = f.pose ? f.move.poses.indexOf(f.pose) : -1; if (k >= 0) $('poseKeys').children[k].click(); else setU(f.i); return; }
   const now = u;
   for (let i = 0; i <= f.i; i++) step(f.how, f.way, i);
   const at = f.how === 'played' ? u : now, t = seqT;
@@ -1110,6 +1252,15 @@ function wireLimits() {
   $('modeMoves').addEventListener('click', () => setLimitsMode(false));
   $('modeLimits').addEventListener('click', () => setLimitsMode(true));
   $('checkBtn').addEventListener('click', checkAll);
+  $('rangeBtn').addEventListener('click', () => { ranges = !ranges; $('rangeBtn').setAttribute('aria-pressed', String(ranges)); bandsDue = true; if (!ranges) drawBands(); });
+  $('undoBtn').addEventListener('click', undo);
+  // (a slider's drag is one change)
+  $('controls').addEventListener('pointerdown', (ev) => { if (ev.target.type === 'range' && ev.target.parentElement.className === 'band') keepForUndo(); });
+  let held = null;
+  const back = () => { if (held) { HERO_MOVES.poses[held[0]] = held[1]; held = null; shaped = 0.4; } };
+  $('beforeBtn').addEventListener('pointerdown', (ev) => { if (poseName && !held) { $('beforeBtn').setPointerCapture(ev.pointerId); shaped = 0.4; held = [poseName, HERO_MOVES.poses[poseName]]; HERO_MOVES.poses[poseName] = clone(HERO_MOVES_DEFAULT.poses[poseName]); } });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur']) $('beforeBtn').addEventListener(t, back);
+  $('beforeBtn').addEventListener('contextmenu', (ev) => ev.preventDefault());
   try { const d = JSON.parse(localStorage.getItem(LIMITS_KEY) || 'null'); if (d && d.limits) { limits.load(d.limits); limitsDraft = d.at || 0; } } catch (e) { /* storage off */ }
 }
 let limitsDraft = 0;
@@ -1159,8 +1310,13 @@ function frame(now) {
     $('runRead').textContent = `Going ${along.toFixed(1)} m/s along the wall as he hits it · left with ${hit.toFixed(1)} m/s`
       + (playing ? ` · ${wallRun.speed.toFixed(1)} m/s after ${wallRun.t.toFixed(1)} s` : hit < 4.5 ? ' (too slow to run: he clings on)' : '');
   } else wallGrid.position.x = wallGrid.position.y = 0;
+  if (!limits.on) runNudge(dt);
   if (limits.on) limits.frame(dt);
-  else if (!frozen) pose(dt * (playing || seq || replay > 0 ? speed : 1));
+  else if (!frozen) {
+    pose(dt * (playing || seq || replay > 0 ? speed : 1));
+    // (shaping a held pose he's where he's put at once: it's the pose that's being looked at, not how he gets there)
+    if (nudge.on && shaped > 0) { shaped -= dt; for (let i = 0; i < 9; i++) pose(1 / 20); }
+  }
   sayNatural();
   placeCamera(dt);
   if (pipeline) pipeline.render();
@@ -1183,14 +1339,14 @@ function wireView() {
   }));
   let drag = null;
   const stage = $('stage');
-  stage.addEventListener('pointerdown', (ev) => { if (limits.on && !drag && limits.grab(ev)) { drag = { id: ev.pointerId, limb: true }; stage.setPointerCapture(ev.pointerId); return; } drag = { x: ev.clientX, y: ev.clientY, yaw: orbit.yaw, pitch: orbit.pitch, id: ev.pointerId }; stage.setPointerCapture(ev.pointerId); });
+  stage.addEventListener('pointerdown', (ev) => { if (!drag && (limits.on ? limits : nudge).grab(ev)) { pickDue = 0; drag = { id: ev.pointerId, limb: true }; stage.setPointerCapture(ev.pointerId); return; } drag = { x: ev.clientX, y: ev.clientY, yaw: orbit.yaw, pitch: orbit.pitch, id: ev.pointerId }; stage.setPointerCapture(ev.pointerId); });
   stage.addEventListener('pointermove', (ev) => {
     if (!drag || drag.id !== ev.pointerId) return;
-    if (drag.limb) { limits.pull(ev); return; }
+    if (drag.limb) { (limits.on ? limits : nudge).pull(ev); return; }
     orbit.yaw = drag.yaw - (ev.clientX - drag.x) * 0.008;
     orbit.pitch = Math.max(-1.4, Math.min(0.9, drag.pitch - (ev.clientY - drag.y) * 0.006));
   });
-  ['pointerup', 'pointercancel'].forEach((t) => stage.addEventListener(t, () => { if (drag && drag.limb) limits.letGo(); drag = null; }));
+  ['pointerup', 'pointercancel'].forEach((t) => stage.addEventListener(t, () => { if (drag && drag.limb) { if (limits.on) limits.letGo(); else if (nudge.letGo()) buildControls(); } drag = null; }));
   stage.addEventListener('wheel', (ev) => { ev.preventDefault(); orbit.dist = Math.max(2.2, Math.min(12, orbit.dist * Math.exp(ev.deltaY * 0.001))); }, { passive: false });
 }
 function wireMoves() {
@@ -1200,7 +1356,7 @@ function wireMoves() {
   $('scrub').addEventListener('input', () => { const T = move.time; if (!T) return; setPlaying(false); setSeq(false); setU(T.min + (+$('scrub').value / 1000) * (T.max - T.min)); });
   $('playBtn').addEventListener('click', () => { frame.t = 0; setPlaying(!playing); });
   $('replayBtn').addEventListener('click', () => { setPlaying(false); replay = move.from === 'walk' ? 1.2 : 0.6; });
-  $('sideBtn').addEventListener('click', () => { side = -side; $('sideBtn').setAttribute('aria-pressed', String(side < 0)); });
+  $('sideBtn').addEventListener('click', () => { side = -side; shaped = 0.4; nudge.pick = null; pickDue = 0.7; $('sideBtn').setAttribute('aria-pressed', String(side < 0)); });
   $('seqBtn').addEventListener('click', () => { setPlaying(false); setSeq(!seq); });
   $('turnBtn').addEventListener('click', () => setTurning(!turning));
   $('sideWebBtn').addEventListener('click', () => { sideWeb = !sideWeb; $('sideWebBtn').setAttribute('aria-pressed', String(sideWeb)); });
@@ -1318,7 +1474,7 @@ async function start() {
   status(draft ? 'Picked up your unsaved changes' : 'Ready');
   connectStore();
   window.__movesEditorReady = true;
-  window.__movesEditor = { limits, LIMITS, camera, get frozen() { return frozen; }, get checking() { return Boolean(allJob); }, ent, HERO_MOVES, extras, crawl, wallRun, ballSliders, ballAngles };
+  window.__movesEditor = { nudge, limits, limbOf, pastOf, readJoints, LIMITS, camera, get frozen() { return frozen; }, get checking() { return Boolean(allJob); }, ent, HERO_MOVES, extras, crawl, wallRun, ballSliders, ballAngles };
 }
 start();
 </script>

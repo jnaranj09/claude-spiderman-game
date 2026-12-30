@@ -365,6 +365,11 @@ rest are how far the hinges, ankles, back and neck go. They're a gymnast's, not 
 moves, whatever's past them is red on him and along the timeline, and it can go through all his moves for the worst.
 The game doesn't use them: they say which poses look wrong, and change none.
 
+A pose held still shows its own ranges, so it can be nudged inside them by hand: under every slider a strip, green where
+that joint is natural with the rest of him as posed; on him, the range of the arm or leg that's picked, moved by a ball
+at its knee or elbow (the limb is carried there) and one at its foot or hand (it folds and turns about its length:
+`createNudge`). An arm held by a web goes where the web does, so what moves it is his lean and his back.
+
 The rest of how he moves: each joint follows its pose like a damped spring (quick, with a little overshoot and
 settle); on a web he rides one of four ways, each a pair of poses (going down the arc, going up it) with the legs
 snapping through at the bottom: the usual trail-then-pike; a crouch in which he draws the web down in front of him,

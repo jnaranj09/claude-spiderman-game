@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { HERO_FRAME, PERSON_BONES as BONE } from './pedestrians.js';
 import { writeHeroBones } from './hero-body.js';
-import { JOINT_LIMITS, LIMB_FRAMES, RAD, clamp, clockOf, cross, dot, foldAt, jointsOf, limbOf, mergeLimits, pastOf, reachAt, sayPast, square, towards, turnAt, turnOf } from './joint-limits.js';
+import { JOINT_LIMITS, LIMB_FRAMES, RAD, clamp, cross, dot, foldAt, jointsOf, limbOf, limbPast, mergeLimits, pastOf, reachAt, sayPast, scaled, shows, square, towards, turnAt, turnOf } from './joint-limits.js';
 
 // js/joint-limits-editor.js
 // The joint limits (js/joint-limits.js), seen and set on him: the moves editor's other half (pose-editor.html). Only that page loads it.
@@ -51,6 +51,151 @@ function createMarks(scene) {
     }
   };
 }
+
+// (a forearm folds to the front of its arm, a shin to the back of its thigh)
+const FOLDS = { shoulder: 1, hip: -1 };
+
+// ---- The range round a limb's joint ---------------------------------------------------------------------------------------------------
+// A patch of the ball its elbow (its knee) moves on, green as far as it goes and red past there; and round the elbow (the knee), a slice
+// of a pie: which ways the forearm (the shin) can fold, held where the limb is
+const BALL = new THREE.SphereGeometry(1, 20, 14);
+function ballOf(size, color) { const m = mesh(BALL, flat(color, 0.95, true), 12); m.scale.setScalar(size); return m; }
+function createRange(scene, handles) {
+  const AROUND = 72, IN = 14, OUT = 5, PAST = 34, group = new THREE.Group(), loose = new THREE.Group();
+  const grid = (rings) => {
+    const g = new THREE.BufferGeometry(), index = [];
+    for (let r = 0; r < rings; r++) for (let a = 0; a < AROUND; a++) { const b = (a + 1) % AROUND, p = r * AROUND; index.push(p + a, p + b, p + AROUND + a, p + b, p + AROUND + b, p + AROUND + a); }
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((rings + 1) * AROUND * 3), 3)); g.setIndex(index);
+    return g;
+  };
+  const inside = mesh(grid(IN), flat(GREEN, 0.17), 5), outside = mesh(grid(OUT), flat(RED, 0.3), 4), edge = mesh(new THREE.BufferGeometry(), flat(GREEN, 1), 6);
+  const hourBalls = handles ? Array.from({ length: 12 }, () => ballOf(0.0135, GREEN)) : [];
+  const fanGood = mesh(new THREE.BufferGeometry(), flat(GREEN, 0.42), 7), fanBad = mesh(new THREE.BufferGeometry(), flat(RED, 0.36), 6), fanEnds = handles ? [ballOf(0.017, GREEN), ballOf(0.017, GREEN)] : [];
+  group.add(inside, outside, edge, ...hourBalls); loose.add(fanGood, fanBad, ...fanEnds); scene.add(group, loose);
+  group.visible = loose.visible = false;
+  const pivot = new THREE.Vector3(), bendAt = new THREE.Vector3(), frame = new THREE.Quaternion();
+  let laid = '', cut = '';
+  function lay(name, L, radius) {
+    const put = (g, rings, from) => {
+      const p = g.attributes.position;
+      for (let a = 0; a < AROUND; a++) {
+        const hour = a / AROUND * 12, far = reachAt(L, hour);
+        for (let r = 0; r <= rings; r++) p.setXYZ(r * AROUND + a, ...towards(name, hour, Math.min(178, from(far, r / rings))).map((v) => v * radius));
+      }
+      p.needsUpdate = true;
+    };
+    put(inside.geometry, IN, (far, t) => far * t); put(outside.geometry, OUT, (far, t) => far + PAST * t);
+    const loop = new THREE.CatmullRomCurve3(Array.from({ length: 48 }, (_, i) => new THREE.Vector3(...towards(name, i / 4, reachAt(L, i / 4))).multiplyScalar(radius)), true);
+    edge.geometry.dispose(); edge.geometry = new THREE.TubeGeometry(loop, 144, 0.0035, 6, true);
+    hourBalls.forEach((b, i) => b.position.set(...towards(name, i, L.reach[i])).multiplyScalar(radius));
+  }
+  function slice(name, d, from, to, size) {
+    const n = Math.max(2, Math.ceil((to - from) / 5)), pos = [0, 0, 0], index = [];
+    for (let i = 0; i <= n; i++) { pos.push(...foldAt(name, d, from + (to - from) * i / n).map((v) => v * size * FOLDS[name])); if (i) index.push(0, i, i + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(index);
+    return g;
+  }
+  const out = {
+    hourBalls, fanEnds, pivot, bendAt, frame, radius: 0.28,
+    hide() { group.visible = loose.visible = false; },
+    // (`d` is where the limb points, as if it were his left; `extra` how much further it may be turned, held nearly straight)
+    show(rig, name, S, limits, d, again = false, extra = 0) {
+      const [upper, lower, parent] = name === 'shoulder' ? [BONE[`UPPER_ARM_${S}`], BONE[`FOREARM_${S}`], BONE.CHEST] : [BONE[`THIGH_${S}`], BONE[`SHIN_${S}`], BONE.PELVIS], L = limits[name];
+      group.visible = loose.visible = true;
+      jointAt(rig, upper, pivot); jointAt(rig, lower, bendAt); frame.set(...rig.pose.subarray(parent * 8, parent * 8 + 4));
+      out.radius = pivot.distanceTo(bendAt);
+      group.position.copy(pivot); group.quaternion.copy(frame); group.scale.set(S === 'L' ? 1 : -1, 1, 1);
+      const key = name + out.radius.toFixed(3);
+      if (again || key !== laid) { laid = key; cut = ''; lay(name, L, out.radius); }
+      const [lo, hi] = turnAt(name, L, d), from = lo - extra, to = Math.min(hi + extra, from + 360), size = 0.2, way = [name, ...d.map((v) => v.toFixed(3)), from.toFixed(1), to.toFixed(1)].join();
+      if (way !== cut) { cut = way; fanGood.geometry.dispose(); fanBad.geometry.dispose(); fanGood.geometry = slice(name, d, from, to, size); fanBad.geometry = slice(name, d, to, from + 360, size); }
+      for (const f of [fanGood, fanBad]) { f.position.copy(bendAt); f.quaternion.copy(frame); f.scale.copy(group.scale); }
+      [lo, hi].forEach((t, i) => { if (fanEnds[i]) fanEnds[i].position.set(...foldAt(name, d, t)).multiplyScalar(size * FOLDS[name]).applyQuaternion(frame).add(bendAt); });
+    }
+  };
+  return out;
+}
+
+// ---- Nudging one of his poses into them -------------------------------------------------------------------------------------------------
+// On him as he's posed: a ball at each elbow and knee, red where it's past a limit. One picked shows its range, and it's moved by that ball
+// and the one at its hand (its foot): the first carries the limb, all else as it is; the second folds it and turns it about its length.
+// `poseOf(S)` is his pose's own limb there: { q: its turn, bend }, or null if it isn't the pose that's moving it; `write(S, name, q, bend)`
+// puts it in the pose
+function createNudge({ scene, camera, stage, body, poseOf, write, picked }) {
+  const LIMBS = ['shoulder L', 'shoulder R', 'hip L', 'hip R'], range = createRange(scene, false), balls = LIMBS.map(() => ballOf(0.024, WHITE)), end = ballOf(0.03, WHITE);
+  scene.add(...balls, end); for (const b of [...balls, end]) b.visible = false;
+  const pointer = new THREE.Vector2(), ray = new THREE.Raycaster(), hit = new THREE.Vector3(), centre = new THREE.Vector3(), foot = new THREE.Vector3();
+  let on = false, pick = null, drag = null, again = false, movable = {};
+  const partsOf = (key) => { const [name, S] = key.split(' '); return { name, S, side: S === 'L' ? 1 : -1 }; };
+  const seen = (J, { name, S, side }) => limbOf(name, J[(name === 'shoulder' ? 'sh' : 'hip') + S], J[(name === 'shoulder' ? 'el' : 'kn') + S], side);
+  const endOf = ({ name, S }, out) => (name === 'shoulder' ? out.copy(body.hands[S === 'L' ? 0 : 1]) : jointAt(body.rig, BONE[`FOOT_${S}`], out));
+  // (what's under the finger, on the ball of this size round `at`: its near or its far side, whichever `near` is on; from its middle)
+  function under(ev, at, radius, near) {
+    const b = stage.getBoundingClientRect(); pointer.set((ev.clientX - b.left) / b.width * 2 - 1, 1 - (ev.clientY - b.top) / b.height * 2); ray.setFromCamera(pointer, camera);
+    const o = ray.ray.origin, v = ray.ray.direction, m = _v.subVectors(o, at), k = m.dot(v), h = k * k - m.lengthSq() + radius * radius;
+    if (h <= 0) hit.copy(o).addScaledVector(v, -k);
+    else { const [p, q] = [-k - Math.sqrt(h), -k + Math.sqrt(h)].map((t) => new THREE.Vector3().copy(o).addScaledVector(v, t)); hit.copy(p.distanceTo(near) < q.distanceTo(near) ? p : q); }
+    return hit.sub(at).normalize();
+  }
+  const own = (v, limb) => { const a = v.applyQuaternion(_q.copy(range.frame).invert()).toArray(); a[0] *= limb.side; return a; };
+  return {
+    get pick() { return pick; },
+    set pick(key) { if (key !== pick) { pick = key; again = true; picked(key); } },
+    get on() { return on; },
+    set on(v) { on = v; if (!v) { range.hide(); drag = null; for (const b of [...balls, end]) b.visible = false; } },
+    limitsChanged() { again = true; },
+    draw() {
+      if (!on) return;
+      const J = readJoints(body.rig), past = pastOf(J, LIMITS, 0.5);
+      LIMBS.forEach((key, i) => {
+        const limb = partsOf(key), bad = past.some((p) => p.side === limb.S && (p.joint === limb.name || p.joint === (limb.name === 'shoulder' ? 'elbow' : 'knee')));
+        movable[key] = Boolean(poseOf(limb.S, limb.name, seen(J, limb)));
+        jointAt(body.rig, BONE[`${limb.name === 'shoulder' ? 'FOREARM' : 'SHIN'}_${limb.S}`], balls[i].position);
+        balls[i].visible = true; balls[i].material.color.setHex(bad ? RED : WHITE); balls[i].material.opacity = key === pick || bad ? 0.95 : 0.6; balls[i].scale.setScalar(key === pick ? 0.032 : 0.024);
+        if (key === pick) { end.material.color.setHex(bad ? RED : WHITE); endOf(limb, end.position); }
+      });
+      end.visible = Boolean(pick && movable[pick]);
+      if (!pick) { range.hide(); return; }
+      const limb = partsOf(pick), l = seen(J, limb);
+      range.show(body.rig, limb.name, limb.S, LIMITS, l.d, again, LIMITS[limb.name].straight * (1 - shows(l.bend))); again = false;
+    },
+    grab(ev) {
+      if (!on) return false;
+      const b = stage.getBoundingClientRect(), spot = (o) => { hit.copy(o.position).project(camera); return Math.hypot((hit.x * 0.5 + 0.5) * b.width - (ev.clientX - b.left), (0.5 - hit.y * 0.5) * b.height - (ev.clientY - b.top)); };
+      const slack = ev.pointerType === 'touch' ? 28 : 18, all = [...(end.visible ? [{ kind: 'end', key: pick, from: spot(end) - 6 }] : []), ...LIMBS.map((key, i) => ({ kind: 'limb', key, from: spot(balls[i]) - (key === pick ? 4 : 0) }))]
+        .filter((o) => o.from < slack).sort((p, q) => p.from - q.from);
+      if (!all.length) return false;
+      const { kind, key } = all[0], limb = partsOf(key), was = poseOf(limb.S, limb.name, seen(readJoints(body.rig), limb));
+      // (from the pose itself, not from where he's got to on the way into it)
+      const half = was ? was.bend * RAD / 2 * (limb.name === 'shoulder' ? -1 : 1) : 0, l = was && limbOf(limb.name, was.q.toArray(), [Math.sin(half), 0, 0, Math.cos(half)], limb.side);
+      this.pick = key; this.draw();
+      hit.copy((kind === 'end' ? end : balls[LIMBS.indexOf(key)]).position).project(camera);
+      // (by the ball, not by where on it the finger came down)
+      const off = [(hit.x * 0.5 + 0.5) * b.width + b.left - ev.clientX, (0.5 - hit.y * 0.5) * b.height + b.top - ev.clientY];
+      drag = { kind, limb, l, was, off, moved: false, x: ev.clientX, y: ev.clientY, turn: l ? turnOf(limb.name, l.d, l.f) : 0 };
+      return true;
+    },
+    pull(ev) {
+      if (!drag || !drag.was) return;
+      if (!drag.moved && Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < 4) return; // (a tap only picks it)
+      const { limb, l, was, off } = drag, first = !drag.moved; drag.moved = true;
+      ev = { clientX: ev.clientX + off[0], clientY: ev.clientY + off[1] };
+      if (drag.kind === 'limb') {
+        // (carried the shortest way from where it was to where the finger is)
+        const d = own(under(ev, range.pivot, range.radius, range.bendAt), limb), mirror = (v) => _w.set(v[0] * limb.side, v[1], v[2]).clone();
+        write(limb.S, limb.name, new THREE.Quaternion().setFromUnitVectors(mirror(l.d), mirror(d)).multiply(was.q), was.bend, first);
+      } else {
+        centre.copy(range.bendAt); endOf(limb, foot);
+        const e = own(under(ev, centre, foot.distanceTo(centre), foot), limb), { d } = l, along = clamp(dot(e, d), -1, 1), bend = Math.acos(along) / RAD;
+        const turn = bend > 8 ? turnOf(limb.name, d, scaled(square(e, d), FOLDS[limb.name])) - drag.turn : 0, axis = _w.set(0, -1, 0).applyQuaternion(was.q).clone();
+        write(limb.S, limb.name, new THREE.Quaternion().setFromAxisAngle(axis, -turn * RAD * limb.side).multiply(was.q), Math.max(0, was.bend + bend - l.bend), first);
+      }
+    },
+    letGo() { const was = drag; drag = null; return Boolean(was && was.moved); },
+    get movable() { return movable; }
+  };
+}
+const _w = new THREE.Vector3();
 
 // ---- Setting them ----------------------------------------------------------------------------------------------------------------------
 const TABS = [['shoulder', 'Shoulder & elbow'], ['hip', 'Hip & knee'], ['ankle', 'Ankle'], ['spine', 'Back'], ['neck', 'Neck']];
@@ -115,80 +260,31 @@ function createLimitsEditor({ ent, scene, camera, stage, box, sliderRow, section
     writeHeroBones(rig, null, ent.model.grips, ent.model.matrices, ent.model.laid);
   }
 
-  // --- the range round the joint: a patch of the ball the elbow (the knee) moves on, green as far as it goes and red past there
-  const range = new THREE.Group(), AROUND = 72, IN = 14, OUT = 5, PAST = 34;
-  const grid = (rings) => {
-    const g = new THREE.BufferGeometry(), index = [];
-    for (let r = 0; r < rings; r++) for (let a = 0; a < AROUND; a++) { const b = (a + 1) % AROUND, p = r * AROUND; index.push(p + a, p + b, p + AROUND + a, p + b, p + AROUND + b, p + AROUND + a); }
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((rings + 1) * AROUND * 3), 3)); g.setIndex(index);
-    return g;
-  };
-  const inside = mesh(grid(IN), flat(GREEN, 0.17), 5), outside = mesh(grid(OUT), flat(RED, 0.3), 4), edge = mesh(new THREE.BufferGeometry(), flat(GREEN, 1), 6);
-  const ballGeometry = new THREE.SphereGeometry(1, 20, 14), ballOf = (size, color) => { const m = mesh(ballGeometry, flat(color, 0.95, true), 12); m.scale.setScalar(size); return m; };
-  const hourBalls = Array.from({ length: 12 }, () => ballOf(0.0135, GREEN));
-  // ...and round the elbow (the knee), which ways the forearm (the shin) can fold
-  const fanGood = mesh(new THREE.BufferGeometry(), flat(GREEN, 0.42), 7), fanBad = mesh(new THREE.BufferGeometry(), flat(RED, 0.36), 6), fanEnds = [ballOf(0.017, GREEN), ballOf(0.017, GREEN)];
-  const limbBall = ballOf(0.03, WHITE), turnBall = ballOf(0.026, WHITE);
-  range.add(inside, outside, edge, ...hourBalls); scene.add(range);
-  const loose = new THREE.Group(); loose.add(fanGood, fanBad, ...fanEnds, limbBall, turnBall); scene.add(loose);
-  range.visible = loose.visible = false;
-  let radius = 0.28;
-  const pivot = new THREE.Vector3(), bendAt = new THREE.Vector3(), frame = new THREE.Quaternion();
-  function layRange(name) {
-    const L = LIMITS[name], put = (g, rings, from, to) => {
-      const p = g.attributes.position;
-      for (let a = 0; a < AROUND; a++) {
-        const hour = a / AROUND * 12, far = reachAt(L, hour);
-        for (let r = 0; r <= rings; r++) p.setXYZ(r * AROUND + a, ...towards(name, hour, Math.min(178, from(far, r / rings))).map((v) => v * radius));
-      }
-      p.needsUpdate = true;
-    };
-    put(inside.geometry, IN, (far, t) => far * t); put(outside.geometry, OUT, (far, t) => far + PAST * t);
-    const loop = new THREE.CatmullRomCurve3(Array.from({ length: 48 }, (_, i) => new THREE.Vector3(...towards(name, i / 4, reachAt(L, i / 4))).multiplyScalar(radius)), true);
-    edge.geometry.dispose(); edge.geometry = new THREE.TubeGeometry(loop, 144, 0.0035, 6, true);
-    hourBalls.forEach((b, i) => b.position.set(...towards(name, i, L.reach[i])).multiplyScalar(radius));
-  }
-  // (a slice of a pie round the limb, from one turn to another)
-  function slice(name, d, from, to, size) {
-    const n = Math.max(2, Math.ceil((to - from) / 5)), pos = [0, 0, 0], index = [];
-    for (let i = 0; i <= n; i++) { pos.push(...foldAt(name, d, from + (to - from) * i / n).map((v) => v * size)); if (i) index.push(0, i, i + 1); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(index);
-    return g;
-  }
-  let laid = '';
+  // --- the range round the joint, and the white balls he's moved by
+  const range = createRange(scene, true), { hourBalls, fanEnds } = range, limbBall = ballOf(0.03, WHITE), turnBall = ballOf(0.026, WHITE);
+  scene.add(limbBall, turnBall);
+  const pivot = range.pivot, bendAt = range.bendAt, frame = range.frame;
+  const showBalls = (yes) => { limbBall.visible = turnBall.visible = yes; };
+  showBalls(false);
   function draw() {
     const name = limb(), rig = ent.model.rig;
-    range.visible = loose.visible = Boolean(name);
-    if (!name) return;
-    const [upper, lower, parent] = name === 'shoulder' ? [BONE.UPPER_ARM_L, BONE.FOREARM_L, BONE.CHEST] : [BONE.THIGH_L, BONE.SHIN_L, BONE.PELVIS];
-    jointAt(rig, upper, pivot); jointAt(rig, lower, bendAt);
-    frame.set(...rig.pose.subarray(parent * 8, parent * 8 + 4));
-    radius = pivot.distanceTo(bendAt);
-    range.position.copy(pivot); range.quaternion.copy(frame);
-    if (stale) { layRange(name); stale = false; laid = ''; }
-    const { d, turn } = at[name], [lo, hi] = turnAt(name, LIMITS[name], d), size = 0.2, key = [name, ...d, lo, hi].join();
-    if (key !== laid) {
-      laid = key;
-      fanGood.geometry.dispose(); fanBad.geometry.dispose();
-      fanGood.geometry = slice(name, d, lo, hi, size); fanBad.geometry = slice(name, d, hi, lo + 360, size);
-    }
-    for (const f of [fanGood, fanBad]) { f.position.copy(bendAt); f.quaternion.copy(frame); }
-    [lo, hi].forEach((t, i) => fanEnds[i].position.set(...foldAt(name, d, t)).multiplyScalar(size).applyQuaternion(frame).add(bendAt));
+    showBalls(Boolean(name));
+    if (!name) { range.hide(); return; }
+    range.show(rig, name, 'L', LIMITS, at[name].d, stale); stale = false;
     const bad = past().length > 0;
     for (const b of [limbBall, turnBall]) b.material.color.setHex(bad ? RED : WHITE);
     limbBall.position.copy(bendAt);
     turnBall.position.copy(name === 'shoulder' ? ent.model.hands[0] : jointAt(rig, BONE.FOOT_L, _w));
   }
-  const _w = new THREE.Vector3();
   const past = () => pastOf(readJoints(ent.model.rig), LIMITS, 0.5).filter((p) => p.side !== 'R');
 
   // --- dragging
-  const pointer = new THREE.Vector2(), ray = new THREE.Raycaster(), ball = new THREE.Sphere(), hit = new THREE.Vector3(), plane = new THREE.Plane(), view = new THREE.Vector3();
+  const pointer = new THREE.Vector2(), ray = new THREE.Raycaster(), hit = new THREE.Vector3(), plane = new THREE.Plane(), view = new THREE.Vector3();
   function aim(ev) { const b = stage.getBoundingClientRect(); pointer.set((ev.clientX - b.left) / b.width * 2 - 1, 1 - (ev.clientY - b.top) / b.height * 2); ray.setFromCamera(pointer, camera); return b; }
   // (the direction from the joint under the finger: on the side of the ball it's on already, `near`, or round its rim)
   function under(ev, near) {
-    aim(ev); ball.set(pivot, radius);
-    const o = ray.ray.origin, v = ray.ray.direction, m = _v.subVectors(o, pivot), b = m.dot(v), c = m.lengthSq() - radius * radius, h = b * b - c;
+    aim(ev);
+    const o = ray.ray.origin, v = ray.ray.direction, m = _v.subVectors(o, pivot), b = m.dot(v), c = m.lengthSq() - range.radius ** 2, h = b * b - c;
     if (h <= 0) hit.copy(o).addScaledVector(v, -b);
     else { const [p, q] = [-b - Math.sqrt(h), -b + Math.sqrt(h)].map((t) => new THREE.Vector3().copy(o).addScaledVector(v, t)); hit.copy(p.distanceTo(near) < q.distanceTo(near) ? p : q); }
     return hit.sub(pivot).applyQuaternion(_q.copy(frame).invert()).normalize().toArray();
@@ -199,7 +295,7 @@ function createLimitsEditor({ ent, scene, camera, stage, box, sliderRow, section
     view.set(...at[name].d).applyQuaternion(frame); plane.setFromNormalAndCoplanarPoint(view, bendAt);
     if (!ray.ray.intersectPlane(plane, hit) || Math.abs(ray.ray.direction.dot(view)) < 0.12) { ray.ray.closestPointToPoint(bendAt, hit); }
     const f = hit.sub(bendAt).applyQuaternion(_q.copy(frame).invert()).toArray();
-    return Math.hypot(...f) < 0.02 ? null : turnOf(name, at[name].d, square(f, at[name].d));
+    return Math.hypot(...f) < 0.02 ? null : turnOf(name, at[name].d, scaled(square(f, at[name].d), FOLDS[name]));
   }
   let drag = null;
   function grab(ev) {
@@ -295,7 +391,7 @@ function createLimitsEditor({ ent, scene, camera, stage, box, sliderRow, section
   return {
     LIMITS, grab, pull, letGo, past, say: () => { const p = past()[0]; return p ? sayPast({ ...p, side: '' }) : ''; },
     get on() { return on; },
-    set on(v) { on = v; range.visible = loose.visible = false; if (v) { stale = true; setCamera(tab); } else setTour(false); },
+    set on(v) { on = v; range.hide(); showBalls(false); if (v) { stale = true; setCamera(tab); } else setTour(false); },
     frame(dt) {
       const name = limb();
       if (tour >= 0 && name) {
@@ -310,4 +406,4 @@ function createLimitsEditor({ ent, scene, camera, stage, box, sliderRow, section
   };
 }
 
-export { LIMITS, copyPose, createLimitsEditor, createMarks, pastOf, readJoints, sayPast, setPose };
+export { LIMITS, copyPose, createLimitsEditor, createMarks, createNudge, limbOf, limbPast, pastOf, readJoints, sayPast, setPose };
