@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <title>Spidey Moves Editor</title>
-<meta name="claude:search" content="A 3D animation editor for a web-slinging superhero game character. Pick a move such as standing, walking, swinging, perching or crawling a wall, scrub its timeline and bend each joint with sliders while the game's own animation code shows the result. A pose and motion editor, like a character rigging or animation tool, on a dark night-rooftop panel.">
+<meta name="claude:search" content="A 3D animation editor for a web-slinging superhero game character. Pick a move such as standing, walking, swinging, perching or crawling a wall, scrub its timeline and bend each joint with sliders while the game's own animation code shows the result, or set how far each joint can naturally go and see which moves go past it. A pose and motion editor, like a character rigging or animation tool, on a dark night-rooftop panel.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -94,6 +94,28 @@
   .timeline { display: grid; grid-template-columns: auto minmax(0, 1fr) 74px; gap: 10px; align-items: center; padding: 10px; border-top: 1px solid var(--rule); }
   .timeline output { font-family: var(--mono); font-size: 12px; text-align: right; }
   .keys { display: flex; flex-wrap: wrap; gap: 6px; }
+  /* The two halves of the page: his moves, and how far his joints go */
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--rule); }
+  .modes button { justify-content: center; padding: 10px; }
+  .natural { display: flex; align-items: center; gap: 8px; min-height: 20px; margin: 0; padding: 8px 12px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--ok); }
+  .natural::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+  .natural[data-past="1"] { color: var(--suit-red-ink); }
+  .scrub { position: relative; display: grid; }
+  .scrub canvas { width: 100%; height: 5px; border-radius: 3px; background: var(--panel-2); }
+  .found { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+  .found button { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; text-align: left; line-height: 1.3; padding: 8px 10px; }
+  .found b { font-weight: 600; }
+  .found span { color: var(--muted); font-weight: 400; font-size: 12.5px; grid-column: 1; }
+  .found output { font-family: var(--mono); font-size: 13px; color: var(--suit-red-ink); grid-row: 1 / 3; grid-column: 2; align-self: center; }
+  body.limits .moves-only { display: none; }
+  body:not(.limits) .limits-only { display: none; }
+  @media (max-width: 820px) {
+    /* (him in sight over the sliders, on a phone) */
+    body.limits .bench { display: flex; flex-direction: column; align-items: stretch; }
+    body.limits .viewer { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 2; box-shadow: 0 10px 18px rgb(4 8 20 / 0.55); }
+    body.limits .stage { aspect-ratio: 1 / 0.86; }
+    body.limits .views { display: none; }
+  }
   [hidden] { display: none !important; }
 </style>
 
@@ -113,20 +135,25 @@
 <header>
   <div>
     <h1>Spidey <span>Moves</span> Editor</h1>
-    <p class="lede">Pick a move, drag its timeline (or press Play) to run through it, stop on a pose and bend him. This is the game's own animation code, so what you see is what he does. His suit has the <a href="https://claude.ai/artifact/EBVTzcutwjvBfVSUS6DKFQ" target="_blank" rel="noopener">suit editor</a>, his shape the <a href="https://claude.ai/artifact/E3NbRQBKpGszStpMpQFs8M" target="_blank" rel="noopener">body editor</a>.</p>
+    <p class="lede">Pick a move, drag its timeline (or press Play) to run through it, stop on a pose and bend him. This is the game's own animation code, so what you see is what he does. Joint limits is how far each of his joints can go before it looks unnatural: set them there, and any move that goes past them shows red. His suit has the <a href="https://claude.ai/artifact/EBVTzcutwjvBfVSUS6DKFQ" target="_blank" rel="noopener">suit editor</a>, his shape the <a href="https://claude.ai/artifact/E3NbRQBKpGszStpMpQFs8M" target="_blank" rel="noopener">body editor</a>.</p>
   </div>
   <span class="status" id="status" role="status">Loading…</span>
 </header>
 
 <main class="bench">
   <section class="pane viewer" aria-label="3D view">
+    <div class="modes" role="group" aria-label="What to edit">
+      <button id="modeMoves" aria-pressed="true">Moves</button>
+      <button id="modeLimits" aria-pressed="false">Joint limits</button>
+    </div>
     <div class="stage" id="stage"><canvas id="canvas" aria-hidden="true"></canvas></div>
-    <div class="timeline">
+    <p class="natural" id="natural" role="status">Natural</p>
+    <div class="timeline moves-only">
       <button id="playBtn" aria-pressed="false">Play</button>
-      <input type="range" id="scrub" min="0" max="1000" step="1" value="0" aria-label="Where in the move">
+      <div class="scrub"><input type="range" id="scrub" min="0" max="1000" step="1" value="0" aria-label="Where in the move"><canvas id="strip" width="300" height="5" aria-hidden="true"></canvas></div>
       <output id="scrubOut"></output>
     </div>
-    <div class="toolbar" role="group" aria-label="Playback">
+    <div class="toolbar moves-only" role="group" aria-label="Playback">
       <span class="lab">Speed</span>
       <button data-speed="1" aria-pressed="true">Full</button>
       <button data-speed="0.5">½</button>
@@ -138,7 +165,7 @@
       <button id="sideWebBtn" aria-pressed="true" title="In the game a web sticks to a building well off to one side of him, not straight ahead. On: the web is 13 m to the side, as in the game. Off: almost straight ahead" hidden>Web off to the side</button>
       <button id="websBtn" aria-pressed="false" title="The slingshot's webs stuck to the floor ahead instead of high on a building" hidden>Webs on floor</button>
     </div>
-    <div class="toolbar" role="group" aria-label="View">
+    <div class="toolbar views" role="group" aria-label="View">
       <span class="lab">View</span>
       <button data-view="front">Front</button>
       <button data-view="three">¾</button>
@@ -149,19 +176,29 @@
   </section>
 
   <section class="pane controls" aria-label="Move settings">
-    <div class="pick">
+    <div class="pick moves-only">
       <div class="line"><label for="moveSel">Move</label><select id="moveSel"></select></div>
       <div class="line" id="poseLine"><label>Pose</label><div class="keys" id="poseKeys"></div></div>
       <p class="note" id="moveNote"></p>
     </div>
-    <div id="controls"></div>
+    <div id="controls" class="moves-only"></div>
+    <div id="limits" class="limits-only"></div>
+    <details class="moves-only" open>
+      <summary><h2>Past his joint limits</h2><span class="chev">›</span></summary>
+      <div class="group">
+        <p class="note">A limb past the limits set under Joint limits shows red on him, and red on the strip under the timeline. This goes through every move, held and played, and lists where the worst are: tap one to see it.</p>
+        <div class="btns"><button id="checkBtn">Check all his moves</button></div>
+        <p class="note" id="checkNote" role="status" hidden></p>
+        <ul class="found" id="found"></ul>
+      </div>
+    </details>
     <details open>
       <summary><h2>Keep</h2><span class="chev">›</span></summary>
       <div class="group">
         <div class="btns">
           <button class="primary" id="saveBtn" disabled>Save for Claude</button>
           <button id="copyBtn">Copy code</button>
-          <button id="resetPoseBtn">Reset this pose</button>
+          <button id="resetPoseBtn" class="moves-only">Reset this pose</button>
           <button id="resetAllBtn">Reset everything</button>
         </div>
         <p class="note" id="saveNote">Save for Claude keeps your moves where Claude can read them; then tell Claude “use my moves”.</p>
@@ -175,6 +212,7 @@
 import * as THREE from 'three/webgpu';
 import { pass, vec4 } from 'three/tsl';
 import { HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, createSpiderManEntity, updateSpiderManVisuals, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, SLING_DRAW, TRICKS, FLAIL_SHOWN, feelLoad, cadence, GROUND_JUMP, SETTLE_DOWN } from './js/spiderman.js';
+import { LIMITS, copyPose, createLimitsEditor, createMarks, pastOf, readJoints, sayPast, setPose } from './js/joint-limits-editor.js';
 import { LightingSystem } from './js/lighting.js';
 import { createPostProcessing } from './js/post-processing.js';
 
@@ -642,7 +680,7 @@ function setCrawlDir(deg) {
 function saveDraft() { try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ moves: clone(HERO_MOVES), at: Date.now() })); } catch (e) { /* storage off */ } }
 function loadDraft() { try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); return d && d.moves ? d : null; } catch (e) { return null; } }
 let saveTimer = 0;
-function changed() { clearTimeout(saveTimer); saveTimer = setTimeout(saveDraft, 400); status('Changed · not saved for Claude yet'); }
+function changed() { clearTimeout(saveTimer); saveTimer = setTimeout(saveDraft, 400); frozen = false; lookOver(); status('Changed · not saved for Claude yet'); }
 
 // ---- Controls -------------------------------------------------------------------------------------------------------
 function sliderRow(label, min, max, step, value, fmt, onInput) {
@@ -780,12 +818,13 @@ function buildPoseKeys() {
   });
 }
 function setU(value) {
+  frozen = false;
   const T = move.time;
   u = T ? Math.max(T.min, Math.min(T.max, value)) : 0;
   $('scrub').value = T ? Math.round((u - T.min) / (T.max - T.min) * 1000) : 0;
   $('scrubOut').textContent = T ? T.fmt(u) : '';
 }
-function setSeq(on) { seq = on; seqT = 0; $('seqBtn').setAttribute('aria-pressed', String(on)); }
+function setSeq(on) { frozen = false; seq = on; seqT = 0; $('seqBtn').setAttribute('aria-pressed', String(on)); }
 function setTurning(on) { turning = on; if (!on) { turnYaw = 0; ent.animHeading = 0; } $('turnBtn').setAttribute('aria-pressed', String(on)); }
 function setPlaying(on) {
   if (on) setSeq(false);
@@ -821,7 +860,7 @@ function pickMove(id) {
   wall.visible = wallGrid.visible = Boolean(move.wall);
   if (move.view) setView(move.view);
   else if (orbit.view === 'top') setView('three');
-  buildPoseKeys(); buildControls();
+  buildPoseKeys(); buildControls(); lookOver();
 }
 
 // ---- The scene: the game's own Spider-Man, on a floor (and against a wall, for the moves on one) ------------------
@@ -832,12 +871,14 @@ const grid = new THREE.GridHelper(80, 80, 0x3a4050, 0x656b78); grid.position.y =
 const wall = new THREE.Mesh(new THREE.BoxGeometry(80, 40, 1), new THREE.MeshStandardMaterial({ color: 0x6b7890, roughness: 0.92 }));
 wall.position.set(0, 20, WALL_Z + 0.5); wall.receiveShadow = true; scene.add(wall);
 const wallGrid = new THREE.GridHelper(80, 80, 0x56607a, 0x56607a); wallGrid.rotation.x = Math.PI / 2; wallGrid.position.set(0, 0, WALL_Z - 0.003); scene.add(wallGrid);
-const ent = createSpiderManEntity(scene);
+let ent = createSpiderManEntity(scene); // (let: the check of his moves is done on another of him, out of sight)
 const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 2000);
 const VIEWS = { front: [0, -0.05], three: [0.7, -0.12], side: [Math.PI / 2, -0.05], back: [Math.PI, -0.1], top: [Math.PI * 0.75, -0.75],
   run: [2.05, -0.1], // (the wall run's own: from behind him and out from the wall)
   perch: [2.5, -0.2] }; // (and the wall perch's: from the street, off to one side)
 const orbit = { yaw: 0.7, pitch: -0.12, view: 'three', dist: 5.2 };
+// (the joint limits' own: closer, on the joint, from his left)
+const LIMIT_VIEWS = { shoulder: [0.62, -0.14, 3.1], hip: [0.8, -0.16, 3.6], ankle: [1.45, -0.1, 2.6], spine: [0.7, -0.1, 3.4], neck: [0.7, -0.06, 2.3] };
 const look = new THREE.Vector3(0, 1, 0);
 function setView(v) {
   orbit.view = v; [orbit.yaw, orbit.pitch] = VIEWS[v];
@@ -846,7 +887,7 @@ function setView(v) {
 function placeCamera(dt) {
   // (on his pelvis, eased, so a crouch or a wall doesn't leave him out of frame)
   const p = ent.position, o = ent.pelvisOffset;
-  look.lerp(new THREE.Vector3(p.x + o.x, p.y + o.y * 0.9, p.z + o.z), dt ? 1 - Math.exp(-dt * 6) : 1);
+  look.lerp(limits.on ? limits.looking : new THREE.Vector3(p.x + o.x, p.y + o.y * 0.9, p.z + o.z), dt ? 1 - Math.exp(-dt * 6) : 1);
   const c = Math.cos(orbit.pitch);
   const yaw = orbit.yaw + turnYaw;
   camera.position.set(look.x + Math.sin(yaw) * c * orbit.dist, look.y - Math.sin(orbit.pitch) * orbit.dist, look.z + Math.cos(yaw) * c * orbit.dist);
@@ -925,6 +966,154 @@ function pose(dt) {
   updateSpiderManVisuals(ent, dt, true);
 }
 
+// ---- How far his joints go: setting it, and where his moves go past it ------------------------------------------------
+const LIMITS_KEY = 'spidey-limits-draft-v1';
+const marks = createMarks(scene);
+const limits = createLimitsEditor({ ent, scene, camera, stage: $('stage'), box: $('limits'), sliderRow, section, changed: limitsChanged,
+  setCamera: (tab) => { [orbit.yaw, orbit.pitch, orbit.dist] = LIMIT_VIEWS[tab]; orbit.view = ''; } });
+function limitsChanged() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { try { localStorage.setItem(LIMITS_KEY, JSON.stringify({ limits: LIMITS, at: Date.now() })); } catch (e) { /* storage off */ } }, 400);
+  status('Changed · not saved for Claude yet');
+}
+function setLimitsMode(on) {
+  if (on === limits.on) return;
+  if (allJob) checkAll(); // (stopped)
+  frozen = false;
+  if (on) { pickMove('stand'); setSeq(false); setTurning(false); for (let i = 0; i < 40; i++) pose(1 / 30); }
+  document.body.classList.toggle('limits', on);
+  $('modeMoves').setAttribute('aria-pressed', String(!on)); $('modeLimits').setAttribute('aria-pressed', String(on));
+  $('saveNote').textContent = !db ? NO_STORE : on ? 'Save for Claude keeps your limits where Claude can read them; then tell Claude “use my limits”.' : 'Save for Claude keeps your moves where Claude can read them; then tell Claude “use my moves”.';
+  $('code').hidden = true; marks.show(ent.model.rig, ent.model.hands, []);
+  limits.on = on;
+  if (!on) { orbit.dist = 5.2; setView('three'); $('found').textContent = ''; $('checkNote').hidden = true; lookOver(); }
+  size();
+}
+// What's past his limits right now: said under him, and red on him (the worst few)
+let saidAt = 0;
+function sayNatural() {
+  const past = limits.on ? limits.past() : pastOf(readJoints(ent.model.rig), LIMITS, 3), now = performance.now(), el = $('natural');
+  if (!limits.on) marks.show(ent.model.rig, ent.model.hands, past);
+  // (a move going by is too quick to read: what was past stays up a moment)
+  if (!past.length && el.dataset.past === '1' && playing && now - saidAt < 500) return;
+  if (past.length) saidAt = now;
+  const text = past.length ? past.slice(0, 2).map((p) => sayPast(limits.on ? { ...p, side: '' } : p)).join(' · ') : 'Natural';
+  if (el.textContent !== text) { el.textContent = text; el.dataset.past = past.length ? '1' : '0'; }
+}
+// Going through moves on another of him, out of sight and a few milliseconds of every frame, as they play in the game: each held
+// pose, the move played, and a whole swing of it
+const DT = 1 / 60, STRIP = 100;
+let ghost = null, frozen = false, stripJob = null, allJob = null, stripTimer = 0;
+const parts = () => [extras, crawl, wallRun];
+function asGhost(state, work) {
+  const mine = [ent, move, u, side, playing, seq, seqT, turning, turnYaw, replay, sideWeb], held = parts().map((o) => ({ ...o }));
+  ghost ||= createSpiderManEntity(new THREE.Scene());
+  [ent, move, u, side, playing, seq, seqT, turning, turnYaw, replay, sideWeb] = [ghost, state.move, state.u, 1, state.playing, state.seq, state.seqT, false, 0, 0, true];
+  parts().forEach((o, i) => Object.assign(o, state.parts[i]));
+  try { return work(); } finally {
+    Object.assign(state, { u, playing, seq, seqT, parts: parts().map((o) => ({ ...o })) });
+    [ent, move, u, side, playing, seq, seqT, turning, turnYaw, replay, sideWeb] = mine; parts().forEach((o, i) => Object.assign(o, held[i]));
+  }
+}
+const WAYS = { gait: [['pace', 1.3], ['pace', 4.5], ['pace', 7], ['pace', 10], ['pace', 15]], crawl: [['crawlDir', 0], ['crawlDir', Math.PI / 2], ['crawlDir', Math.PI]], wallrun: [['runDir', 0], ['runDir', 0.8], ['runDir', Math.PI / 2]] };
+// (one step of a move: `how` it's shown, `i` steps in. The check and a tap on what it found both go through here, so he's at the
+// same moment)
+function step(how, way, i) {
+  const T = move.time;
+  if (way) { extras[way[0]] = way[1]; if (way[0] === 'crawlDir') crawl.angle = way[1]; if (way[0] === 'pace') ent.speed = way[1]; if (way[0] === 'runDir') wallRun.speed = 15; }
+  playing = how === 'played'; seq = how === 'swing';
+  if (how === 'played') {
+    const n = playedSteps(), t = (i / n) % 1;
+    u = T.loop ? T.min + (T.max - T.min) * t : T.min + (T.max - T.min) * (0.5 - 0.5 * Math.cos(t * TAU));
+  }
+  if (how === 'swing' && i === 0) seqT = 0;
+  pose(DT);
+}
+const playedSteps = () => Math.max(8, Math.round((move.time.loop ? move.time.period(extras) : 2.2) / DT));
+// (gives back, moment by moment, what's past; one `yield` a step)
+function* through(m, ways, wide) {
+  const state = { move: m, u: 0, playing: false, seq: false, seqT: 0, parts: parts().map((o) => ({ ...o })) };
+  // (no two swings of his are quite alike, so the worst moment is kept as he was in it)
+  const go = (work) => asGhost(state, work), out = [], take = (how, way, i) => {
+    const past = pastOf(readJoints(ghost.model.rig), LIMITS, 3), f = { move: m, how, way, i, u: state.u, by: past.length ? past[0].by : 0, past: past[0] };
+    if (wide && f.by > worst) { worst = f.by; f.was = copyPose(ghost.model); }
+    out.push(f);
+  };
+  let worst = 0;
+  const held = m.time ? m.at || [m.time.min, m.time.max] : [0];
+  for (const at of wide ? held : []) { state.u = at; for (let i = 0; i < 90; i++) { go(() => step('held', null, i)); yield; } take('held', null, at); }
+  if (m.time) for (const way of ways) {
+    const n = go(() => { if (way) extras[way[0]] = way[1]; return playedSteps(); }), pre = m.time.loop ? Math.min(150, n * 2) : n;
+    for (let i = 0; i < pre + n; i++) { go(() => step('played', way, i)); if (i >= pre) take('played', way, i); yield; }
+  }
+  if (wide && (m.web || m.air)) for (let i = 0; i < 380; i++) { go(() => step('swing', null, i)); if (i > 190) take('swing', null, i); yield; }
+  return out;
+}
+// (as much of a job as fits in `ms`)
+function work(job, ms) {
+  const until = performance.now() + ms;
+  while (performance.now() < until) { const r = job.steps.next(); if (r.done) { job.done(r.value); return true; } }
+  return false;
+}
+function lookOver() {
+  clearTimeout(stripTimer); stripJob = null;
+  const g = $('strip').getContext('2d'); g.clearRect(0, 0, 300, 5);
+  if (!move.time) return;
+  stripTimer = setTimeout(() => {
+    const m = move, T = m.time;
+    stripJob = { steps: through(m, [null], false), done(found) {
+      const worst = new Array(STRIP).fill(0);
+      for (const f of found) { const k = Math.min(STRIP - 1, Math.floor((f.u - T.min) / (T.max - T.min) * STRIP)); worst[k] = Math.max(worst[k], f.by); }
+      // (a moment between two steps of a quick move is as the one before it)
+      for (let k = 1; k < STRIP; k++) if (!worst[k] && !found.some((f) => Math.floor((f.u - T.min) / (T.max - T.min) * STRIP) === k)) worst[k] = worst[k - 1];
+      worst.forEach((by, k) => { if (by > 3) { g.fillStyle = `rgba(255, 74, 50, ${Math.min(1, 0.3 + by / 45)})`; g.fillRect(k * 3, 0, 3, 5); } });
+    } };
+  }, 500);
+}
+function checkAll() {
+  if (allJob) { allJob = null; $('checkBtn').textContent = 'Check all his moves'; $('checkNote').hidden = true; return; }
+  const note = $('checkNote'), found = [], list = $('found'); let total = 0, bad = 0;
+  list.textContent = ''; note.hidden = false; $('checkBtn').textContent = 'Stop';
+  function* all() { for (const [i, m] of MOVES.entries()) { note.textContent = `Going through ${m.label.toLowerCase()} · ${i + 1} of ${MOVES.length}`; const moments = yield* through(m, WAYS[m.id] || [null], true); total += moments.length; bad += moments.filter((f) => f.by).length; found.push(worstOf(moments)); } }
+  allJob = { steps: all(), done() {
+    allJob = null; $('checkBtn').textContent = 'Check again';
+    const past = found.filter(Boolean).sort((a, b) => b.by - a.by);
+    note.textContent = past.length ? `${past.length} of his ${MOVES.length} moves go past the limits somewhere, ${Math.round(bad / total * 100)}% of the time in all. The worst of each:` : 'Every move is inside his limits.';
+    for (const f of past) {
+      const li = document.createElement('li'), b = document.createElement('button'); b.type = 'button';
+      const words = sayPast({ ...f.past, side: '' }).replace(/ \d+° too far$/, '').toLowerCase();
+      b.innerHTML = '<b></b><output></output><span></span>';
+      b.querySelector('b').textContent = f.move.label; b.querySelector('output').textContent = `${Math.round(f.by)}°`;
+      b.querySelector('span').textContent = `${words}${f.how === 'held' ? ', in the pose itself' : f.how === 'swing' ? ', in a whole swing' : ', on the way through'}`;
+      b.addEventListener('click', () => goSee(f)); li.append(b); list.append(li);
+    }
+  } };
+}
+const worstOf = (moments) => { const w = moments.reduce((a, b) => (b.by > a.by ? b : a), moments[0]); return w && w.by >= 5 ? w : null; };
+// To a moment it found: up to it as it was played, and stopped there
+function goSee(f) {
+  pickMove(f.move.id);
+  if (side < 0) $('sideBtn').click();
+  if (!sideWeb) $('sideWebBtn').click();
+  if (f.way) { const input = { pace: 'paceRow', crawlDir: 'dirRow', runDir: 'runDirRow' }[f.way[0]], el = $(input).querySelector('input'); el.value = f.way[0] === 'pace' ? f.way[1] : f.way[1] * DEG; el.dispatchEvent(new Event('input')); }
+  if (f.how === 'held') { setU(f.i); return; }
+  const now = u;
+  for (let i = 0; i <= f.i; i++) step(f.how, f.way, i);
+  const at = f.how === 'played' ? u : now, t = seqT;
+  playing = seq = false; setU(at);
+  setPose(ent.model, f.was);
+  if (f.how === 'swing') $('scrubOut').textContent = `${t.toFixed(1)} s`;
+  frozen = true;
+  if (innerWidth <= 820) $('stage').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+function wireLimits() {
+  $('modeMoves').addEventListener('click', () => setLimitsMode(false));
+  $('modeLimits').addEventListener('click', () => setLimitsMode(true));
+  $('checkBtn').addEventListener('click', checkAll);
+  try { const d = JSON.parse(localStorage.getItem(LIMITS_KEY) || 'null'); if (d && d.limits) { limits.load(d.limits); limitsDraft = d.at || 0; } } catch (e) { /* storage off */ }
+}
+let limitsDraft = 0;
+
 let renderer, lighting, grade, pipeline, last = 0;
 function frame(now) {
   const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000 || 0.016));
@@ -970,9 +1159,13 @@ function frame(now) {
     $('runRead').textContent = `Going ${along.toFixed(1)} m/s along the wall as he hits it · left with ${hit.toFixed(1)} m/s`
       + (playing ? ` · ${wallRun.speed.toFixed(1)} m/s after ${wallRun.t.toFixed(1)} s` : hit < 4.5 ? ' (too slow to run: he clings on)' : '');
   } else wallGrid.position.x = wallGrid.position.y = 0;
-  pose(dt * (playing || seq || replay > 0 ? speed : 1));
+  if (limits.on) limits.frame(dt);
+  else if (!frozen) pose(dt * (playing || seq || replay > 0 ? speed : 1));
+  sayNatural();
   placeCamera(dt);
   if (pipeline) pipeline.render();
+  // (the checks fit in what's left of the frame)
+  if (stripJob && !limits.on) { if (work(stripJob, 5)) stripJob = null; } else if (allJob) work(allJob, 26);
   requestAnimationFrame(frame);
 }
 function size() {
@@ -990,13 +1183,14 @@ function wireView() {
   }));
   let drag = null;
   const stage = $('stage');
-  stage.addEventListener('pointerdown', (ev) => { drag = { x: ev.clientX, y: ev.clientY, yaw: orbit.yaw, pitch: orbit.pitch, id: ev.pointerId }; stage.setPointerCapture(ev.pointerId); });
+  stage.addEventListener('pointerdown', (ev) => { if (limits.on && !drag && limits.grab(ev)) { drag = { id: ev.pointerId, limb: true }; stage.setPointerCapture(ev.pointerId); return; } drag = { x: ev.clientX, y: ev.clientY, yaw: orbit.yaw, pitch: orbit.pitch, id: ev.pointerId }; stage.setPointerCapture(ev.pointerId); });
   stage.addEventListener('pointermove', (ev) => {
     if (!drag || drag.id !== ev.pointerId) return;
+    if (drag.limb) { limits.pull(ev); return; }
     orbit.yaw = drag.yaw - (ev.clientX - drag.x) * 0.008;
     orbit.pitch = Math.max(-1.4, Math.min(0.9, drag.pitch - (ev.clientY - drag.y) * 0.006));
   });
-  ['pointerup', 'pointercancel'].forEach((t) => stage.addEventListener(t, () => { drag = null; }));
+  ['pointerup', 'pointercancel'].forEach((t) => stage.addEventListener(t, () => { if (drag && drag.limb) limits.letGo(); drag = null; }));
   stage.addEventListener('wheel', (ev) => { ev.preventDefault(); orbit.dist = Math.max(2.2, Math.min(12, orbit.dist * Math.exp(ev.deltaY * 0.001))); }, { passive: false });
 }
 function wireMoves() {
@@ -1038,10 +1232,11 @@ function rounded(moves) {
   return out;
 }
 let db = null;
-const MOVES_DOC = 'moves/current';
+const MOVES_DOC = 'moves/current', LIMITS_DOC = 'limits/current';
+const NO_STORE = 'Saving for Claude works when this page is open on claude.ai; Copy code works anywhere.';
 async function connectStore() {
   try { db = window.claude && window.claude.use ? await window.claude.use('db') : null; } catch (e) { db = null; }
-  if (!db) { $('saveNote').textContent = 'Saving for Claude works when this page is open on claude.ai; Copy code works anywhere.'; return; }
+  if (!db) { $('saveNote').textContent = NO_STORE; return; }
   $('saveBtn').disabled = false;
   try {
     const snap = await db.doc(MOVES_DOC).get();
@@ -1053,10 +1248,14 @@ async function connectStore() {
       else if (saved.moves) { setHeroMoves(clone(HERO_MOVES_DEFAULT)); setHeroMoves(saved.moves); buildControls(); status(`Loaded the moves saved ${new Date(savedAt).toLocaleString()}`, 'ok'); }
     }
   } catch (e) { /* first visit or no access */ }
+  try {
+    const snap = await db.doc(LIMITS_DOC).get();
+    if (snap.exists) { const saved = snap.data(); if (saved.limits && (Date.parse(saved.savedAt || '') || 0) >= limitsDraft) { limits.load(saved.limits); lookOver(); } }
+  } catch (e) { /* none saved yet */ }
 }
 function wireKeep() {
   $('copyBtn').addEventListener('click', () => {
-    const text = JSON.stringify(rounded(HERO_MOVES)); const area = $('code'); area.value = text;
+    const text = JSON.stringify(limits.on ? LIMITS : rounded(HERO_MOVES)); const area = $('code'); area.value = text;
     const fallback = () => { area.hidden = false; area.focus(); area.select(); status('Select-all and copy the code below', 'warn'); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => status('Code copied', 'ok'), fallback);
     else fallback();
@@ -1065,8 +1264,10 @@ function wireKeep() {
     if (!db) return;
     $('saveBtn').disabled = true;
     try {
-      await db.doc(MOVES_DOC).set({ moves: rounded(HERO_MOVES), savedAt: new Date().toISOString() });
-      status('Saved · tell Claude “use my moves”', 'ok');
+      const savedAt = new Date().toISOString();
+      if (limits.on) await db.doc(LIMITS_DOC).set({ limits: clone(LIMITS), savedAt });
+      else await db.doc(MOVES_DOC).set({ moves: rounded(HERO_MOVES), savedAt });
+      status(`Saved · tell Claude “use my ${limits.on ? 'limits' : 'moves'}”`, 'ok');
     } catch (e) {
       status(e && e.code === 'not_granted' ? 'Saving isn’t allowed for you here · use Copy code' : 'Couldn’t save · try again or use Copy code', 'warn');
     } finally { $('saveBtn').disabled = false; }
@@ -1084,14 +1285,14 @@ function wireKeep() {
     if (move.web) for (const k in HERO_MOVES_DEFAULT.swing) if (k.startsWith(move.web)) HERO_MOVES.swing[k] = HERO_MOVES_DEFAULT.swing[k];
     buildControls(); changed();
   });
-  $('resetAllBtn').addEventListener('click', () => { setHeroMoves(clone(HERO_MOVES_DEFAULT)); buildControls(); changed(); });
+  $('resetAllBtn').addEventListener('click', () => { if (limits.on) { limits.load({}); limitsChanged(); return; } setHeroMoves(clone(HERO_MOVES_DEFAULT)); buildControls(); changed(); });
 }
 
 // ---- Start ----------------------------------------------------------------------------------------------------------
 async function start() {
   const draft = loadDraft();
   if (draft) setHeroMoves(draft.moves);
-  wireView(); wireMoves(); wireKeep();
+  wireView(); wireMoves(); wireKeep(); wireLimits();
   pickMove('gait');
   try {
     renderer = new THREE.WebGPURenderer({ canvas: $('canvas'), antialias: true });
@@ -1117,7 +1318,7 @@ async function start() {
   status(draft ? 'Picked up your unsaved changes' : 'Ready');
   connectStore();
   window.__movesEditorReady = true;
-  window.__movesEditor = { ent, HERO_MOVES, extras, crawl, wallRun, ballSliders, ballAngles };
+  window.__movesEditor = { limits, LIMITS, camera, get frozen() { return frozen; }, get checking() { return Boolean(allJob); }, ent, HERO_MOVES, extras, crawl, wallRun, ballSliders, ballAngles };
 }
 start();
 </script>
