@@ -408,7 +408,7 @@ test('mid swing the web stays taut: no sudden kink from diving to climbing', () 
     const controllers = world(avenue(40 + seed * 5));
     const ent = spiderEntity(-6 + seed % 3 * 4, 0, 0, 0);
     controllers.keys.up = true;
-    let off = 0, worst = 0;
+    let off = 0, worst = 0, last = 'none', room = Infinity;
     for (let i = 0; i < 60 * 25; i++) {
       const web = ent.web;
       if (controllers.keys.up && web.phase === 'attached' && web.passedBottom && web.swingTime > 0.8 + (seed % 4) * 0.4) {
@@ -422,9 +422,11 @@ test('mid swing the web stays taut: no sudden kink from diving to climbing', () 
       const was = ent.state;
       spider.updateSpiderMan(controllers, ent, 1 / 60);
       const v = ent.velocity;
-      // (skipping a web pulled right in to its shortest, where a tight whip round the anchor is fair; and one thrown so late in a
-      // fall that he's on the street as it catches: it's the street that stops him)
-      const tooLate = ent.position.y <= 0.001 && web.swingTime < 0.12;
+      // (skipping a web pulled right in to its shortest, where a tight whip round the anchor is fair; and the street
+      // itself, where it's that which stops him: only for a web thrown so late in a fall that it caught him a tenth of a second above it)
+      if (web.phase === 'attached' && last !== 'attached') room = y < 0 ? ent.position.y / -y : Infinity;
+      last = web.phase;
+      const tooLate = ent.position.y <= 0.001 && room < 0.1;
       if (was === 'swing' && ent.state === 'swing' && web.length > 6.5 && !tooLate) {
         worst = Math.max(worst, Math.hypot(v.x - x, v.y - y, v.z - z) * 60);
       }
@@ -2209,6 +2211,40 @@ test('a swing that would take him into the street has him zip up its web, a yank
   assert.ok(ride(60, 0, 6).every((s) => s.zips === 0), 'never, with the least haul worth it set out of reach');
   spider.setHeroMoves(before);
   assert.equal(spider.HERO_MOVES.surge.beat, before.surge.beat);
+});
+
+test('he zips up a web one hand at a time, and ends on the hand he threw it from', () => {
+  let zipped = 0;
+  for (const height of [45, 60, 90, 140]) {
+    const controllers = world(avenue(height));
+    const ent = spiderEntity(-6, 0, 0, 0), web = ent.web;
+    controllers.keys.up = true;
+    let off = 0, turn = 0, first = 0, both = 0, frames = 0;
+    for (let i = 0; i < 60 * 12; i++) {
+      if (controllers.keys.up && web.phase === 'attached' && web.passedBottom && web.surge < 0 && ent.velocity.y < 2) { controllers.keys.up = false; off = 0; }
+      else if (!controllers.keys.up && (off += 1 / 60) > 0.15) controllers.keys.up = true;
+      const was = web.surge, held = { ...spider.surgeAt(web) };
+      spider.updateSpiderMan(controllers, ent, 1 / 60);
+      if (web.phase !== 'attached') { turn = 0; continue; }
+      const own = web.side > 0 ? 1 : -1, at = spider.surgeAt(web);
+      if (web.surge >= 0) {
+        if (!turn) { first = own; assert.equal(at.side, own, 'the hand that has the web goes first'); zipped++; }
+        assert.equal(web.surgeCount % 2, 0, 'as many with each hand');
+        if (turn && Math.floor(web.surge) !== Math.floor(was)) assert.equal(at.side, -turn, 'then the other');
+        assert.ok(Math.max(at.grip, at.caught) > 0.5, 'always one of them on it');
+        frames++;
+        if (Math.min(at.grip, at.caught) > 0.5) both++;
+        turn = at.side;
+      } else if (turn) {
+        assert.equal(held.side, -own, 'the last with his other hand');
+        assert.equal(at.side, first, 'so that the first has it again');
+        turn = 0;
+      }
+      if (web.surgeShare > 0) assert.notEqual(web.style, 'layout', 'and never a ride by both hands');
+    }
+    assert.ok(both < Math.max(1, frames * 0.12), `both hands on it only as it changes hands (${both} of ${frames} frames)`);
+  }
+  assert.ok(zipped >= 6, `${zipped} times`);
 });
 
 test('every pose the game asks for by name is there', () => {
