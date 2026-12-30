@@ -67,8 +67,8 @@ const HANDS = {
   relaxed: [0.05, [0.15, 0.2, 0], [0.28, 0.38, 0], [0.36, 0.46, 0], [0.44, 0.52, 0], [0.5, 0.56, 0]],
   // in the air: easy, the fingers a little apart
   open: [0.12, [-0.02, 0.15, 0], [0.08, 0.26, 0.08], [0.18, 0.34, 0.02], [0.22, 0.36, -0.05], [0.2, 0.34, -0.13]],
-  // running: loosely closed
-  loose: [0, [0.55, 0.45, 0], [0.75, 1.0, 0], [0.85, 1.1, 0], [0.92, 1.15, 0], [0.98, 1.15, 0]],
+  // jogging and running: an easy fist, not a tight one
+  loose: [0.03, [0.85, 0.65, 0], [1.14, 1.32, 0], [1.22, 1.4, 0], [1.27, 1.42, 0], [1.3, 1.4, 0]],
   // holding on to a web
   grip: [0.12, [0.95, 0.75, 0], [1.3, 1.5, 0], [1.38, 1.55, 0], [1.42, 1.55, 0], [1.45, 1.5, 0]],
   // shooting one: the two middle fingers on the button in his palm

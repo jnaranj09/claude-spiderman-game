@@ -2745,6 +2745,16 @@ test('the glide button has him run on his feet: one press, until he stops or it 
   assert.ok(ent.gliding && !ent.running);
 });
 
+test('jogging, his arms hang closer than running, and his fingers are closed, though not as tight as round a web', () => {
+  const G = spider.HERO_MOVES.gait;
+  assert.ok(G.jogArmsOut >= 0 && G.jogArmsOut < 0.5 * G.runArmsOut, `${G.jogArmsOut}`);
+  const src = readFileSync(join(__dirname, '../js/hero-body.js'), 'utf8'), HANDS = new Function(`return ${src.match(/const HANDS = (\{[\s\S]*?\n\});/)[1]}`)();
+  HANDS.loose.slice(2).forEach(([root, out], i) => {
+    const [r, o] = HANDS.grip[i + 2];
+    assert.ok(root + out > 2.4 && root < r && out < o, `finger ${i}: ${root + out}`);
+  });
+});
+
 test('a jog is not a slow run: springy, his foot swinging through low to where it lands, his knee never locked', () => {
   const G = spider.HERO_MOVES.gait, jog = stride.strideFor(7, G), run = stride.strideFor(18, G);
   assert.ok(jog.fast === 0 && run.fast === 1);
