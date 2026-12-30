@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { ISLAND_BOUNDS, streetZ } from './city-config.js';
-import { PersonRig, createSpiderSuitMaterial, createInkOutlineMaterial, PERSON_BONES } from './pedestrians.js';
-import { HAND_NAMES, handShare, heroGeometry, heroJoints, heroSkeleton, layHand, wristOf, writeHeroBones } from './hero-body.js';
+import { PersonRig, createSpiderSuitMaterial, createInkOutlineMaterial, setSuitStyle, PERSON_BONES } from './pedestrians.js';
+import { HAND_NAMES, bindHero, changeHeroBody, handShare, heroGeometry, heroJoints, heroSkeleton, layHand, wristOf, writeHeroBones } from './hero-body.js';
 import { FOOT, BALL, cadence as strideCadence, strideFor, runShare, strideAt, phaseAt, footAt, hipsAt, reach, armsAt, rolled } from './hero-stride.js';
 
 // js/spiderman.js
@@ -425,6 +425,20 @@ function buildSpiderManModel(scene) {
   root.name = 'PlayerSpiderMan';
   return { root, mesh, outline, matrices, rig, waist: new THREE.Quaternion(), grips: [handShare('relaxed'), handShare('relaxed')], hands: [new THREE.Vector3(), new THREE.Vector3()],
     laid: [0, 1].map(() => ({ turn: new THREE.Quaternion(), share: 0 })) }; // (his hands on a wall: see holdWall)
+}
+
+// Puts him in another of his versions (js/hero-versions.js: { shape, sculpt, suit }), as he is and wherever he is: the same pose,
+// on a new body, in its own suit
+function changeSpiderMan(ent, version) {
+  const { mesh, outline, rig, matrices } = ent.model, old = mesh.geometry, pose = rig.pose.slice(), bones = matrices.map((m) => m.clone());
+  mesh.geometry = outline.geometry = changeHeroBody(version.shape, version.sculpt);
+  rig.bind = heroJoints();
+  FOOT.long = rig.bind[PERSON_BONES.TOE_L].z / BALL;
+  bindHero(rig, mesh.skeleton); // (which poses him as he was sculpted: he's put back)
+  rig.pose.set(pose);
+  matrices.forEach((m, b) => m.copy(bones[b]));
+  setSuitStyle(version.suit);
+  old.dispose();
 }
 
 const _boneQ = new THREE.Quaternion();
@@ -6909,6 +6923,6 @@ export {
   wallFace,
   cadence, angleDiff, hardTurn, turnBend,
   HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, GROUND_JUMP, SETTLE_DOWN, changeGait, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, wallZipLift, SLING_DRAW, TRICKS, FLAIL_SHOWN, flailPose, feelLoad, feelWeb, moveBody, supple, passedOn, heldOn, tugRate,
-  createSpiderManEntity, createSpiderManState, updateSpiderMan, updateSpiderManVisuals, resetSpiderMan,
+  createSpiderManEntity, createSpiderManState, changeSpiderMan, updateSpiderMan, updateSpiderManVisuals, resetSpiderMan,
   perchOnRooftop, clipCameraToBuildings, findAnchor, rayBox, footprintContains
 };

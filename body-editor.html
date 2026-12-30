@@ -110,7 +110,7 @@
       <div class="chips" id="poses"></div>
       <div class="chips" id="lights"><button data-time="midday">Midday</button><button data-time="golden">Golden hour</button><button data-time="twilight">Blue hour</button><button data-time="midnight">Night</button></div>
       <div class="chips"><button id="skinBtn" aria-pressed="false">Plain clay</button><button id="copyBtn">Copy code</button><button id="resetBtn">Undo all since saving</button></div>
-      <p class="hint" id="saveNote">Each version is a body and its own suit, saved together. Tell Claude “use” and its name, and it goes into the game.</p>
+      <p class="hint" id="saveNote">Each version is a body and its own suit, saved together. Tell Claude “add” and its name, and you can pick it in the game.</p>
       <textarea id="code" readonly hidden aria-label="Body code"></textarea>
     </div>
   </section>
@@ -119,7 +119,7 @@
 <dialog id="versions" aria-labelledby="verTitle">
   <div class="stack">
     <div class="bar"><h2 id="verTitle">Versions</h2><button id="verClose">Close</button></div>
-    <p class="hint">Each one is a body and its own suit, kept together. To put one in the game, tell Claude “use” and its name.</p>
+    <p class="hint">Each one is a body and its own suit, kept together. To put one in the game, tell Claude “add” and its name. Then you pick it there, at the top left.</p>
     <div class="keep" id="keepBox"><h3 id="keepTitle"></h3><button class="go" id="updateBtn"></button></div>
     <form class="keep" id="newForm"><h3><label for="newName">Save him as a new version</label></h3><div class="bar"><input type="text" id="newName" maxlength="40" autocomplete="off" placeholder="Name it"><button id="newBtn">Save as new</button></div></form>
     <p class="hint" id="verNote" role="status" hidden></p>
@@ -130,7 +130,7 @@
 <script type="module">
 import * as THREE from 'three/webgpu';
 import { pass, vec4 } from 'three/tsl';
-import { HERO_POINTS, HERO_SCULPT, HERO_SHAPE_DEFAULT, HERO_SHAPE, HERO_VERSION, packMoves, pullPoints, unpackMoves } from './js/hero-shape.js';
+import { HERO_POINTS, HERO_SCULPT, HERO_SHAPE_DEFAULT, HERO_SHAPE, HERO_VERSION, HERO_VERSIONS, packMoves, pullPoints, unpackMoves } from './js/hero-shape.js';
 import { heroSkin } from './js/hero-body.js';
 import { SUIT_STYLE, setSuitStyle } from './js/pedestrians.js';
 import { SUIT_GROUPS, SUIT_UNIT } from './js/suit-settings.js';
@@ -669,9 +669,9 @@ function showVersions() {
   for (const id of ['updateBtn', 'newBtn', 'newName']) $(id).disabled = !db || busy;
   const list = [...saved.values()].sort((a, b) => when(b) - when(a) || nameOf(a).localeCompare(nameOf(b)));
   $('verList').replaceChildren(...list.map((v) => {
-    const li = document.createElement('li'), who = document.createElement('span'), b = document.createElement('b'), small = document.createElement('small'), mine = v.id === open.id, inGame = v.id === HERO_VERSION.id;
+    const li = document.createElement('li'), who = document.createElement('span'), b = document.createElement('b'), small = document.createElement('small'), mine = v.id === open.id, first = v.id === HERO_VERSION.id, playable = HERO_VERSIONS.find((g) => g.id === v.id);
     li.className = 'ver'; who.className = 'who'; b.textContent = nameOf(v);
-    small.textContent = [!inGame ? '' : alike(read(v), GAME) ? 'In the game' : 'In the game as it was before', when(v) ? `saved ${new Date(when(v)).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : '', (mine ? edited : draftOf(DRAFT + v.id)) ? 'has changes not saved' : ''].filter(Boolean).join(' · ');
+    small.textContent = [!playable ? '' : (v.savedAt || '') === playable.savedAt ? 'In the game' : 'In the game, before your last save', when(v) ? `saved ${new Date(when(v)).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : '', (mine ? edited : draftOf(DRAFT + v.id)) ? 'has changes not saved' : ''].filter(Boolean).join(' · ');
     who.append(b, small); li.append(who);
     if (mine) { const tag = document.createElement('small'); tag.textContent = 'Open now'; li.append(tag); } else li.append(button('Open', () => { const edits = openVersion(v.id); $('versions').close(); status(edits ? `${short(v)}, with your changes not saved yet` : `Opened ${short(v)}`, 'ok'); }, `Open ${nameOf(v)}`));
     if (db) {
@@ -681,7 +681,7 @@ function showVersions() {
         form.append(input, ok); li.replaceChildren(form); input.focus(); input.select();
         form.addEventListener('submit', (e) => { e.preventDefault(); const name = freeName(input.value, v.id); if (name) store({ ...v, name }, `Renamed to “${name}”`, true); });
       }, `Rename ${nameOf(v)}`));
-      if (!inGame) li.append(button('Delete', (del) => { if (!del.dataset.sure) { del.dataset.sure = '1'; del.textContent = 'Really delete?'; return; } remove(v); }, `Delete ${nameOf(v)}`));
+      if (!first) li.append(button('Delete', (del) => { if (!del.dataset.sure) { del.dataset.sure = '1'; del.textContent = 'Really delete?'; return; } remove(v); }, `Delete ${nameOf(v)}`));
     }
     return li;
   }));

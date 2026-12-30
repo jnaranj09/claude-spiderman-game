@@ -73,6 +73,7 @@
   <link rel="modulepreload" href="./js/audio-sources.js" />
   <link rel="modulepreload" href="./js/audio-acoustics.js" />
   <link rel="modulepreload" href="./js/audio-system.js" />
+  <link rel="modulepreload" href="./js/hero-versions.js" />
   <link rel="modulepreload" href="./js/main.js" />
   <script type="module" src="./js/main.js"></script>
   <!-- Inter (UI) & Overpass (street-name signs: modelled on Highway Gothic, the US road sign typeface) -->
@@ -98,6 +99,7 @@
       <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4.5 3.5 6.6v13l5.5-2.1 6 2.1 5.5-2.1v-13L15 6.6 9 4.5zM9 4.5v13M15 6.6v13"/></symbol>
       <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
       <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3.5 3.5l17 17M10.6 5.6c.5-.1.9-.1 1.4-.1 6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.4 3.2M6.6 6.6A15.6 15.6 0 0 0 2.5 12s3.5 6.5 9.5 6.5c1.6 0 3.1-.4 4.4-1.1M9.9 9.9a2.8 2.8 0 0 0 4.2 4.2"/></symbol>
+      <symbol id="i-mask" viewBox="0 0 24 24"><path d="M12 2.8c4.3 0 6.8 3 6.8 7.3 0 5.1-3.5 11.1-6.8 11.1S5.2 15.2 5.2 10.1C5.2 5.8 7.7 2.8 12 2.8z"/><path d="M7.4 10c2.3.1 3.6 1.3 3.7 3.5-2.2.1-3.6-1.1-3.7-3.5zM16.6 10c-2.3.1-3.6 1.3-3.7 3.5 2.2.1 3.6-1.1 3.7-3.5z"/></symbol>
       <symbol id="i-battery" viewBox="0 0 24 24"><rect x="3" y="7.5" width="15" height="9" rx="2"/><path d="M21 10.5v3M6.5 10.5v3"/></symbol>
       <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></symbol>
       <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 7.6-1.8"/></symbol>
@@ -149,9 +151,14 @@
         <div class="brand-subtitle">three.js · WebGPU · TSL · <span id="hud-fps" class="fps-ok">60</span> fps</div>
       </div>
     </div>
-    <button id="btn-battery-saver" class="panel saver-btn" type="button" aria-label="Turn on the battery saver: 30 frames a second" aria-pressed="false">
-      <svg class="icon icon-sm" aria-hidden="true"><use href="#i-battery"/></svg><span><span id="touch-fps">60</span> fps</span>
-    </button>
+    <div class="hud-picks">
+      <button id="btn-battery-saver" class="panel saver-btn" type="button" aria-label="Turn on the battery saver: 30 frames a second" aria-pressed="false">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="#i-battery"/></svg><span><span id="touch-fps">60</span> fps</span>
+      </button>
+      <button id="btn-suit" class="panel suit-pick" type="button" popovertarget="suit-popover" title="Spider-Man's version: his body and suit">
+        <svg class="icon icon-sm" aria-hidden="true"><use href="#i-mask"/></svg><span id="suit-name"></span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+      </button>
+    </div>
   </header>
 
   <!-- Top-Right Toolbar: Time of Day, Teleport, Map & Clean View -->
@@ -202,6 +209,12 @@
     <button id="tp-flatiron" class="pop-item tp-btn" data-teleport="flatiron" type="button"><span class="pop-name">Flatiron Building</span><span class="pop-sub">5th Ave · Flatiron District</span></button>
     <button id="tp-centralpark" class="pop-item tp-btn" data-teleport="centralpark" type="button"><span class="pop-name">Central Park</span><span class="pop-sub">6th Ave · Central Park South</span></button>
     <button id="tp-owtc" class="pop-item tp-btn" data-teleport="owtc" type="button"><span class="pop-name">One World Trade Center</span><span class="pop-sub">Vesey St · Financial District</span></button>
+  </div>
+
+  <!-- Spider-Man's versions, a body and its suit each (filled in by main.js from HERO_VERSIONS) -->
+  <div id="suit-popover" class="popover" popover data-side="below" data-anchor="btn-suit" data-edge="left" aria-label="Spider-Man's version">
+    <div class="pop-title">Spider-Man</div>
+    <p id="suit-note" class="pop-note" role="status" hidden></p>
   </div>
 
   <!-- Bottom-Left: Street-Name Signs & Live GPS Radar Minimap -->

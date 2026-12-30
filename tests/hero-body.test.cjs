@@ -204,15 +204,24 @@ test('the blue of his back and of his arms meet: the arm\'s own line, worked out
   }
 });
 
-test('the version of him in the game is kept whole: its file holds this very body and this very suit', () => {
+test('his versions in the game are all there and whole, and the one he starts as is this very body and this very suit', () => {
   const src = readFileSync(join(__dirname, '../js/hero-shape.js'), 'utf8');
-  const { HERO_VERSION, HERO_SHAPE, HERO_POINTS, HERO_SCULPT } = loadModule(src, { globals: { Float32Array } });
-  const kept = JSON.parse(readFileSync(join(__dirname, `../versions/${HERO_VERSION.id}.json`), 'utf8'));
-  const paint = readFileSync(join(__dirname, '../js/pedestrians.js'), 'utf8').match(/const SUIT_STYLE = (\{[\s\S]*?\n\});/)[1];
-  const plain = (v) => JSON.parse(JSON.stringify(v));
-  assert.equal(kept.name, HERO_VERSION.name);
+  const { HERO_VERSION, HERO_VERSIONS, HERO_SHAPE, HERO_POINTS, HERO_SCULPT, unpackMoves } = loadModule(src, { globals: { Float32Array, Int16Array, Uint8Array, atob } });
+  const SUIT = new Function(`return ${readFileSync(join(__dirname, '../js/pedestrians.js'), 'utf8').match(/const SUIT_STYLE = (\{[\s\S]*?\n\});/)[1]}`)();
+  const plain = (v) => JSON.parse(JSON.stringify(v)), fileOf = (id) => JSON.parse(readFileSync(join(__dirname, `../versions/${id}.json`), 'utf8'));
+  assert.ok(HERO_VERSION);
+  assert.equal(new Set(HERO_VERSIONS.map((v) => v.id)).size, HERO_VERSIONS.length);
+  assert.equal(new Set(HERO_VERSIONS.map((v) => v.name.toLowerCase())).size, HERO_VERSIONS.length);
+  for (const { id, name, savedAt } of HERO_VERSIONS) {
+    const kept = fileOf(id);
+    assert.deepEqual([kept.id, kept.name, kept.savedAt], [id, name, savedAt]);
+    // (a setting made since is missing; one that isn't there any more is a mistake)
+    for (const [k, all] of [['shape', HERO_SHAPE], ['suit', SUIT]]) for (const [key, v] of Object.entries(kept[k])) assert.ok(key in all && Number.isFinite(v), `${id}: ${k}.${key}`);
+    if (kept.sculpt) assert.ok(unpackMoves(kept.sculpt, HERO_SCULPT.moves.length / 8).every(Number.isFinite));
+  }
+  const kept = fileOf(HERO_VERSION.id);
   assert.deepEqual(kept.shape, plain(HERO_SHAPE), 'run: node tools/apply-editor-save.mjs keep --write');
   assert.deepEqual(kept.points, plain(HERO_POINTS));
   assert.equal(kept.sculpt, HERO_SCULPT.moves);
-  assert.deepEqual(kept.suit, new Function(`return ${paint}`)());
+  assert.deepEqual(kept.suit, SUIT);
 });

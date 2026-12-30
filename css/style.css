@@ -1443,6 +1443,26 @@ body.touch-enabled .pop-item { min-height: 44px; }
   .panel { background: var(--grain), rgba(18, 19, 22, 0.74); }
 }
 
+/* Under the brand: the battery saver (touch screens) and Spider-Man's version, which opens the list of them */
+.hud-top-left > .brand { width: fit-content; }
+.hud-picks { display: flex; align-items: flex-start; gap: 6px; margin-top: 6px; }
+.suit-pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 10px;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.suit-pick:hover,
+.suit-pick.is-open { color: var(--text); }
+#suit-name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pop-note { margin: 0; padding: 8px 10px; max-width: 250px; font-size: 12px; line-height: 1.4; color: var(--text-2); }
+body.touch-enabled .suit-pick { height: 44px; font-size: 11px; }
+#suit-popover { transform-origin: top left; min-width: 220px; }
+
 /* Touch screens: the frame counter, a button for the battery saver (30 frames a second) */
 .saver-btn { display: none; }
 body.touch-enabled .saver-btn {
@@ -1450,7 +1470,6 @@ body.touch-enabled .saver-btn {
   align-items: center;
   gap: 5px;
   height: 44px;
-  margin-top: 6px;
   padding: 0 11px;
   color: var(--text-2);
   font-size: 11px;
@@ -1459,13 +1478,15 @@ body.touch-enabled .saver-btn {
 }
 .saver-btn[aria-pressed="true"] { color: var(--taxi); }
 @media (max-width: 820px) {
-  .touch-look-hint { top: calc(max(var(--edge), env(safe-area-inset-top)) + 172px); } /* clear of it */
+  .touch-look-hint { top: calc(max(var(--edge), env(safe-area-inset-top)) + 176px); } /* clear of it */
+  .hud-picks { margin-top: 10px; } /* (and of the camera switch) */
 }
 
 @media (max-width: 360px) {
   body.touch-enabled .toolbar { width: 194px; height: auto; flex-wrap: wrap; justify-content: center; }
   body.touch-enabled .hud-bottom-right { top: calc(max(var(--edge), env(safe-area-inset-top)) + 114px); }
-  .touch-look-hint { top: calc(max(var(--edge), env(safe-area-inset-top)) + 172px); }
+  .hud-picks { flex-direction: column; } /* (the camera switch is beside them) */
+  .touch-look-hint { top: calc(max(var(--edge), env(safe-area-inset-top)) + 222px); }
 }
 
 @media (max-height: 500px) {

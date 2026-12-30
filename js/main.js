@@ -12,7 +12,8 @@ import { buildStreetDetails } from './street-details.js';
 import { createTrafficSystem, createHighwayTraffic } from './traffic.js';
 import { buildRoadPaint } from './road-paint.js';
 import { ThirdPersonControllerManager } from './controllers.js';
-import { clipCameraToBuildings } from './spiderman.js';
+import { changeSpiderMan, clipCameraToBuildings } from './spiderman.js';
+import { HERO_VERSION, HERO_VERSIONS, heroVersion, keepPicked, pickedVersion } from './hero-versions.js';
 import { TouchControls } from './touch-controls.js';
 import { GamepadControls } from './gamepad-controls.js';
 import { CameraSystem, CAMERA_PRESETS } from './cameras.js';
@@ -26,6 +27,8 @@ import { isHandheld, FramePacer } from './device.js';
 // Main entry point for New York City (Midtown Manhattan) in Three.js WebGPURenderer & TSL (three.js dev, see index.html)
 
 async function initApp() {
+  // (the version of Spider-Man picked last, if it isn't the usual one: asked for now, put on him when he's made)
+  const firstVersion = pickedVersion() === HERO_VERSION.id ? null : heroVersion(pickedVersion()).catch(() => null);
   const container = document.getElementById('canvas-container');
   const loadingOverlay = document.getElementById('loading-overlay');
   const loadingStatus = document.getElementById('loading-status');
@@ -104,6 +107,12 @@ async function initApp() {
 
   // 4. Initialize Third-Person Controllers (Person, Car, Cyclist, Helicopter) & Multi-Camera System
   const controllerManager = new ThirdPersonControllerManager(scene, allColliders);
+  let versionNow = HERO_VERSION.id;
+  if (firstVersion) {
+    // (a slow connection isn't waited for long: he starts as usual)
+    const version = await Promise.race([firstVersion, new Promise((done) => setTimeout(done, 5000, null))]);
+    if (version) { changeSpiderMan(controllerManager.entities.spider, version); versionNow = version.id; }
+  }
   // Reuse teleport placement so saved players return at rest, close to their last positions.
   try {
     const saved = JSON.parse(localStorage.getItem('nyc-player-state'));
@@ -417,7 +426,8 @@ async function initApp() {
       let above = pop.dataset.side === 'above';
       // The camera control moves to the top on touch screens; open toward the available space.
       if ((above ? spaceAbove : spaceBelow) < 160) above = spaceAbove > spaceBelow;
-      pop.style.right = `${Math.max(8, window.innerWidth - align.getBoundingClientRect().right)}px`;
+      if (pop.dataset.edge === 'left') pop.style.left = `${Math.max(8, align.getBoundingClientRect().left)}px`;
+      else pop.style.right = `${Math.max(8, window.innerWidth - align.getBoundingClientRect().right)}px`;
       if (above) {
         pop.style.top = 'auto';
         pop.style.bottom = `${window.innerHeight - r.top + 8}px`;
@@ -429,6 +439,56 @@ async function initApp() {
       }
     });
   });
+
+  // Spider-Man's versions (js/hero-versions.js): a body and its suit, changed on the spot
+  const suitButton = document.getElementById('btn-suit');
+  const suitPopover = document.getElementById('suit-popover');
+  const suitNote = document.getElementById('suit-note');
+  let versionAsked = versionNow;
+  function showVersion() {
+    const { name } = HERO_VERSIONS.find((v) => v.id === versionNow);
+    document.getElementById('suit-name').textContent = name;
+    suitButton.setAttribute('aria-label', `Spider-Man's version: ${name}. Change it`);
+    suitPopover.querySelectorAll('.suit-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.version === versionNow);
+      btn.setAttribute('aria-pressed', String(btn.dataset.version === versionNow));
+    });
+  }
+  async function selectVersion(id) {
+    versionAsked = id;
+    suitNote.hidden = true;
+    try {
+      const version = await heroVersion(id);
+      if (versionAsked !== id) return; // (another's been picked since)
+      if (versionNow !== id) changeSpiderMan(controllerManager.entities.spider, version);
+      versionNow = id;
+      keepPicked(id);
+      showVersion();
+      closePopovers();
+    } catch (error) {
+      console.warn('[version]', error);
+      if (versionAsked !== id) return;
+      suitNote.textContent = 'Couldn’t load that one. Check your connection and try again.';
+      suitNote.hidden = false;
+    }
+  }
+  for (const { id, name } of HERO_VERSIONS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pop-item suit-btn';
+    btn.dataset.version = id;
+    const label = document.createElement('span');
+    label.className = 'pop-name';
+    label.textContent = name;
+    btn.append(label);
+    btn.addEventListener('click', () => selectVersion(id));
+    suitPopover.insertBefore(btn, suitNote);
+  }
+  if (HERO_VERSIONS.length < 2) {
+    suitNote.textContent = 'More show up here as they’re added to the game.';
+    suitNote.hidden = false;
+  }
+  showVersion();
 
   modeButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -838,6 +898,8 @@ async function initApp() {
         console.log(`[init] ${initTimings.join(', ')}`);
         initTimings = null;
         if (loadingOverlay) loadingOverlay.classList.add('hidden');
+        // (his other versions, read while nothing's waiting on them: picking one is then instant, and works offline)
+        setTimeout(() => HERO_VERSIONS.forEach((v) => heroVersion(v.id).catch(() => {})), 4000);
         audioSystem.ready = true;
         setLoadingProgress(1);
       });

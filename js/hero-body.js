@@ -368,6 +368,17 @@ function setHeroShape(shape, points = null, by = null) {
   shapeHandJoints();
   if (shared) shapeGeometry();
 }
+// Puts him in another body altogether, and gives his new skin (heroGeometry's from here on): a new one, as the graphics chip
+// keeps what flexMuscles makes for as long as a geometry lasts. Whoever has him posed binds him again, with bindHero, and
+// disposes of the old one. `sculpt`: as HERO_SCULPT's moves
+function changeHeroBody(shape, sculpt) {
+  const { half } = heroSkin();
+  shared = shared.clone();
+  setHeroShape(shape, [], unpackMoves(sculpt, half.first.length));
+  flexMuscles(shared);
+  shared.computeBoundingSphere();
+  return shared;
+}
 // How much of the arm's length is above a point `d` m down it, as the suit's settings count it (they were made on a
 // sleeve that began in the middle of his shoulder: the way out to its side counts too)
 const ALONG = (d) => (d + 0.022) / 0.572;
@@ -397,4 +408,4 @@ function bindHero(rig, skeleton) {
   rig.collarbone = collarbone;
 }
 
-export { HAND_NAMES, HANDS, HERO_BONES, bindHero, handShare, heroGeometry, heroJoints, heroSkeleton, heroSkin, layHand, setHeroShape, wristOf, writeHeroBones };
+export { HAND_NAMES, HANDS, HERO_BONES, bindHero, changeHeroBody, handShare, heroGeometry, heroJoints, heroSkeleton, heroSkin, layHand, setHeroShape, wristOf, writeHeroBones };

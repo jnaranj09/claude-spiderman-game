@@ -1,6 +1,7 @@
 // Puts what an editor saved into the game's own tables.
 //
-//   node tools/apply-editor-save.mjs moves|suit|body|version <save.json> [--write]
+//   node tools/apply-editor-save.mjs moves|suit|body|add|version <save.json> [--write]
+//   node tools/apply-editor-save.mjs drop <id> [--write]      (takes a version out of the game)
 //   node tools/apply-editor-save.mjs keep --write      (keeps him as he is in the game as versions/<id>.json)
 //
 // <save.json> is the editor's saved document ({ moves | style | shape, savedAt }), as fetched from its artifact's
@@ -9,14 +10,15 @@
 //   moves -> HERO_MOVES in js/spiderman.js (pose-editor.html)
 //   suit  -> SUIT_STYLE in js/pedestrians.js (suit-editor.html)
 //   body  -> HERO_SHAPE, HERO_POINTS and HERO_SCULPT in js/hero-shape.js (body-editor.html)
-//   version -> a body and its own suit in one (versions/<id> in the body editor's database, or versions/<id>.json here):
-//            both of those tables at once and HERO_VERSION, and kept as versions/<id>.json. The one in the game now is
-//            in its own file already, so going back to it is applying that
+//   add   -> a body and its own suit in one, a version (versions/<id> in the body editor's database): kept as
+//            versions/<id>.json and listed in HERO_VERSIONS, to be picked in the game
+//   version -> the same, and he's that one until another's picked: both of those tables and HERO_VERSION too. The one he was
+//            stays in the list
 import fs from 'node:fs';
 
-const [kind, file, ...flags] = process.argv.slice(2);
+let [kind, file, ...flags] = process.argv.slice(2);
 const write = flags.includes('--write') || file === '--write';
-const raw = kind === 'keep' ? {} : JSON.parse(fs.readFileSync(file, 'utf8'));
+const raw = kind === 'keep' || kind === 'drop' ? {} : JSON.parse(fs.readFileSync(file, 'utf8'));
 const doc = raw.data || raw;
 const r4 = (v) => Math.round(v * 10000) / 10000;
 const same = (a, b) => Math.abs(a - b) < 5e-5;
@@ -42,25 +44,54 @@ function setNumber(text, key, value, from = 0) {
   return head + tail.replace(re, `$1${value}`);
 }
 
-const SHAPE = 'js/hero-shape.js', versionLine = (id, name) => `const HERO_VERSION = { id: ${JSON.stringify(id).replace(/"/g, "'")}, name: ${JSON.stringify(name)} };`;
-const versionIn = (src) => src.match(/const HERO_VERSION = (\{.*\});/);
-// Him as he is in the game, as a version's file
-function keepVersion() {
-  const src = fs.readFileSync(SHAPE, 'utf8'), { id, name } = new Function(`return ${versionIn(src)[1]};`)(), path = `versions/${id}.json`;
-  if (!/const HERO_POINTS = \[\s*\];/.test(src)) throw new Error('points pulled by hand can\'t be kept in a version: sculpt them in');
-  const text = JSON.stringify({ id, name, shape: tableOf(SHAPE, 'HERO_SHAPE').value, points: [], sculpt: src.match(/const HERO_SCULPT = \{ moves: '([^']*)' \};/)[1], suit: tableOf('js/pedestrians.js', 'SUIT_STYLE').value }, null, 1) + '\n';
-  fs.mkdirSync('versions', { recursive: true });
-  fs.writeFileSync(path, text);
-  console.log('kept as', path);
+const SHAPE = 'js/hero-shape.js';
+// His versions in the game, and which he starts as
+const LIST = /const HERO_VERSIONS = (\[[\s\S]*?\n\]);/, FIRST = /(const HERO_VERSION = HERO_VERSIONS\.find\(\(v\) => v\.id === ')([^']+)'/;
+const readShape = () => fs.readFileSync(SHAPE, 'utf8');
+const versionList = () => new Function(`return ${LIST.exec(readShape())[1]};`)(), firstId = () => FIRST.exec(readShape())[2];
+function putVersions(list, first) {
+  const lines = list.map((v) => `  { id: '${v.id}', name: ${JSON.stringify(v.name)}, savedAt: ${JSON.stringify(v.savedAt || '')} }`);
+  if (write) fs.writeFileSync(SHAPE, readShape().replace(LIST, () => `const HERO_VERSIONS = [\n${lines.join(',\n')}\n];`).replace(FIRST, (_, a) => `${a}${first}'`));
 }
-if (kind === 'version') {
+function writeVersion({ id, name, savedAt, shape, points, sculpt, suit }) {
+  if (!write) return;
+  fs.mkdirSync('versions', { recursive: true });
+  fs.writeFileSync(`versions/${id}.json`, JSON.stringify({ id, name, savedAt: savedAt || '', shape, points, sculpt, suit }, null, 1) + '\n');
+  console.log(`kept as versions/${id}.json`);
+}
+// Him as he is in the code, as a version's file
+function keepVersion() {
+  const src = readShape(), v = versionList().find((x) => x.id === firstId());
+  if (!/const HERO_POINTS = \[\s*\];/.test(src)) throw new Error('points pulled by hand can\'t be kept in a version: sculpt them in');
+  writeVersion({ ...v, shape: tableOf(SHAPE, 'HERO_SHAPE').value, points: [], sculpt: src.match(/const HERO_SCULPT = \{ moves: '([^']*)' \};/)[1], suit: tableOf('js/pedestrians.js', 'SUIT_STYLE').value });
+}
+if (kind === 'add' || kind === 'version') {
   if (!/^[a-z0-9][a-z0-9-]{0,60}$/.test(doc.id) || typeof doc.name !== 'string' || !doc.name || doc.name.length > 40 || !doc.shape || !doc.suit || typeof doc.sculpt !== 'string') throw new Error('not a version');
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(doc.sculpt) || doc.sculpt.length > 40000) throw new Error('not a sculpt');
+  if ((doc.points || []).length) throw new Error('a version has no points: they\'re sculpted in');
   for (const k of ['shape', 'suit']) if (!Object.values(doc[k]).every(Number.isFinite)) throw new Error(`${k}: not all numbers`);
-  const src = fs.readFileSync(SHAPE, 'utf8'), was = versionIn(src), line = versionLine(doc.id, doc.name);
-  if (was[0] !== line) { console.log(`${was[1]} -> ${doc.id}, ${doc.name}`); n++; if (write) fs.writeFileSync(SHAPE, src.replace(was[0], () => line)); }
+  // (a setting there wasn't yet when it was saved: as he was made, not as the version before this one has it)
+  const from = readShape(), usual = from.indexOf('const HERO_SHAPE_DEFAULT = ');
+  const asMade = new Function(`${tableOf(SHAPE, 'HERO_SHAPE').text} ${from.slice(usual, from.indexOf('\n', usual))} return HERO_SHAPE_DEFAULT;`)();
+  doc.shape = { ...asMade, ...doc.shape };
+  if (doc.id === firstId()) kind = 'version'; // (he's that one already: the code changes with it)
+  const list = versionList(), at = list.findIndex((v) => v.id === doc.id), now = { id: doc.id, name: doc.name, savedAt: String(doc.savedAt || '') };
+  if (list.some((v, i) => i !== at && v.name.toLowerCase() === doc.name.toLowerCase())) throw new Error(`there's another called ${doc.name}`);
+  if (at < 0 || JSON.stringify(list[at]) !== JSON.stringify(now)) { console.log(at < 0 ? 'new:' : 'again:', doc.name); n++; }
+  if (at < 0) list.push(now); else list[at] = now;
+  if (kind === 'version' && firstId() !== doc.id) { console.log(`${firstId()} -> ${doc.id}`); n++; }
+  putVersions(list, kind === 'version' ? doc.id : firstId());
+  if (kind === 'add') writeVersion({ ...now, shape: doc.shape, points: [], sculpt: doc.sculpt, suit: doc.suit });
 }
 
-if (kind === 'keep') {
+if (kind === 'drop') {
+  const list = versionList(), rest = list.filter((v) => v.id !== file);
+  if (rest.length === list.length) throw new Error(`no version ${file}`);
+  if (file === firstId()) throw new Error('he starts as that one: make him another first (version)');
+  putVersions(rest, firstId());
+  if (write) fs.rmSync(`versions/${file}.json`);
+  n++;
+} else if (kind === 'keep') {
   if (!write) throw new Error('keep needs --write');
 } else if (kind === 'moves') {
   const saved = doc.moves;
@@ -100,8 +131,8 @@ if (kind === 'keep') {
     }
   }
   if (write) fs.writeFileSync('js/spiderman.js', src.slice(0, start) + table + src.slice(end));
-} else if (kind !== 'suit' && kind !== 'body' && kind !== 'version') {
-  throw new Error('moves, suit, body, version or keep?');
+} else if (!['suit', 'body', 'version', 'add'].includes(kind)) {
+  throw new Error('moves, suit, body, add, version, drop or keep?');
 }
 if (kind === 'suit' || kind === 'version') {
   const style = doc.style || doc.suit;
