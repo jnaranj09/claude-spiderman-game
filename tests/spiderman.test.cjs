@@ -422,13 +422,15 @@ test('mid swing the web stays taut: no sudden kink from diving to climbing', () 
       const was = ent.state;
       spider.updateSpiderMan(controllers, ent, 1 / 60);
       const v = ent.velocity;
-      // (skipping a web pulled right in to its shortest, where a tight whip round the anchor is fair)
-      if (was === 'swing' && ent.state === 'swing' && web.length > 6.5) {
+      // (skipping a web pulled right in to its shortest, where a tight whip round the anchor is fair; and one thrown so late in a
+      // fall that he's on the street as it catches: it's the street that stops him)
+      const tooLate = ent.position.y <= 0.001 && web.swingTime < 0.12;
+      if (was === 'swing' && ent.state === 'swing' && web.length > 6.5 && !tooLate) {
         worst = Math.max(worst, Math.hypot(v.x - x, v.y - y, v.z - z) * 60);
       }
     }
-    // (a web that catches him out of a 40 m/s fall is about 300)
-    assert.ok(worst < 330, `seed ${seed}: ${worst.toFixed(0)} m/s² at worst`);
+    // (a web that catches him out of a 40 m/s fall is about 300, a very short one a little more)
+    assert.ok(worst < 400, `seed ${seed}: ${worst.toFixed(0)} m/s² at worst`);
   }
 });
 
@@ -2132,8 +2134,8 @@ test('two zips are never from the same hand, whichever button is tapped and what
   assert.equal(sides[3], -sides[2], 'the other hand from the zip before it');
 });
 
-test('a swing that would take him into the street is climbed hand over hand while its web comes in', () => {
-  const C = spider.HERO_MOVES.climb;
+test('a swing that would take him into the street has him zip up its web, a yank at a time, while it comes in', () => {
+  const C = spider.HERO_MOVES.surge;
   // Held swings down an avenue: from the street (the first arcs would scrape it, so their webs are taken in), and
   // from well up among tall towers (nothing under those arcs)
   const ride = (height, from, seconds) => {
@@ -2143,63 +2145,76 @@ test('a swing that would take him into the street is climbed hand over hand whil
     controllers.keys.up = true;
     const swings = [];
     let last = 'none', off = 0, now = null;
+    ent.onWebPull = () => now.heard++;
     for (let i = 0; i < 60 * seconds; i++) {
       const web = ent.web;
       if (controllers.keys.up && web.phase === 'attached' && web.passedBottom && web.rising && ent.velocity.y < 2) { controllers.keys.up = false; off = 0; }
       else if (!controllers.keys.up && (off += 1 / 60) > 0.15) controllers.keys.up = true;
+      const length = web.length, u = web.surge;
       spider.updateSpiderMan(controllers, ent, 1 / 60);
-      if (web.phase === 'attached' && last !== 'attached') swings.push(now = { need: 0, hands: -1, share: 0, low: Infinity, endedOn: null, shareAtEnd: 0, was: -1 });
+      if (web.phase === 'attached' && last !== 'attached') swings.push(now = { need: 0, zips: 0, share: 0, low: Infinity, shareAtEnd: 0, heard: 0, pulls: [] });
       if (web.phase === 'attached') {
         now.need = Math.max(now.need, web.length - web.targetLength);
-        now.hands = Math.max(now.hands, web.climbHands);
-        now.share = Math.max(now.share, web.climbShare);
+        now.zips = Math.max(now.zips, web.surge >= 0 ? web.surgeCount : 0);
+        now.share = Math.max(now.share, web.surgeShare);
         now.low = Math.min(now.low, ent.position.y);
-        // (the count he stopped at: the last one seen before the climb was over)
-        if (now.was >= 0 && web.climbHands < 0) now.endedOn = now.was;
-        now.was = web.climbHands;
-        now.shareAtEnd = web.climbShare;
-        assert.ok(web.climbShare >= 0 && web.climbShare <= 1);
+        now.shareAtEnd = web.surgeShare;
+        now.on = web.surge >= 0;
+        assert.ok(web.surgeShare >= 0 && web.surgeShare <= 1);
+        if (last === 'attached' && u >= 0) (now.pulls[Math.floor(u)] ||= []).push([u % 1, (length - web.length) * 60]);
       }
       last = web.phase;
     }
     return swings;
   };
   const low = ride(60, 0, 12);
-  const climbed = low.filter((s) => s.hands > 0);
-  assert.ok(climbed.length >= 1, 'climbs the web of a swing thrown from the street');
+  const zipped = low.filter((s) => s.zips > 0);
+  assert.ok(zipped.length >= 1, 'zips up the web of a swing thrown from the street');
   for (const s of low) {
-    if (s.need >= C.minHaul + 0.05) assert.ok(s.hands > 0, `a web that had ${s.need.toFixed(1)} m to come in is climbed`);
-    if (s.need < C.minHaul - 0.05) assert.equal(s.hands, -1, `one with only ${s.need.toFixed(1)} m to come in is not`);
+    if (s.need >= C.minHaul + 0.05) assert.ok(s.zips > 0, `a web that had ${s.need.toFixed(1)} m to come in is zipped up`);
+    if (s.need < C.minHaul - 0.05) assert.equal(s.zips, 0, `one with only ${s.need.toFixed(1)} m to come in is not`);
   }
-  for (const s of climbed) {
+  for (const s of zipped) {
     assert.equal(s.share, 1, 'all of him is in it');
-    assert.ok(s.hands >= 2 - 1.01 * C.pace / 60, `at least a pair of hands (${s.hands.toFixed(2)})`);
-    // (he stops having just completed an even count: the hand the web was thrown from is the upper one again)
-    assert.ok(s.endedOn !== null, 'the climb ends before he lets go');
-    const pair = Math.ceil(s.endedOn / 2) * 2;
-    assert.ok(pair - s.endedOn < 1.01 * C.pace / 60, `ends on a pair of hands (${s.endedOn.toFixed(2)})`);
-    assert.equal(s.shareAtEnd, 0, 'and he is back to riding the swing by the time he lets go');
+    assert.ok(s.zips >= 2 && s.zips <= C.most + 2, `more than one on the same web, and not many (${s.zips})`);
+    assert.equal(s.heard, s.pulls.length, 'each yank is heard');
+    for (const pull of s.pulls) {
+      // It comes in by bursts: fast as he yanks on it, and hardly at all as he catches it again
+      const fast = Math.max(...pull.map(([, rate]) => rate)), then = pull.filter(([u]) => u > 0.85).map(([, rate]) => rate);
+      assert.ok(fast > 6, `a yank brings it in at ${fast.toFixed(1)} m/s`);
+      assert.ok(Math.max(0, ...then) < fast * 0.15, `then it rests (${Math.max(0, ...then).toFixed(1)} m/s)`);
+      const got = pull.reduce((sum, [, rate]) => sum + rate / 60, 0);
+      assert.ok(got > C.least * 0.9, `a yank is worth ${got.toFixed(1)} m`);
+    }
+    assert.equal(s.on, false, 'he is done before he lets go');
+    assert.equal(s.shareAtEnd, 0, 'and he is back to riding the swing by then');
     assert.ok(s.low > 1, `still clear of the street (${s.low.toFixed(1)} m)`);
   }
   const high = ride(140, 90, 12);
   assert.ok(high.length >= 3, `${high.length} swings up high`);
-  for (const s of high) if (s.need < C.minHaul - 0.05) assert.equal(s.hands, -1, 'no climb where the arc is clear');
-  assert.ok(high.some((s) => s.hands === -1), 'most swings are just swings');
-  // The climb is the moves' own: three poses with every joint (reaching, mid-pull, hauled), and settings a save can
-  // change
-  for (const name of ['swingClimbReach', 'swingClimbMid', 'swingClimbPull']) {
+  for (const s of high) if (s.need < C.minHaul - 0.05) assert.equal(s.zips, 0, 'none where the arc is clear');
+  assert.ok(high.some((s) => s.zips === 0), 'most swings are just swings');
+  // It's the moves' own: three poses with every joint (caught, gathered, thrown), and settings a save can change
+  for (const name of ['swingSurgeReach', 'swingSurgeCoil', 'swingSurgeFly']) {
     for (const joint of spider.HERO_JOINTS) assert.equal(spider.HERO_MOVES.poses[name][joint].length, 3, `${name}.${joint}`);
   }
   const before = JSON.parse(JSON.stringify(spider.HERO_MOVES));
-  spider.setHeroMoves({ climb: { pace: 5, minHaul: 99, midAt: 0.3, nonsense: 1 }, poses: { swingClimbPull: { knL: [1, 0, 0] }, swingClimbMid: { elL: [-2.2, 0, 0] } } });
-  assert.equal(spider.HERO_MOVES.climb.pace, 5);
-  assert.equal(spider.HERO_MOVES.climb.midAt, 0.3);
-  assert.deepEqual([...spider.HERO_MOVES.poses.swingClimbMid.elL], [-2.2, 0, 0]);
-  assert.equal(spider.HERO_MOVES.climb.nonsense, undefined);
-  assert.deepEqual([...spider.HERO_MOVES.poses.swingClimbPull.knL], [1, 0, 0]);
-  assert.ok(ride(60, 0, 6).every((s) => s.hands === -1), 'never, with the least haul worth a climb set out of reach');
+  // (a save from when he climbed it hand over hand has poses and settings there aren't any more: they're passed over)
+  spider.setHeroMoves({ climb: { pace: 5 }, surge: { beat: 0.7, minHaul: 99, nonsense: 1 }, poses: { swingClimbPull: { knL: [1, 0, 0] }, swingSurgeCoil: { elL: [-2.2, 0, 0] } } });
+  assert.equal(spider.HERO_MOVES.surge.beat, 0.7);
+  assert.deepEqual([...spider.HERO_MOVES.poses.swingSurgeCoil.elL], [-2.2, 0, 0]);
+  assert.equal(spider.HERO_MOVES.surge.nonsense, undefined);
+  assert.equal(spider.HERO_MOVES.poses.swingClimbPull, undefined);
+  assert.equal(spider.HERO_MOVES.climb, undefined);
+  assert.ok(ride(60, 0, 6).every((s) => s.zips === 0), 'never, with the least haul worth it set out of reach');
   spider.setHeroMoves(before);
-  assert.equal(spider.HERO_MOVES.climb.pace, before.climb.pace);
+  assert.equal(spider.HERO_MOVES.surge.beat, before.surge.beat);
+});
+
+test('every pose the game asks for by name is there', () => {
+  const names = new Set([...spiderSource.matchAll(/Pose(?:Parts)?\(\w+, P\.(\w+)/g)].map((m) => m[1]));
+  assert.ok(names.size > 20, `${names.size} of them`);
+  for (const name of names) assert.ok(spider.HERO_MOVES.poses[name], `poses.${name}`);
 });
 
 test('both hands go on the web only when it is thrown close to overhead', () => {

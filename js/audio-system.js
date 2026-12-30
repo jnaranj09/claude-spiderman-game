@@ -400,8 +400,9 @@ class CityAudioSystem {
     if (this.emit('horn', { id: entity, ...entity.position, heading: entity.heading, seed: 4 }, { intensity: 0.7 })) this.lastHorn = now;
   }
 
-  // Spider-Man's web shooter: a short burst of noise swept down through a band-pass filter
-  thwip() {
+  // Spider-Man's web shooter: a short burst of noise swept down through a band-pass filter. (A yank up his web is the same, lower,
+  // softer and drawn out: the web whipping past him)
+  thwip(yank = false) {
     if (!this.ready || !this.enabled || this.context?.state !== 'running' || !this.mix) return;
     const context = this.context;
     const now = context.currentTime;
@@ -413,19 +414,19 @@ class CityAudioSystem {
     }
     const source = context.createBufferSource();
     source.buffer = this.thwipBuffer;
-    source.playbackRate.value = 0.9 + Math.random() * 0.25;
+    source.playbackRate.value = (0.9 + Math.random() * 0.25) * (yank ? 0.7 : 1);
     const filter = context.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.Q.value = 3.5;
-    filter.frequency.setValueAtTime(5200, now);
-    filter.frequency.exponentialRampToValueAtTime(900, now + 0.16);
+    filter.Q.value = yank ? 1.6 : 3.5;
+    filter.frequency.setValueAtTime(yank ? 700 : 5200, now);
+    filter.frequency.exponentialRampToValueAtTime(yank ? 2100 : 900, now + (yank ? 0.12 : 0.16));
     const gain = context.createGain();
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.5, now + 0.012);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+    gain.gain.exponentialRampToValueAtTime(yank ? 0.3 : 0.5, now + (yank ? 0.07 : 0.012));
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + (yank ? 0.26 : 0.2));
     source.connect(filter).connect(gain).connect(this.mix);
     source.start(now);
-    source.stop(now + 0.22);
+    source.stop(now + (yank ? 0.28 : 0.22));
   }
 
   update(dt, elapsed, camera, night = false) {

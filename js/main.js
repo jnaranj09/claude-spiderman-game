@@ -689,6 +689,7 @@ async function initApp() {
 
   // Initialize the UI and the swing camera around Spider-Man (where he was left, or on a first visit a rooftop).
   controllerManager.entities.spider.onWebShot = () => audioSystem.thwip?.();
+  controllerManager.entities.spider.onWebPull = () => audioSystem.thwip?.(true);
   // ?debug exposes the simulation to the console (and to automated play tests)
   if (new URLSearchParams(location.search).has('debug')) {
     window.spiderDebug = { controllerManager, cameraSystem, renderer, scene, selectMode, teleportTo: (x, z, h) => teleportTo(x, z, h) };

@@ -701,6 +701,7 @@ const ARC_CLEAR = 3.5;
 const REEL_TIME = 1.0;           // s: the longest a web takes to be taken in to clear what's under the arc
 const REEL_START = 0.4;          // s: how long the pull of that takes to build up as the web catches
 const REEL_HASTE = 1.8;         // and how much quicker it then is, to make up for that
+const SCRAPE_AHEAD = 0.25;       // s: how far ahead he looks for what he's about to scrape along
 function clearRopeLength(controllers, web, p, dx, dz) {
   const piv = web.pivot;
   const ox = p.x - piv.x, oz = p.z - piv.z;
@@ -720,46 +721,71 @@ function clearRopeLength(controllers, web, p, dx, dz) {
   return best;
 }
 
-// Hand over hand up his web. A swing whose arc, as thrown, would take him into the street (or a roof) has its web
-// taken in over the down-swing (see the swing update): `need` is how much of it is still to come in. From the moment
-// that's worth a climb he's seen hauling himself up it, one hand over the other (the poses and their pace are the
-// moves' own: HERO_MOVES.climb), for as long as the web is still coming in and he's still on his way down the arc
-// (past the bottom there's nothing left to clear); then he sees out the pair of hands he's on, so that the hand the
-// web was thrown from is the upper one again, and goes back to riding the swing
-const CLIMB_DONE = 0.25;         // m: with less of the web than this left to take in, the climb is over
-function climbWeb(web, need, dt) {
-  const C = HERO_MOVES.climb;
-  if (web.climbHands < 0) {
-    if (need >= C.minHaul && !web.double) { web.climbHands = 0; web.climbStop = -1; }
-  } else {
-    web.climbHands += dt * C.pace;
-    if (need > CLIMB_DONE && !web.passedBottom) web.climbStop = -1;
-    else if (web.climbStop < 0) web.climbStop = Math.max(2, Math.ceil(web.climbHands / 2) * 2);
-    if (web.climbStop >= 0 && web.climbHands >= web.climbStop) web.climbHands = web.climbStop = -1;
-  }
-  const want = web.climbHands >= 0 ? 1 : 0;
-  web.climbShare = Math.max(0, Math.min(1, web.climbShare + Math.sign(want - web.climbShare) * dt / Math.max(C.ease, 0.02)));
+// Zipping up his web. A swing whose arc, as thrown, would take him into the street (or a roof) has its web taken in
+// over the down-swing (see the swing update): `need` is how much of it is still to come in. Anyone else would climb it hand
+// over hand. He's strong enough to throw himself up it: he takes hold of it high up, yanks it down past his hips with both
+// arms, flies on up along it, catches it again further up and yanks again. So the web comes in by bursts, one to a yank
+// (their number, pace and poses are the moves' own: HERO_MOVES.surge), and what isn't worth one is still taken in evenly.
+// `web.surge` is how many yanks into it he is (-1: none), `surgeCount` how many there are to be, `surgeTake` how much web
+// the one he's on takes in, `surgeShare` how much of him is in it (0..1) and `surgeTail` how much of the web is below him by now
+const SURGE_DONE = 0.4;          // m: with less of the web than this left to take in, he's done
+function noSurge(web) { web.surge = -1; web.surgeCount = 0; web.surgeTake = 0; web.surgeShare = 0; web.surgeTail = 0; }
+// How much of a yank's web is in, `u` of the way through it: hardly any as he takes hold, most of it at once, and the last of
+// it as he flies on
+function surgeIn(u) {
+  const w = Math.max(0, Math.min(1, (u - 0.12) / 0.7)), left = 1 - w;
+  return 1 - left * left * left * left * (1 + 4 * w);
 }
-// Where in the climb he is: which hand's turn it is (`side`: 1 his left, -1 his right; it starts with the hand the
-// web is in, already up on it), how far through its pull he is (`pull` 0..1: from reaching up to hauled down to his
-// chest) and then how far into the other hand's reach (`next` 0..1), and how high the pull has heaved him (`heave`
-// 0..1: up with each pull, sinking back as the next hand goes up). The pull goes by way of a pose of its own
-// (`mid`: how much of him is in it, all of him when the pull is climb.midAt through; `hauled`: how much is in the
-// pull's last pose)
-const _climbAt = { side: 1, pull: 0, mid: 0, hauled: 0, next: 0, heave: 0 };
-function climbAt(web) {
-  const C = HERO_MOVES.climb;
-  const hands = Math.max(0, web.climbHands);
-  const turn = Math.floor(hands), u = hands - turn;
-  const share = Math.max(0.05, Math.min(0.95, C.pullShare));
-  _climbAt.side = (turn % 2 === 0 ? 1 : -1) * (web.side > 0 ? 1 : -1);
-  _climbAt.pull = smoothstep01(u / share);
-  const midAt = Math.max(0.05, Math.min(0.95, C.midAt));
-  _climbAt.mid = _climbAt.pull < midAt ? _climbAt.pull / midAt : (1 - _climbAt.pull) / (1 - midAt);
-  _climbAt.hauled = Math.max(0, (_climbAt.pull - midAt) / (1 - midAt));
-  _climbAt.next = smoothstep01((u - share) / (1 - share));
-  _climbAt.heave = (_climbAt.pull - u) / (1 - share);
-  return _climbAt;
+// Goes on with it, and says how much web comes in now. `time`: about how long he has before the bottom of the arc
+function surgeUp(ent, need, time, dt) {
+  const C = HERO_MOVES.surge, web = ent.web;
+  let taken = 0;
+  const take = (count) => {
+    // (the first the biggest: what's under him may be under him already)
+    web.surgeTake = Math.min(Math.max(C.least, need * 2 / (Math.max(1, count) + 1)), Math.max(0, web.length - 6));
+    web.targetLength = Math.min(web.targetLength, web.length - web.surgeTake);
+  };
+  if (web.surge < 0) {
+    if (need >= C.minHaul && !web.double && !ent.second.on && !web.passedBottom && web.swingTime > 0.05) {
+      web.surge = web.surgeTail = 0;
+      web.surgeCount = Math.max(1, Math.min(Math.round(C.most), Math.max(need > C.least * 0.6 ? 2 : 1, Math.round(need / C.each)), Math.round(time / C.beat)));
+      take(web.surgeCount);
+    }
+  } else {
+    // (the first he winds up for, out of whatever his legs were doing)
+    const was = web.surge, now = was + dt / C.beat * (was < C.coilAt ? 0.6 : 1), on = Math.floor(was);
+    taken = web.surgeTake * (surgeIn(Math.min(1, now - on)) - surgeIn(was - on));
+    web.surgeTail += taken;
+    if (was - on < 0.2 && now - on >= 0.2 && typeof ent.onWebPull === 'function') ent.onWebPull();
+    web.surge = now;
+    if (now >= on + 1) {
+      const left = need - taken;
+      // (past the bottom there's nothing left to clear; short of it, as many more as it takes)
+      if (web.passedBottom || ent.second.on) web.surgeCount = on + 1;
+      else if (on + 1 >= web.surgeCount && left > SURGE_DONE && web.surgeCount < C.most + 2) web.surgeCount++;
+      if (on + 1 >= web.surgeCount) web.surge = -1;
+      else { need = left; take(web.surgeCount - on - 1); }
+    }
+  }
+  const want = web.surge >= 0 ? 1 : 0;
+  web.surgeShare = Math.max(0, Math.min(1, web.surgeShare + Math.sign(want - web.surgeShare) * dt / Math.max(C.ease, 0.02)));
+  return taken;
+}
+// Where in it he is. `side`: the hand that's uppermost for this yank (1 his left, -1 his right: the one the web is in to begin
+// with, then the other); `next`: the one he throws up for the one after, which is the web's own again after the last. How far he
+// is into each of what a yank is: gathered on it, knees up (`coil`), arms driven down past his hips, flying (`fly`), and
+// that hand on its way up to catch it again (`reach`), each 0..1. And how far ahead of the web's coming in he's thrown (`heave`)
+const _surgeAt = { side: 1, next: -1, coil: 0, fly: 0, reach: 0, heave: 0 };
+function surgeAt(web) {
+  const C = HERO_MOVES.surge, own = web.side > 0 ? 1 : -1, sum = Math.max(0, web.surge), on = Math.floor(sum), u = sum - on;
+  _surgeAt.side = on % 2 === 0 ? own : -own;
+  _surgeAt.next = on + 1 >= web.surgeCount ? own : -_surgeAt.side;
+  const coilAt = Math.max(0.05, Math.min(0.6, C.coilAt)), flyAt = Math.max(coilAt + 0.05, Math.min(0.9, C.flyAt)), up = Math.max(0.05, Math.min(1 - coilAt, C.reach));
+  _surgeAt.coil = smoothstep01(u / coilAt);
+  _surgeAt.fly = Math.min(_surgeAt.coil, smoothstep01((u - coilAt) / (flyAt - coilAt)));
+  _surgeAt.reach = Math.min(_surgeAt.fly, smoothstep01((u - 1 + up) / up));
+  _surgeAt.heave = surgeIn(u) - u;
+  return _surgeAt;
 }
 
 // The building in front of a wall contact, to find how high the wall goes
@@ -928,11 +954,8 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
       caught: false,
       turned: false, // has swung back (hanging on past the top of the arc)
       rising: false,
-      // Climbing the web hand over hand while it's taken in (see climbWeb): how many hands' turns into it he is (-1:
-      // not climbing), the count it's to stop at once the web is in (-1: not yet), and how much of him is in it (0..1)
-      climbHands: -1,
-      climbStop: -1,
-      climbShare: 0,
+      // Zipping up the web as it's taken in: see surgeUp
+      surge: -1, surgeCount: 0, surgeTake: 0, surgeShare: 0, surgeTail: 0,
       // Whipping round a building's corner: the heading that ends it, and how far he has turned so far
       whip: false,
       whipYaw: 0,
@@ -1065,6 +1088,7 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     hips: { state: 'ground', at: new THREE.Vector3(), off: new THREE.Vector3(), speed: new THREE.Vector3() },
     pelvisOffset: new THREE.Vector3(0, PELVIS_HEIGHT, 0),
     onWebShot: null,
+    onWebPull: null, // (called at each yank up his web)
     // Tilt for the follow camera (-1 look down .. 1 look up): up or down the wall he's crawling or running
     cameraPitch: 0,
     // Seconds left of the follow camera locked on behind him (whipping round a corner, and a moment after)
@@ -1398,8 +1422,7 @@ function shootWeb(controllers, ent, request = 0, hand = 0) {
   web.aimTime = HERO_MOVES.feel.webAim;
   web.swingTime = 0;
   web.arc = -1;
-  web.climbHands = web.climbStop = -1;
-  web.climbShare = 0;
+  noSurge(web);
   web.passedBottom = web.rising = web.caught = web.turned = false;
   web.dirX = dir.x;
   web.dirZ = dir.z;
@@ -1898,7 +1921,7 @@ function stepSecond(controllers, ent, dt) {
       web.dirX = S.dirX; web.dirZ = S.dirZ;
       web.chosen = web.passedBottom = web.rising = web.turned = false;
       web.caught = true;
-      web.swingTime = 0.5; web.arc = -1; web.climbShare = 0; web.climbHands = web.climbStop = -1;
+      web.swingTime = 0.5; web.arc = -1; noSurge(web);
       web.distance = web.anchor.distanceTo(p); web.travelled = web.distance; web.style = 'pump';
       attachWeb(controllers, ent);
       if (web.splat && web.splat !== S.splat) { web.splat.held = false; web.splat.life = 0; }
@@ -1995,8 +2018,7 @@ function startWhip(ent, corner, side, yaw, dir) {
   web.swingTime = 0;
   web.style = nextSwingStyle(ent, Infinity);
   web.arc = -1;
-  web.climbHands = web.climbStop = -1;
-  web.climbShare = 0;
+  noSurge(web);
   web.passedBottom = web.rising = web.caught = web.turned = false;
   web.dirX = dir.x;
   web.dirZ = dir.z;
@@ -3164,13 +3186,19 @@ function updateSpiderMan(controllers, ent, dt) {
       // Taken in over the down-swing, paced to finish as he reaches the bottom of the arc: hauled in all at once, as
       // the web caught, it lifted him bodily before the swing had even begun
       let reel = 0;
-      if (web.targetLength < web.length) {
-        const need = web.length - web.targetLength;
-        const toBottom = (web.pivot.x - p.x) * web.dirX + (web.pivot.z - p.z) * web.dirZ;
-        const time = Math.max(0.35, Math.min(REEL_TIME, Math.max(0, toBottom) / Math.max(4, hs)));
-        reel = -Math.min(need, need / time * dt * REEL_HASTE * smoothstep01(web.swingTime / REEL_START));
+      const need = Math.max(0, web.length - web.targetLength), toBottom = (web.pivot.x - p.x) * web.dirX + (web.pivot.z - p.z) * web.dirZ;
+      const time = Math.max(0.35, Math.min(REEL_TIME, Math.max(0, toBottom) / Math.max(4, hs)));
+      const yanked = surgeUp(ent, need, Math.max(0, toBottom) / Math.max(10, v.length()), dt);
+      // (what isn't zipped up comes in evenly; and so does what is, on top of the yanks, once he's about to scrape along what's
+      // under him: however strong he is, the next one would be too late)
+      let even = need / time * dt * REEL_HASTE * smoothstep01(web.swingTime / REEL_START);
+      if (web.surge >= 0 && need > 0) {
+        const room = p.y - groundAt(controllers, p.x + v.x * SCRAPE_AHEAD, p.z + v.z * SCRAPE_AHEAD, p.y);
+        even *= 1 - smoothstep01((room / Math.max(-v.y, 1.5) - 0.3) / 0.4);
       }
-      climbWeb(web, web.length - web.targetLength, dt);
+      reel = -Math.min(Math.max(yanked, Math.min(need, even)), Math.max(0, web.length - 6));
+      // (a web hauled in while he's swinging on it swings him faster, as a skater drawing their arms in turns faster)
+      if (yanked > 0) v.multiplyScalar(1 + yanked / web.length * HERO_MOVES.surge.gain);
       _center.set(p.x, p.y + 1.0, p.z);
       _offset.subVectors(_center, web.pivot);
       let d = _offset.length();
@@ -4049,12 +4077,6 @@ const HERO_MOVES = {
     // ...then one knee comes up high and out to the side, the other leg hanging straight under him, looking down
     swingLayoutUp: { spine: [-0.0698, 0.25, 0.1], neck: [0.35, -0.2, 0], shL: [-3.2987, -0.2443, -0.1745], elL: [-0.4887, 0, 0], shR: [-0.3142, 1.5708, -3.1416], elR: [-0.2094, 0, 0],
       hipL: [-1.5184, 0.2793, -0.0524], knL: [0, 0, 0], ftL: [-0.2, 0, 0], hipR: [-1.5882, 0, -0.2094], knR: [0.6632, 0, 0], ftR: [0.3, 0, 0] },
-    // Climbing the web, hand over hand, when it has to come in for the swing to clear the street (see climbWeb). Three
-    // poses, taken in turn by each hand (mirrored for the other). All through it he's looking up the web with his
-    // back arched and his legs swept back behind him, knees a little bent and toes pointed: one long bow from his
-    // hands to his feet, held, the legs only trading places a little as the hands change over.
-    // Reaching: this hand high up the web, the other gripping it in front of his chest; this side's leg the longer
-    // of the two, the other's knee bent a little more...
 // Turned hard on a web (round a corner), here to his left: hips and legs flung out long away from the pull, one knee a
     // little bent, the free arm out wide for balance. (His back's curve up to the web comes on top: see turnBend)
     swingTurn: { spine: [-0.12, 0.2, 0.05], neck: [-0.15, 0.35, 0.1], shL: [0, 0, 2.9], elL: [-0.05, 0, 0], shR: [0.35, 0, -1.25], elR: [-0.35, 0, 0],
@@ -4088,17 +4110,19 @@ const HERO_MOVES = {
     // ...and hauled down past his hips, knees to his chest, over it like a hurdler
     pullOver: { spine: [0.6, 0.12, 0], neck: [-0.55, 0, 0], shL: [-0.15, 0, 0.45], elL: [-0.55, 0, 0], shR: [-0.35, 0, -0.4], elR: [-0.7, 0, 0],
       hipL: [-2.25, 0, 0.35], knL: [0.95, 0, 0], ftL: [0.2, 0, 0], hipR: [-1.9, 0, -0.7], knR: [2.3, 0, 0], ftR: [0.5, 0, 0] },
-        swingClimbReach: { spine: [-0.3, 0.2, 0.2618], neck: [-0.7156, 0, -0.2094], shL: [-2.7402, -0.576, 0.1396], elL: [-0.4363, 0, 0], shR: [-0.0349, 0.4363, -0.9599], elR: [-1.8065, 0, 0],
-      hipL: [0.2, 0.1, 0.12], knL: [0.6, 0, 0], ftL: [0.8, 0, 0], hipR: [0.45, -0.1, -0.15], knR: [1, 0, 0], ftR: [0.8, 0, 0], lean: [-0.1, -0.1222, 0] },
-    // ...partway through the pull (climb.midAt): that arm's elbow well bent, so his hand comes straight down the web
-    // as a pulling hand does, his legs level with each other. (Without this pose the arm's angles went straight from
-    // reaching to hauled, the elbow only half bent halfway down, and his hand swung out in front of the web)...
-    swingClimbMid: { spine: [-0.3, 0.05, 0.0698], neck: [-0.7156, 0, 0], shL: [-1.4449, -1.0123, -0.2269], elL: [-1.9616, 0, 0], shR: [-1.647, 0.6807, -0.2531], elR: [-1.165, 0, 0],
-      hipL: [0.3, 0.1, 0.12], knL: [0.75, 0, 0], ftL: [0.8, 0, 0], hipR: [0.4, -0.1, -0.15], knR: [0.9, 0, 0], ftR: [0.8, 0, 0], lean: [-0.1, -0.0175, 0] },
-    // ...then hauled: that hand drawn down beside him, elbow bent, that side's knee now the more bent of the two,
-    // the other hand let go and already on its way up the web for its own reach
-    swingClimbPull: { spine: [-0.3, -0.1, -0.2618], neck: [-0.7156, 0, 0.2618], shL: [-0.3142, -0.5411, 0.0524], elL: [-0.8029, 0, 0], shR: [-2.0769, 0.8901, -0.4538], elR: [-0.5236, 0, 0],
-      hipL: [0.4, 0.1, 0.12], knL: [0.95, 0, 0], ftL: [0.8, 0, 0], hipR: [0.25, -0.1, -0.15], knR: [0.65, 0, 0], ftR: [0.8, 0, 0], lean: [-0.1, 0.0349, 0] },
+    // Zipping up his own web, when it has to come in for the swing to clear the street (see surgeUp). Three poses to each yank,
+    // mirrored for the hand that's uppermost. Long under it with that hand caught high up it, the other just below, legs
+    // together behind him...
+    swingSurgeReach: { spine: [-0.16, 0.18, 0.1], neck: [-0.7, -0.05, -0.05], shL: [-2.95, -0.2, 0.1], elL: [-0.12, 0, 0], shR: [-2.3, 0.5, -0.05], elR: [-0.95, 0, 0],
+      hipL: [0.12, 0, 0.05], knL: [0.3, 0, 0], ftL: [0.8, 0, 0], hipR: [0.3, 0, -0.07], knR: [0.7, 0, 0], ftR: [0.85, 0, 0] },
+    // ...gathered on it, all his strength in it: both elbows folded, back rounded over it, that side's knee up at his chest, the
+    // other half as far...
+    swingSurgeCoil: { spine: [0.26, 0.08, 0.04], neck: [-0.72, -0.05, 0], shL: [-1.55, -0.65, 0.05], elL: [-1.85, 0, 0], shR: [-1.15, 0.65, -0.05], elR: [-1.95, 0, 0],
+      hipL: [-1.35, 0, 0.2], knL: [1.85, 0, 0], ftL: [0.45, 0, 0], hipR: [-0.6, 0, -0.14], knR: [1.4, 0, 0], ftR: [0.7, 0, 0] },
+    // ...and thrown up it: arms driven down, this hand on the web in front of his hip and the other flung down behind him, chest out,
+    // eyes up it, legs shot straight
+    swingSurgeFly: { spine: [-0.24, -0.1, 0], neck: [-0.85, 0, 0], shL: [-0.3, -0.35, 0.08], elL: [-0.4, 0, 0], shR: [0.6, 0, -0.42], elR: [-0.22, 0, 0],
+      hipL: [0.24, 0, 0.04], knL: [0.42, 0, 0], ftL: [0.85, 0, 0], hipR: [0.08, 0, -0.05], knR: [0.1, 0, 0], ftR: [0.85, 0, 0] },
     // Crawling a wall (see crawlPose): the end of a stride, left hand and right foot furthest on; the other end is
     // its mirror image. Both poses put his palms and his toes on the wall (0.3 m in front of his hips) with elbows,
     // knees and heels clear of it. Climbing and going sideways: a long reach above his head, the other hand low
@@ -4270,7 +4294,7 @@ const HERO_MOVES = {
   // and each foot on its way to its own (`footLift`, rad at the hip),
   // how quickly his body turns to the way he's crawling (`turn`, 1/s), and how far round from head up he has to have
   // turned before he starts going over to the head-first pose (downFrom) and is all the way in it (downBy; rad).
-  // `snap` is how fast his joints follow the stride (1/s, as the walk, the zip and the climb have their own: the
+  // `snap` is how fast his joints follow the stride (1/s, as the walk, the zip and the zips up a web have their own: the
   // feel's is too soft for a cycle this quick, and left his hands going barely half as far as the poses reach) and
   // `settle` the damping they follow it with (1: no overshoot)
   crawl: { upSpeed: 4.2, downSpeed: 3.2, sideSpeed: 3.6, stride: 2.4, lift: 0.3, liftDown: 0.3, footLift: 0.15, turn: 7, downFrom: 1.75, downBy: 2.45,
@@ -4279,13 +4303,14 @@ const HERO_MOVES = {
   // hips are at 1, his shoulders at 1.46), and out to the side from the middle of him. His wrist: taking hold, letting go, and
   // halfway on its way back up; and the balls of his feet
   hold: { topX: 0.2, topY: 1.95, lowX: 0.32, lowY: 1.36, backX: 0.27, footTop: 0.82, footLow: 0.2, footOut: 0.27 },
-  // Climbing the web as it's taken in (see climbWeb): he climbs once at least minHaul metres of it have to come in,
-  // at `pace` hands a second. Of each hand's turn, pullShare is the pull (from poses.swingClimbReach through
-  // swingClimbMid, which he's in midAt of the way through the pull, to swingClimbPull) and the rest the other hand's
-  // reach; each pull heaves him `heave` metres up the web, sinking back as the next hand goes up. sideLean is the
-  // feel's webLean for as long as he climbs: how much of the way his body tips over to a web off to one side. `snap` is how fast his joints follow through it (1/s, as the zip has its own) and
-  // `ease` how long he takes going into the climb and coming out of it (seconds)
-  climb: { minHaul: 0.75, pace: 2.8, pullShare: 0.55, midAt: 0.5, heave: 0.15, sideLean: 0.35, snap: 17, ease: 0.2 },
+  // Zipping up the web as it's taken in (see surgeUp): he does once at least minHaul metres of it have to come in, in yanks of
+  // about `each` metres (never less than `least`, and `most` of them at first), one every `beat` seconds. Of each, he's
+  // all in poses.swingSurgeCoil `coilAt` of the way through, in swingSurgeFly by flyAt, and the last `reach` of it goes on the hand
+  // that catches the web further up (swingSurgeReach). Each throws him up to `heave` metres ahead of the web's coming in. `gain`
+  // is how much of the speed it would give him he gets (1: all of it). sideLean is the feel's webLean for as long: how much of
+  // the way his body tips over to a web off to one side. `snap` is how fast his joints follow (1/s, as the zip has its own) and
+  // `ease` how long he takes going into it and coming out (seconds)
+  surge: { minHaul: 0.75, each: 2.4, least: 1.8, most: 3, beat: 0.5, coilAt: 0.24, flyAt: 0.5, reach: 0.3, heave: 0.4, gain: 1, sideLean: 0.75, snap: 22, ease: 0.14 },
   // The zip, as he's seen doing it: from the reaching pose (poses.zip) to the hauled-through one (poses.zipPull) over
   // `time` seconds. As on a swing his legs and the rest of him change at their own times (kickAt, flowAt: where
   // along the zip, 0 its start and 1 its end; kickSpan, flowSpan: over how much of it), and the whole figure tips
@@ -4325,7 +4350,7 @@ function setHeroMoves(saved) {
       if (JOINTS.includes(joint) && Array.isArray(a) && a.length === 3 && a.every(Number.isFinite)) pose[joint] = [a[0], a[1], a[2]];
     }
   }
-  for (const group of ['gait', 'tilt', 'wallRun', 'wallPerch', 'wallZip', 'swing', 'crawl', 'hold', 'climb', 'zip', 'feel', 'body']) {
+  for (const group of ['gait', 'tilt', 'wallRun', 'wallPerch', 'wallZip', 'swing', 'crawl', 'hold', 'surge', 'zip', 'feel', 'body']) {
     for (const key in saved[group] || {}) {
       if (key in HERO_MOVES[group] && Number.isFinite(saved[group][key])) HERO_MOVES[group][key] = saved[group][key];
     }
@@ -4741,19 +4766,19 @@ function targetPose(ent, t) {
     const kick = heldOn(ent, along(W[`${style}KickAt`], W[`${style}KickSpan`])), flow = heldOn(ent, along(W[`${style}FlowAt`], W[`${style}FlowSpan`]));
     // (every way he rides a web is a pair of poses: going down, going up)
     const pair = SWING_POSES[style] || SWING_POSES.pump;
-    // (less of it, by as much as he's climbing the web instead: reaching with one hand, pulling on it by way of the
-    // mid-pull pose, hauled, then reaching with the other, each pose mirrored for the hand whose turn it is)
-    const climb = web.phase === 'attached' ? web.climbShare : 0;
+    // (less of it, by as much as he's zipping up the web instead: long under it, gathered on it, thrown up it, and long
+    // under it again by the next hand)
+    const surge = web.phase === 'attached' ? web.surgeShare : 0;
     addPoseParts(t, P[pair[0]], 1 - kick, 1 - flow, s);
     addPoseParts(t, P[pair[1]], kick, flow, s);
-    if (climb > 0) {
-      const at = climbAt(web);
+    if (surge > 0) {
+      const at = surgeAt(web);
       for (const name of JOINTS) setPose(_other, name, 0, 0, 0);
-      addPose(_other, P.swingClimbReach, 1 - at.mid - at.hauled, at.side);
-      addPose(_other, P.swingClimbMid, at.mid, at.side);
-      addPose(_other, P.swingClimbPull, at.hauled - at.next, at.side);
-      addPose(_other, P.swingClimbReach, at.next, -at.side);
-      mixPose(t, _other, smoothstep01(climb));
+      addPose(_other, P.swingSurgeReach, 1 - at.coil, at.side);
+      addPose(_other, P.swingSurgeCoil, at.coil - at.fly, at.side);
+      addPose(_other, P.swingSurgeFly, at.fly - at.reach, -at.next);
+      addPose(_other, P.swingSurgeReach, at.reach, at.next);
+      mixPose(t, _other, smoothstep01(surge));
     }
     if (web.double) {
       // A double web: both arms up, one to each side of the street, hanging square between them
@@ -4761,12 +4786,12 @@ function targetPose(ent, t) {
       setPose(t, `el${free}`, t[`el${up}`].x, 0, 0);
       t.spine.y = t.spine.z = t.neck.y = t.neck.z = 0;
     } else if (style === SWING_BOTH_HANDS) {
-      // Hanging from one web by both hands, his shoulders are square under it (climbing it, they work)
-      const square = smoothstep01(climb);
+      // Hanging from one web by both hands, his shoulders are square under it (zipping up it, they work)
+      const square = smoothstep01(surge);
       t.spine.y *= square; t.spine.z *= square; t.neck.y *= square; t.neck.z *= square;
     }
     // Turned hard, his legs fly out long behind the pull, and his back curves up from them to the web
-    const hard = hardTurn(ent) * (1 - climb);
+    const hard = hardTurn(ent) * (1 - surge);
     if (hard > 0) {
       const to = ent.turnPull > 0 ? 1 : -1;
       for (const name of JOINTS) setPose(_other, name, 0, 0, 0);
@@ -4846,12 +4871,12 @@ function turnBend(ent) {
 // along it
 // The way up his web from him, with only `share` of how far it runs off to his side (0: as much of the line as lies
 // along his arc, ahead of or behind him; 1: the line itself)
-// How much of the way his body tips over to a web off to one side: the feel's own, or the climb's while he climbs it
+// How much of the way his body tips over to a web off to one side: the feel's own, or the zips' while he zips up it
 function webLean(ent) {
   const web = ent.web;
   // (held in both hands, he hangs straight down from it; two webs turning him have him right over to them)
   if (ent.second.share > 0) return mix(HERO_MOVES.feel.webLean, ent.second.move === 'yank' ? 0.75 : ent.second.move === 'over' ? 0.2 : 0.85, smoothstep01(ent.second.share));
-  return mix(web.style === SWING_BOTH_HANDS && !web.double ? 1 : HERO_MOVES.feel.webLean, HERO_MOVES.climb.sideLean, web.phase === 'attached' ? web.climbShare : 0);
+  return mix(web.style === SWING_BOTH_HANDS && !web.double ? 1 : HERO_MOVES.feel.webLean, HERO_MOVES.surge.sideLean, web.phase === 'attached' ? web.surgeShare : 0);
 }
 function webLine(ent, out, share) {
   const web = ent.web, p = ent.position;
@@ -5559,7 +5584,7 @@ function handShape(ent, i) {
   if (sling.phase !== 'none') return sling.flying[i] ? 'web' : 'grip';
   if (brake.time >= 0) return brake.hand === (i === 0 ? -1 : 1) ? 'splay' : 'grip';
   if (web.phase === 'shooting' && lead) return 'web';
-  if (web.phase === 'attached' && (lead || web.double || web.climbShare > 0.5)) return 'grip';
+  if (web.phase === 'attached' && (lead || web.double || web.surgeShare > 0.5)) return 'grip';
   if (zipWebOut(ent) && (zip.side > 0 ? 0 : 1) === i) return zip.time >= 0 ? 'web' : 'grip';
   if (ent.state === 'wall') return 'splay';
   if (ent.state === 'ground' || ent.state === 'wallrun') return Math.hypot(ent.velocity.x, ent.velocity.y, ent.velocity.z) > 3 ? 'loose' : 'relaxed';
@@ -5661,7 +5686,7 @@ function webArms(ent, dt, pelvis) {
   quatOfAngles(_qChestNow, ent.pose.spine).premultiply(ent.bodyQuat);
   _qChestBack.copy(_qChestNow).invert();
   const flight = Math.max(WEB_FLIGHT_MIN, web.distance / WEB_SPEED);
-  const climb = web.phase === 'attached' && !web.double ? smoothstep01(web.climbShare) : 0;
+  const surge = web.phase === 'attached' && !web.double ? smoothstep01(web.surgeShare) : 0;
   // (somersaulting, his arms go round with him)
   const upright = 1 - smoothstep01((tumbled(ent) - 0.5) / 0.9);
   for (let i = 0; i < 2; i++) {
@@ -5708,7 +5733,7 @@ function webArms(ent, dt, pelvis) {
           arm.weight += arm.speed * h;
         }
         straight = 1 - smoothstep01((since - landed) / 0.35);
-        hold = 1 - climb * smoothstep01((since - landed) / 0.2);
+        hold = 1 - surge * smoothstep01((since - landed) / 0.2);
       }
       const w = Math.max(0, Math.min(1, arm.weight)) * hold * upright;
       // (bent a little till the web pulls it straight)
@@ -5726,12 +5751,11 @@ function webArms(ent, dt, pelvis) {
     anglesOfQuat(sh, _qArmNow);
   }
 }
-// Hands that share a web, laid over the posed body by bending the arms to reach. Climbing it, his hands go up and down
-// the web itself: as high on it as their poses have them up his body, and straight on its line while they hold it (the
-// one reaching past the other swings a little clear). Riding it with both hands, they come together on it over his head as
+// Hands that share a web, laid over the posed body by bending the arms to reach. Zipping up it, his hands are on the web
+// itself, as high on it as their poses have them up his body, for as long as they hold it (the one flung down and thrown up again
+// goes where its poses have it). Riding it with both hands, they come together on it over his head as
 // the strand lands, the second just under the first; the poses alone get them only near the web, and late
-const CLIMB_AHEAD = 0.17;        // m: how far in front of his shoulders the web runs past him as he climbs it
-const CLIMB_CLEAR = 0.45;        // how much of the way from the web to its pose the hand that's let go moves out
+const SURGE_AHEAD = 0.17;        // m: how far in front of his shoulders the web runs past him as he zips up it
 const HEAD_MIDDLE = 0.12;        // m: from the top of his neck up to the middle of his head...
 const GRIP_AHEAD = 0.05;         // ...and how far in front of that the web he holds in both hands comes down
 const GRIP_REACH = 0.988;        // how much of an arm's length up it his hands are: hanging, his weight pulls his arms all but straight
@@ -5740,57 +5764,56 @@ const GRIP_ELBOWS = 0.35;        // and how far forward his elbows point, for ea
 const HAND_BACK = 10;            // 1/s: how quickly a hand that lets go of such a web comes back to its pose
 const _handTo = new THREE.Vector3();
 const _handOff = new THREE.Vector3();
-const _climbFrom = new THREE.Vector3();
-const _climbUp = new THREE.Vector3();
+const _webFrom = new THREE.Vector3();
+const _webUp = new THREE.Vector3();
 const _handFrom = [new THREE.Vector3(), new THREE.Vector3()];
 const _handNow = [new THREE.Vector3(), new THREE.Vector3()];
 function handsOnWeb(ent, model, dt) {
   const A = ent.armAim, web = ent.web, rig = model.rig;
   const on = web.phase !== 'none';
-  const riding = on && web.style === SWING_BOTH_HANDS && !web.double && web.climbShare < 0.5
+  const riding = on && web.style === SWING_BOTH_HANDS && !web.double && web.surgeShare < 0.5
     && web.shotTime > web.aimTime + Math.max(WEB_FLIGHT_MIN, web.distance / WEB_SPEED) - SECOND_HAND_LEAD;
   A.second = !on ? 0 : riding ? Math.min(1, A.second + dt / SECOND_HAND) : Math.max(0, A.second - dt / SECOND_HAND);
-  const climb = web.phase === 'attached' && !web.double ? smoothstep01(web.climbShare) : 0;
-  const busy = climb > 0 || A.second > 0;
+  const surge = web.phase === 'attached' && !web.double ? smoothstep01(web.surgeShare) : 0;
+  const busy = surge > 0 || A.second > 0;
   if (!busy && !A.busy && A.back <= 0) return;
   readBone(rig, PERSON_BONES.CHEST, _armTurn, _armV);
   _qChestBack.copy(_armTurn).invert();
   _armV.set(0, 0, 1).applyQuaternion(_armTurn); // (his chest's front)
   for (let i = 0; i < 2; i++) { _handFrom[i].copy(model.hands[i]); _handNow[i].copy(model.hands[i]); }
-  if (climb > 0) {
-    const at = climbAt(web);
+  if (surge > 0) {
+    const at = surgeAt(web);
     readBone(rig, PERSON_BONES.UPPER_ARM_L, _armQ[0], _armS);
     readBone(rig, PERSON_BONES.UPPER_ARM_R, _armQ[0], _armE);
-    _climbFrom.addVectors(_armS, _armE).multiplyScalar(0.5).addScaledVector(_armV, CLIMB_AHEAD);
-    _climbUp.subVectors(web.anchor, _climbFrom).normalize();
+    _webFrom.addVectors(_armS, _armE).multiplyScalar(0.5).addScaledVector(_armV, SURGE_AHEAD);
+    _webUp.subVectors(web.anchor, _webFrom).normalize();
     _armU.set(0, 1, 0).applyQuaternion(ent.bodyQuat);
     // (a web that comes down to him at a slant runs into him further down: his hands stop short of there)
-    const lowest = mix(0.06, -0.4, smoothstep01((_climbUp.dot(_armU) - 0.8) / 0.18));
+    const lowest = mix(0.06, -0.5, smoothstep01((_webUp.dot(_armU) - 0.8) / 0.18));
     for (let i = 0; i < 2; i++) {
-      const lead = (i === 0 ? 1 : -1) === at.side;
-      const free = lead ? 0 : smoothstep01(at.pull * 3) * (1 - smoothstep01(at.next * 1.4));
-      const high = Math.max(lowest, Math.min(0.58, _handOff.subVectors(_handFrom[i], _climbFrom).dot(_armU)));
-      _handTo.copy(_climbFrom).addScaledVector(_climbUp, high);
-      _handNow[i].lerp(_handTo, climb * (1 - CLIMB_CLEAR * free));
+      const free = (i === 0 ? 1 : -1) === at.next ? smoothstep01(at.fly * 2 - 0.6) * (1 - smoothstep01(at.reach * 1.5 - 0.5)) : 0;
+      const high = Math.max(lowest, Math.min(0.58, _handOff.subVectors(_handFrom[i], _webFrom).dot(_armU)));
+      _handTo.copy(_webFrom).addScaledVector(_webUp, high);
+      _handNow[i].lerp(_handTo, surge * (1 - free));
     }
   }
   if (A.second > 0) {
     // The web runs down to the top of his head, and he has it at arm's length straight above it, the hand he threw it
     // from on top: as anyone hangs from a rope, not from one shoulder with the other arm across to it
     const top = web.side > 0 ? 0 : 1, w = smoothstep01(A.second);
-    readBone(rig, PERSON_BONES.HEAD, _armQ[0], _climbFrom);
-    _climbFrom.add(_handOff.set(0, HEAD_MIDDLE, 0).applyQuaternion(_armQ[0])).addScaledVector(_armV, GRIP_AHEAD);
-    _climbUp.subVectors(web.anchor, _climbFrom).normalize();
+    readBone(rig, PERSON_BONES.HEAD, _armQ[0], _webFrom);
+    _webFrom.add(_handOff.set(0, HEAD_MIDDLE, 0).applyQuaternion(_armQ[0])).addScaledVector(_armV, GRIP_AHEAD);
+    _webUp.subVectors(web.anchor, _webFrom).normalize();
     let high = Infinity;
     for (const i of [top, 1 - top]) {
-      shrug(model, i, _climbUp, w * GRIP_SHRUG[i === top ? 0 : 1]);
+      shrug(model, i, _webUp, w * GRIP_SHRUG[i === top ? 0 : 1]);
       readBone(rig, PERSON_BONES[ARM_BONES[i][0]], _armQ[0], _armS);
       readBone(rig, PERSON_BONES[ARM_BONES[i][1]], _armQ[0], _armE);
       const reach = (_armS.distanceTo(_armE) + _armE.distanceTo(model.hands[i])) * GRIP_REACH;
-      _handOff.subVectors(_climbFrom, _armS);
-      const along = _handOff.dot(_climbUp);
+      _handOff.subVectors(_webFrom, _armS);
+      const along = _handOff.dot(_webUp);
       high = Math.min(high - SECOND_HAND_BELOW, -along + Math.sqrt(Math.max(0, along * along - _handOff.lengthSq() + reach * reach)));
-      _handTo.copy(_climbFrom).addScaledVector(_climbUp, high).sub(_handNow[i]);
+      _handTo.copy(_webFrom).addScaledVector(_webUp, high).sub(_handNow[i]);
       // (by way of the front)
       const bulge = Math.min(0.25, _handTo.length() * 0.35) * 4 * w * (1 - w);
       _handNow[i].addScaledVector(_handTo, w).addScaledVector(_armV, bulge);
@@ -6220,7 +6243,7 @@ function createAlive() {
 const HELD_ON = [0.17, -0.15, 0.13]; // as he's caught, at his furthest back before the kick, and at his furthest through after it
 const HELD_TIME = 1.7;           // s: how long he takes to draw back, on the longest way down
 function heldOn(ent, k) {
-  const web = ent.web, on = ent.alive.on * Math.min(1, HERO_MOVES.body.supple) * (1 - web.climbShare);
+  const web = ent.web, on = ent.alive.on * Math.min(1, HERO_MOVES.body.supple) * (1 - web.surgeShare);
   if (on <= 0 || web.phase !== 'attached') return k;
   const back = smoothstep01(Math.max(web.swingTime / HELD_TIME, web.arc + 1));
   // (the way up: on through it while he's rising fast, and out of it as he slows)
@@ -6233,7 +6256,7 @@ const BALANCE = {
   shL: [0.085, 0.58], shR: [0.085, 0.51], elL: [0.1, 0.66], elR: [0.1, 0.71], ftL: [0.07, 0.8], ftR: [0.07, 0.74]
 };
 function balance(t, ent) {
-  const A = ent.alive, web = ent.web, on = A.on * Math.min(1, HERO_MOVES.body.supple) * (ent.flip < 1 ? 0 : 1) * (1 - 0.7 * web.climbShare);
+  const A = ent.alive, web = ent.web, on = A.on * Math.min(1, HERO_MOVES.body.supple) * (ent.flip < 1 ? 0 : 1) * (1 - 0.7 * web.surgeShare);
   if (on <= 0) return;
   let own = 0;
   for (const name in BALANCE) {
@@ -6436,7 +6459,7 @@ function feelWeb(ent, dt) {
   }
   const flying = ent.state === 'swing' || ent.state === 'air' || ent.state === 'whip';
   const posing = ent.perch.on || ent.landing >= 0 || ent.brake.time >= 0;
-  const want = flying ? (ent.gliding || ent.diving ? 0.35 : ent.flip < 1 ? 0.5 : 1) * (1 - 0.6 * web.climbShare) : ent.state === 'ground' ? (posing ? (ent.landing >= 0 ? 0.5 : 0) : 0.75) * Math.min(1, F.weight) : ent.state === 'wallrun' ? 0.45 * Math.min(1, F.weight) : 0;
+  const want = flying ? (ent.gliding || ent.diving ? 0.35 : ent.flip < 1 ? 0.5 : 1) * (1 - 0.6 * web.surgeShare) : ent.state === 'ground' ? (posing ? (ent.landing >= 0 ? 0.5 : 0) : 0.75) * Math.min(1, F.weight) : ent.state === 'wallrun' ? 0.45 * Math.min(1, F.weight) : 0;
   B.share += (want - B.share) * (1 - Math.exp(-dt * 9));
 }
 function webFlight(web) {
@@ -6491,7 +6514,7 @@ function moveBody(ent, dt) {
     // Stretched out as he's pulled harder than he's used to, gathered in as his weight goes off him, or getting
     // ready for the pull that's coming
     const loose = webLoose(ent);
-    const want = !flying ? 0 : loose > 0 ? -0.55 * loose : Math.max(-0.7, Math.min(1.1, (strain - usual) * 0.42 + (hold ? Math.max(-0.3, Math.min(0.4, (B.load.length() - LOAD_DRAWN) * 0.45)) + 0.45 * long * Math.min(1, B.load.length()) : 0))) * (1 - 0.8 * (hold ? web.climbShare : 0)); // (climbing it, his arms are busy)
+    const want = !flying ? 0 : loose > 0 ? -0.55 * loose : Math.max(-0.7, Math.min(1.1, (strain - usual) * 0.42 + (hold ? Math.max(-0.3, Math.min(0.4, (B.load.length() - LOAD_DRAWN) * 0.45)) + 0.45 * long * Math.min(1, B.load.length()) : 0))) * (1 - 0.8 * (hold ? web.surgeShare : 0)); // (climbing it, his arms are busy)
     const comes = loose > 0 ? GATHER_RATE : PULL_RATE, runs = loose > 0 ? GATHER_RATE : WAVE_RATE;
     B.pullSpeed = (B.pullSpeed + (want - B.pull) * comes * comes * h) / (1 + 2 * 0.95 * comes * h);
     B.pull += B.pullSpeed * h;
@@ -6681,8 +6704,10 @@ function webShake(ent) {
   return 0.16 * B.snap * HERO_MOVES.body.snap * Math.exp(-B.tight * 6) * Math.cos(B.tight * 46);
 }
 
-const _climbTop = new THREE.Vector3();
-const _climbLow = new THREE.Vector3();
+const TAIL_MOST = 2.6;           // m: the most of the web he's zipped up that's seen hanging below him
+const _tailEnd = new THREE.Vector3();
+const _strandTop = new THREE.Vector3();
+const _strandLow = new THREE.Vector3();
 function updateSpiderManVisuals(ent, dt, active) {
   const { model, webs, web, zip } = ent;
   // Taking off, he picks how he'll carry himself through this flight (not the same way twice running)
@@ -6718,8 +6743,8 @@ function updateSpiderManVisuals(ent, dt, active) {
   // quickness, whatever the feel is set to)
   const gait = ent.gaitShare || 0;
   const zipSnap = zipping(ent) ? HERO_MOVES.zip.snap : 0;
-  // (and so is a climb up the web: hands going one over the other three times a second)
-  const climbSnap = swinging && web.phase === 'attached' ? HERO_MOVES.climb.snap * web.climbShare : 0;
+  // (and so are his zips up a web, two a second)
+  const surgeSnap = swinging && web.phase === 'attached' ? HERO_MOVES.surge.snap * web.surgeShare : 0;
   // (and what has to be there in time to be seen: the shock of a landing taken in his legs, the tuck of a somersault)
   const sharp = ent.state === 'ground' && (ent.landing >= 0 || ent.brake.time >= 0 || (ent.groundTime < LANDING_SHOCK && ent.settle.time < 0)) ? LANDING_SNAP
     : ent.settle.time >= 0 ? mix(SETTLE_SNAP, 11, smoothstep01((ent.settle.time - SETTLE_DOWN) / 0.2))
@@ -6744,8 +6769,8 @@ function updateSpiderManVisuals(ent, dt, active) {
   for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 60) {
     const h = Math.min(left, 1 / 60);
     for (const name of JOINTS) {
-      const cur = ent.pose[name], want = passedOn(ent, name, _target[name], (sharp || climbSnap ? 0 : zipSnap ? 0.4 : 1) * flowing, h), speed = ent.poseSpeed[name];
-      const stiff = (1 + (CORE_FIRST[name] ?? 0) * flowing) * (swinging ? Math.max((isLegJoint(name) ? F.swingLegStiffness : F.swingStiffness) * jerked, climbSnap)
+      const cur = ent.pose[name], want = passedOn(ent, name, _target[name], (sharp || surgeSnap ? 0 : zipSnap ? 0.4 : 1) * flowing, h), speed = ent.poseSpeed[name];
+      const stiff = (1 + (CORE_FIRST[name] ?? 0) * flowing) * (swinging ? Math.max((isLegJoint(name) ? F.swingLegStiffness : F.swingStiffness) * jerked, surgeSnap)
         : crawling ? mix(Math.max(F.stiffness, HERO_MOVES.crawl.snap), CLING_SNAP, ent.wall.slide)
         : zipSnap ? Math.max(F.stiffness, zipSnap) : Math.max(sharp, mix(F.stiffness, Math.max(F.stiffness, GAIT_SNAP), gait)));
       const damp = 2 * (swinging ? F.damping : crawling ? HERO_MOVES.crawl.settle : mix(sharp ? Math.max(F.damping, SHARP_SETTLE) : F.damping, GAIT_SETTLE, gait)) * stiff * (FAR_JOINT.test(name) ? 1 + 0.7 * flowing : 1);
@@ -6777,8 +6802,8 @@ function updateSpiderManVisuals(ent, dt, active) {
   }
   ent.swingUp.lerp(_axis, 1 - Math.exp(-dt * 2.5)).normalize();
   pelvisOffset(ent, _pelvisWant);
-  // (climbing his web, each pull heaves him a little up it)
-  if (climbSnap > 0) _pelvisWant.addScaledVector(webLine(ent, _axis, 1), HERO_MOVES.climb.heave * climbAt(web).heave * web.climbShare);
+  // (zipping up his web, he sinks on it a little as he takes hold, and is thrown up ahead of its coming in)
+  if (surgeSnap > 0) _pelvisWant.addScaledVector(webLine(ent, _axis, 1), HERO_MOVES.surge.heave * surgeAt(web).heave * web.surgeShare);
   ent.pelvisOffset.lerp(_pelvisWant, 1 - Math.exp(-dt * 12));
   _pelvis.copy(ent.position).add(ent.pelvisOffset);
   // (crawling, he shifts his weight over towards the hand that's reaching)
@@ -6833,7 +6858,7 @@ function updateSpiderManVisuals(ent, dt, active) {
   const sling = ent.sling;
   const brake = ent.brake;
   const twin = active && (sling.phase !== 'none' || brake.time >= 0); // a web from each hand, laid here
-  let from = null, to = null, fray = 0, normal = web.normal, climbing = 0;
+  let from = null, to = null, fray = 0, normal = web.normal, surging = 0;
   if (active && brake.time >= 0 && sling.phase === 'none') {
     // Braking a landing: a web from each hand to the floor behind him, out in a blink, then stuck
     const out = Math.min(1, brake.time / 0.05);
@@ -6853,17 +6878,15 @@ function updateSpiderManVisuals(ent, dt, active) {
     }
   } else if (active && web.phase !== 'none') {
     from = model.hands[web.side > 0 ? 0 : 1];
-    // Climbing it, the web runs down through his hands: to the one whose turn it is (hauling on it, then holding it
-    // at his chest) and on to the other, gripping it below, until that one lets go for its own reach; as it gets
-    // there, up the web, the web's end runs up into it and the turn changes hands
-    climbing = web.phase === 'attached' && !web.double ? web.climbShare : 0;
-    if (climbing > 0) {
-      const at = climbAt(web);
-      const lead = model.hands[at.side > 0 ? 0 : 1], other = model.hands[at.side > 0 ? 1 : 0];
-      _climbTop.lerpVectors(lead, other, smoothstep01((at.next - 0.4) / 0.6));
-      _climbLow.lerpVectors(other, lead, at.pull);
-      from = _climbTop.lerp(from, 1 - climbing);
-      _climbLow.lerp(from, 1 - climbing);
+    // Zipping up it, the web runs down through his hands: to the upper one and on to the other, then past his hip through the one
+    // he keeps on it as he flies; as the other gets up it again, the web's end runs up into that one
+    surging = web.phase === 'attached' && !web.double ? web.surgeShare : 0;
+    if (surging > 0) {
+      const at = surgeAt(web), hand = (side) => model.hands[side > 0 ? 0 : 1];
+      _strandTop.lerpVectors(hand(at.side), hand(-at.next), at.fly).lerp(hand(at.next), smoothstep01((at.reach - 0.4) / 0.6));
+      _strandLow.lerpVectors(hand(-at.side), hand(-at.next), at.fly);
+      from = _strandTop.lerp(from, 1 - surging);
+      _strandLow.lerp(from, 1 - surging);
     }
     const t = webShown(web, web.distance);
     if (t >= 1) {
@@ -6886,7 +6909,7 @@ function updateSpiderManVisuals(ent, dt, active) {
   }
   if (to) {
     const swung = web.phase !== 'none';
-    layStrand(strand, from, to, fray, normal, swung && climbing <= 0 ? webHang(ent, from.distanceTo(to)) : 0, swung ? webShake(ent) : 0);
+    layStrand(strand, from, to, fray, normal, swung && surging <= 0 ? webHang(ent, from.distanceTo(to)) : 0, swung ? webShake(ent) : 0);
     if (swung && fray > 0) { const L = ent.body.loosed; L.time = 0; L.from.copy(from); L.to.copy(to); L.normal.copy(normal); L.speed.copy(ent.velocity).multiplyScalar(0.6); }
   } else if (!twin && active && ent.body.idle <= 0.25 && ent.body.loosed.time < WEB_LOOSED) {
     // Let go of, the web springs back towards the wall, and hangs as it goes
@@ -6894,8 +6917,8 @@ function updateSpiderManVisuals(ent, dt, active) {
     L.time += dt;
     const u = Math.min(1, L.time / WEB_LOOSED);
     L.from.addScaledVector(L.speed, dt * (1 - u));
-    _climbTop.lerpVectors(L.from, L.to, 0.97 * u * u);
-    layStrand(strand, _climbTop, L.to, 1, L.normal, 2.2 * Math.sin(Math.PI * Math.min(1, u * 0.9)), 0.25 * (1 - u) * Math.cos(L.time * 40));
+    _strandTop.lerpVectors(L.from, L.to, 0.97 * u * u);
+    layStrand(strand, _strandTop, L.to, 1, L.normal, 2.2 * Math.sin(Math.PI * Math.min(1, u * 0.9)), 0.25 * (1 - u) * Math.cos(L.time * 40));
   } else if (!twin) {
     strand.position.set(0, -500, 0);
   }
@@ -6903,13 +6926,19 @@ function updateSpiderManVisuals(ent, dt, active) {
   webs.strand3.position.set(0, -500, 0);
   if (twin) {
     // (the slingshot's or the brake's, laid above)
-  } else if (active && secondStrand(ent, model.hands, _climbLow, _climbTop)) {
+  } else if (active && secondStrand(ent, model.hands, _strandLow, _strandTop)) {
     const S = ent.second, k = S.time - REDIRECT_TIGHT;
-    if (S.gone > 0) layStrand(webs.strand2, _climbLow, _climbTop, 1, S.firstNormal, 2.2 * Math.sin(Math.PI * Math.min(1, S.gone * 1.2)));
-    else layStrand(webs.strand2, _climbLow, _climbTop, k > 0 && !S.bent ? 1 : 0, S.normal, 0, k > 0 ? 0.16 * Math.exp(-k * 6) * Math.cos(k * 46) : 0);
-    if (S.bent) layStrand(webs.strand3, _climbTop, S.anchor, 1, S.normal);
-  } else if (climbing > 0 && to) {
-    layStrand(webs.strand2, _climbLow, _climbTop, 0, web.normal);
+    if (S.gone > 0) layStrand(webs.strand2, _strandLow, _strandTop, 1, S.firstNormal, 2.2 * Math.sin(Math.PI * Math.min(1, S.gone * 1.2)));
+    else layStrand(webs.strand2, _strandLow, _strandTop, k > 0 && !S.bent ? 1 : 0, S.normal, 0, k > 0 ? 0.16 * Math.exp(-k * 6) * Math.cos(k * 46) : 0);
+    if (S.bent) layStrand(webs.strand3, _strandTop, S.anchor, 1, S.normal);
+  } else if (surging > 0 && to) {
+    layStrand(webs.strand2, _strandLow, _strandTop, 0, web.normal);
+    // (and what he's hauled in runs on down past him, on the line it was on, till he's done with it)
+    const tail = Math.min(TAIL_MOST, web.surgeTail) * smoothstep01(web.surgeShare);
+    if (tail > 0.05) {
+      _tailEnd.subVectors(_strandLow, web.anchor).normalize().multiplyScalar(tail).addScaledVector(ent.velocity, -0.006 * tail).add(_strandLow);
+      layStrand(webs.strand3, _strandLow, _tailEnd, 0, web.normal, tail * 0.06);
+    }
   } else if (to && web.phase !== 'none' && ent.armAim.second >= 1) {
     // (held in both hands, it runs down through the first to the second)
     layStrand(webs.strand2, model.hands[web.side > 0 ? 1 : 0], from, 0, web.normal);

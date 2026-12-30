@@ -390,16 +390,14 @@ low, he hauls the web down in front of his body instead of swinging the arm out 
 hangs in line with it, so he leans over sideways to a web stuck to a building off to one side (`feel.webLean`: 1 all
 the way, as it is; less and his body keeps nearer the line of his arc, his arm going out to the web instead).
 
-A swing whose arc, as thrown, would take him into the street or a roof has its web taken in over the way down (that
-was always so, and it's all the physics there is to it). He's now seen doing it: he climbs the web hand over hand,
-three poses taken in turn by each hand (reaching up it, partway through the pull with that elbow well bent so his
-hand comes straight down the web, then hauled on it; he looks up the web the whole way, back arched and legs swept
-back behind him in one long bow that's held, the legs only trading places a little), the web running
-down through both hands, each pull heaving him a little up it. He climbs while the web is still coming in and he's
-still on his way down, sees out the pair of hands he's on, and goes back to riding the swing. When it's worth a
-climb, its pace, how each hand's turn is shared between pull and reach, the heave, how far his body tips over to a
-web off to one side while he climbs (its own `sideLean`, in place of `feel.webLean`) and how quickly he goes into it
-are `HERO_MOVES.climb`; the poses are `swingClimbReach`, `swingClimbMid` and `swingClimbPull`, and all of it is a move in
+A swing whose arc, as thrown, would take him into the street or a roof has its web taken in over the way down. Anyone
+else would climb it hand over hand; he zips up it, two or three times on the same web. Each time he catches it high up,
+gathers on it with his knees up, yanks it down past his hips with both arms and flies on along it, legs shot straight
+behind him, then throws the other hand up to catch it again. The web really comes in like that, by bursts (`surgeUp`,
+`surgeIn`), the first yank the biggest, and hauled in while he swings on it it swings him a little faster; what he's
+hauled in hangs on down past him, and each yank is heard. About to scrape the street anyway, it comes in evenly on top.
+When it's worth doing, how many, how long each takes and what of it goes on gathering, flying and catching, and the rest
+are `HERO_MOVES.surge`; the poses are `swingSurgeReach`, `swingSurgeCoil` and `swingSurgeFly`, and all of it is a move in
 `pose-editor.html`.
 
 There's also rooftop landings, tricks between webs, a zip that goes from a reaching pose to a hauled-through one (two
