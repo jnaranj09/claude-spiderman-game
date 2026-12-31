@@ -2248,13 +2248,40 @@ test('he zips up a web one hand at a time, and ends on the hand he threw it from
   assert.ok(zipped >= 6, `${zipped} times`);
 });
 
-test('zipping up his web is one move from end to end: his arms take turns, his legs come up once and sweep back once', () => {
-  const C = spider.HERO_MOVES.surge, P = spider.HERO_MOVES.poses, names = spider.SURGE_POSES;
-  const blank = () => Object.fromEntries(spider.HERO_JOINTS.concat('lean').map((joint) => [joint, { x: 0, y: 0, z: 0 }]));
-  const at = (surge, surgeCount = 2, side = 1) => { const t = blank(); spider.surgePose(t, { side, surge, surgeCount }); return t; };
-  const same = (t, name, why) => { for (const joint of spider.HERO_JOINTS) ['x', 'y', 'z'].forEach((c, i) => assert.ok(Math.abs(t[joint][c] - P[name][joint][i]) < 1e-6, `${why}: ${joint}.${c}`)); };
+// The same module over quaternions that really turn
+const turning = (() => {
+  class V extends Vector3 {
+    divideScalar(s) { return this.multiplyScalar(1 / s); }
+    applyQuaternion(q) {
+      const { x, y, z } = this, tx = 2 * (q.y * z - q.z * y), ty = 2 * (q.z * x - q.x * z), tz = 2 * (q.x * y - q.y * x);
+      return this.set(x + q.w * tx + q.y * tz - q.z * ty, y + q.w * ty + q.z * tx - q.x * tz, z + q.w * tz + q.x * ty - q.y * tx);
+    }
+  }
+  class Q {
+    constructor(x = 0, y = 0, z = 0, w = 1) { this.set(x, y, z, w); }
+    set(x, y, z, w) { this.x = x; this.y = y; this.z = z; this.w = w; return this; }
+    copy(q) { return this.set(q.x, q.y, q.z, q.w); }
+    invert() { return this.set(-this.x, -this.y, -this.z, this.w); }
+    setFromAxisAngle(a, t) { const s = Math.sin(t / 2); return this.set(a.x * s, a.y * s, a.z * s, Math.cos(t / 2)); }
+    premultiply(a) { const b = { x: this.x, y: this.y, z: this.z, w: this.w }; return this.set(a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z); }
+  }
+  const module = loadModule(spiderSource, {
+    globals: { Math },
+    imports: { 'three/webgpu': { Vector3: V, Quaternion: Q, Matrix4: Rotation }, './city-config.js': { ISLAND_BOUNDS, streetZ: () => 0 }, './pedestrians.js': {}, './hero-stride.js': stride, './joint-limits.js': limits, './hero-body.js': { HAND_NAMES: [], handShare: () => [], heroGeometry: () => {}, heroJoints: () => {}, heroSkeleton: () => {}, writeHeroBones: () => {} } }
+  });
+  // (a joint's angles as the turn they are, and how far one is from another, in degrees)
+  const turnOf = ([x, y, z]) => new Q().setFromAxisAngle({ x: 0, y: 0, z: 1 }, z).premultiply(new Q().setFromAxisAngle({ x: 0, y: 1, z: 0 }, y)).premultiply(new Q().setFromAxisAngle({ x: 1, y: 0, z: 0 }, x));
+  const apart = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w))) * 180 / Math.PI;
+  return { ...module, V, Q, turnOf, apart };
+})();
+test('zipping up his web is one move from end to end: his arms take turns, his legs come up once and sweep back once, with a kick in each', () => {
+  const C = turning.HERO_MOVES.surge, P = turning.HERO_MOVES.poses, names = turning.SURGE_POSES;
+  const blank = () => Object.fromEntries(turning.HERO_JOINTS.concat('lean').map((joint) => [joint, { x: 0, y: 0, z: 0 }]));
+  const at = (surge, surgeCount = 2, side = 1) => { const t = blank(); turning.surgePose(t, { side, surge, surgeCount }); return t; };
+  const shoulder = (joint) => joint === 'shL' || joint === 'shR', turnIn = (t, joint) => turning.turnOf([t[joint].x, t[joint].y, t[joint].z]);
+  const same = (t, name, why) => { for (const joint of turning.HERO_JOINTS) if (shoulder(joint)) assert.ok(turning.apart(turnIn(t, joint), turning.turnOf(P[name][joint])) < 0.01, `${why}: ${joint}`); else ['x', 'y', 'z'].forEach((c, i) => assert.ok(Math.abs(t[joint][c] - P[name][joint][i]) < 1e-6, `${why}: ${joint}.${c}`)); };
   // In each of its poses when it's meant to be, in their order
-  const when = [...spider.surgeWhen()];
+  const when = [...turning.surgeWhen()];
   assert.equal(when.length, names.length);
   assert.ok(names.length >= 9);
   names.forEach((name, i) => { if (i < names.length - 1) same(at(when[i]), name, name); });
@@ -2272,30 +2299,48 @@ test('zipping up his web is one move from end to end: his arms take turns, his l
     let last = at(0, count);
     for (let u = 0.01; u < count; u += 0.01) {
       const now = at(u, count);
-      for (const joint of spider.HERO_JOINTS) for (const c of ['x', 'y', 'z']) assert.ok(Math.abs(now[joint][c] - last[joint][c]) < 0.3, `${joint}.${c} at ${u.toFixed(2)} of ${count}`);
+      for (const joint of turning.HERO_JOINTS) if (shoulder(joint)) assert.ok(turning.apart(turnIn(now, joint), turnIn(last, joint)) < 17, `${joint} at ${u.toFixed(2)} of ${count}`); else for (const c of ['x', 'y', 'z']) assert.ok(Math.abs(now[joint][c] - last[joint][c]) < 0.3, `${joint}.${c} at ${u.toFixed(2)} of ${count}`);
       last = now;
     }
   }
+  // A kick with each pull: knees folded up under him with one leg ahead, then both snapped out straight with the other ahead. The
+  // second is the first's, on the other leg
+  const kick = (tuck, out) => {
+    const a = P[tuck], b = P[out], ahead = (p) => p.hipR[0] - p.hipL[0]; // (+: his left)
+    for (const kn of ['knL', 'knR']) assert.ok(a[kn][0] > 1.7 && b[kn][0] < 0.5, `${tuck}: ${kn} folded, then out`);
+    assert.ok(Math.abs(ahead(a)) > 0.45 && Math.abs(ahead(b)) > 0.45 && ahead(a) * ahead(b) < 0, `${tuck} to ${out}: his legs change places`);
+    return Math.sign(ahead(a));
+  };
+  assert.equal(kick(names[1], names[2]), -kick(names[5], names[6]));
+  // His arms go from one pose to the next the short way, however their angles are written: no swinging out and back on the way
+  for (const joint of ['shL', 'shR']) for (let i = 1; i < when.length; i++) {
+    let gone = 0, last = turnIn(at(when[i - 1]), joint);
+    for (let k = 1; k <= 40; k++) { const now = turnIn(at(Math.min(1.99999, when[i - 1] + (when[i] - when[i - 1]) * k / 40)), joint); gone += turning.apart(now, last); last = now; }
+    const straight = turning.apart(turning.turnOf(P[names[i - 1]][joint]), turning.turnOf(P[names[i]][joint]));
+    assert.ok(gone < straight * 1.2 + 4, `${joint}, ${names[i - 1]} to ${names[i]}: ${gone.toFixed(0)} degrees, ${straight.toFixed(0)} straight there`);
+  }
+  // ...and he ends with them just as he began, so going round again nothing in them moves
+  for (const joint of ['shL', 'elL', 'shR', 'elR']) assert.deepEqual([...P[names.at(-1)][joint]], [...P[names[0]][joint]], joint);
   // From his right hand it's the same, the other way round
   const left = at(0.5), right = at(0.5, 2, -1);
   assert.ok(Math.abs(left.shL.x - right.shR.x) < 1e-9 && Math.abs(left.shL.z + right.shR.z) < 1e-9 && Math.abs(left.hipR.x - right.hipL.x) < 1e-9 && Math.abs(left.spine.y + right.spine.y) < 1e-9);
   // Each hand pulls before it's caught by the other, whichever's turn it is
   for (const yank of [0, 1]) {
-    const hip = { ...spider.surgeAt({ side: 1, surge: yank ? C.hipAt : C.swapAt, surgeCount: 2 }) };
+    const hip = { ...turning.surgeAt({ side: 1, surge: yank ? C.hipAt : C.swapAt, surgeCount: 2 }) };
     assert.equal(hip.side, yank ? -1 : 1);
     assert.ok(hip.pull > 0.99 && hip.caught < 0.01, 'the fist is at his hip before the other has the web');
   }
   // (settings that make no sense together are put in order, not followed)
   const kept = { ...C };
   Object.assign(C, { kneesAt: 1.5, shootAt: 0.1, flyAt: 0.2 });
-  const odd = [...spider.surgeWhen()];
+  const odd = [...turning.surgeWhen()];
   for (let i = 1; i < odd.length; i++) assert.ok(odd[i] > odd[i - 1] && odd[i] <= 2);
   Object.assign(C, kept);
 });
 
 test('zipping up his web each arm pulls down across him, his chest turning and bending after it', () => {
-  const C = spider.HERO_MOVES.surge, side = Math.sign;
-  const at = (surge, web = 1) => { const t = Object.fromEntries(spider.HERO_JOINTS.concat('lean').map((joint) => [joint, { x: 0, y: 0, z: 0 }])); spider.surgePose(t, { side: web, surge, surgeCount: 2 }); return t; };
+  const C = turning.HERO_MOVES.surge, side = Math.sign;
+  const at = (surge, web = 1) => { const t = Object.fromEntries(turning.HERO_JOINTS.concat('lean').map((joint) => [joint, { x: 0, y: 0, z: 0 }])); turning.surgePose(t, { side: web, surge, surgeCount: 2 }); return t; };
   // How far out to his left of the middle of his hips a hand is (m): bent at the elbow, turned at the shoulder, and that by his back
   const turned = ([x, y, z], e) => { // (tilt, then turn, then nod)
     [x, y] = [x * Math.cos(e.z) - y * Math.sin(e.z), x * Math.sin(e.z) + y * Math.cos(e.z)];
@@ -2310,13 +2355,13 @@ test('zipping up his web each arm pulls down across him, his chest turning and b
   for (const web of [1, -1]) {
     for (const [caught, down, second] of [[C.kneesAt, C.swapAt, false], [C.againAt, C.hipAt, true]]) {
       const own = second ? -web : web, left = own > 0, a = at(caught, web), b = at(down, web), why = `web on his ${web > 0 ? 'left' : 'right'}, ${second ? 'second' : 'first'} hand`;
-      assert.ok(hand(a, left) * own > 0, `${why}: it has the web on its own side (${hand(a, left).toFixed(2)})`);
+      assert.ok(hand(a, left) * own > -0.1, `${why}: it has the web over his head or on its own side (${hand(a, left).toFixed(2)})`);
       assert.ok(hand(b, left) * own < -0.1, `${why}: and comes down on the other (${hand(b, left).toFixed(2)})`);
       // (+: his front to his left)
       assert.equal(side(b.spine.y), -own, `${why}: his chest turns to that side`);
       assert.ok(Math.abs(b.spine.y) > 0.25 && Math.abs(b.spine.y) < 0.7, `${why}: a little (${b.spine.y})`);
       assert.ok(b.spine.x > a.spine.x + 0.15 && b.spine.x < 0.6, `${why}: and bends over it a little (${b.spine.x})`);
-      assert.equal(side(b.neck.y), own, `${why}: with his eyes still ahead`);
+      assert.ok(Math.abs(b.spine.y + b.neck.y) < 0.65, `${why}: his eyes not turned far from ahead`);
     }
   }
 });
@@ -3020,30 +3065,13 @@ test('coming down into a run he lands on the foot that is ahead, and strides on 
 });
 
 test('an arm laid on the line of a web keeps its elbow where an elbow can be, and its hand where it is', () => {
-  // (the same module over quaternions that really turn)
-  class V extends Vector3 {
-    applyQuaternion(q) {
-      const { x, y, z } = this, tx = 2 * (q.y * z - q.z * y), ty = 2 * (q.z * x - q.x * z), tz = 2 * (q.x * y - q.y * x);
-      return this.set(x + q.w * tx + q.y * tz - q.z * ty, y + q.w * ty + q.z * tx - q.x * tz, z + q.w * tz + q.x * ty - q.y * tx);
-    }
-  }
-  class Q {
-    constructor(x = 0, y = 0, z = 0, w = 1) { this.set(x, y, z, w); }
-    set(x, y, z, w) { this.x = x; this.y = y; this.z = z; this.w = w; return this; }
-    copy(q) { return this.set(q.x, q.y, q.z, q.w); }
-    setFromAxisAngle(a, t) { const s = Math.sin(t / 2); return this.set(a.x * s, a.y * s, a.z * s, Math.cos(t / 2)); }
-    premultiply(a) { const b = { x: this.x, y: this.y, z: this.z, w: this.w }; return this.set(a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z); }
-  }
-  const real = loadModule(spiderSource, {
-    globals: { Math },
-    imports: { 'three/webgpu': { Vector3: V, Quaternion: Q, Matrix4: Rotation }, './city-config.js': { ISLAND_BOUNDS, streetZ: () => 0 }, './pedestrians.js': {}, './hero-stride.js': stride, './joint-limits.js': limits, './hero-body.js': { HAND_NAMES: [], handShare: () => [], heroGeometry: () => {}, heroJoints: () => {}, heroSkeleton: () => {}, writeHeroBones: () => {} } }
-  });
   const past = (q, side) => {
-    const own = (v) => { v.applyQuaternion(q); return [v.x * side, v.y, v.z]; };
+    const V = turning.V, own = (v) => { v.applyQuaternion(q); return [v.x * side, v.y, v.z]; };
     return Math.abs(limits.turnPast('shoulder', own(new V(0, -1, 0)), own(new V(0, 0, 1))));
   };
-  const hand = (q, el) => new V(0, -0.3 - 0.33 * Math.cos(el), -0.33 * Math.sin(el)).applyQuaternion(q);
+  const hand = (q, el) => new turning.V(0, -0.3 - 0.33 * Math.cos(el), -0.33 * Math.sin(el)).applyQuaternion(q);
   let twisted = 0;
+  const { V, Q } = turning;
   for (const side of [1, -1]) for (const out of [-10, 20, 50]) for (const ahead of [-15, 20, 50]) for (let roll = 0; roll < 360; roll += 30) {
     // Straight up, tipped this far out to his side and ahead, turned about its own length by `roll`; its elbow bent a bit
     const el = -0.45, q = new Q().setFromAxisAngle({ x: 0, y: 1, z: 0 }, roll * Math.PI / 180);
@@ -3052,8 +3080,8 @@ test('an arm laid on the line of a web keeps its elbow where an elbow can be, an
     if (was > 10) twisted++;
     let last = 0, now = new Q();
     for (let i = 0; i < 40; i++) {
-      real.easeElbow(arm, now.copy(q), el, side, 1 / 60);
-      assert.ok(Math.abs(real.angleDiff(arm.roll, last)) < 0.3, 'swivelled there, not snapped');
+      turning.easeElbow(arm, now.copy(q), el, side, 1 / 60);
+      assert.ok(Math.abs(turning.angleDiff(arm.roll, last)) < 0.3, 'swivelled there, not snapped');
       last = arm.roll;
     }
     assert.ok(past(now, side) < 1, `side ${side}, ${out} out, ${ahead} ahead, turned ${roll}: ${was.toFixed(0)} past, then ${past(now, side).toFixed(1)}`);

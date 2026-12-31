@@ -824,13 +824,15 @@ function surgeAt(web) {
   _surgeAt.side = second ? -own : own;
   _surgeAt.pull = smoothstep01((u - from) / Math.max(0.05, to - from));
   _surgeAt.reach = smoothstep01((u - 1 + up) / up);
-  _surgeAt.caught = smoothstep01((_surgeAt.reach - 0.25) / 0.4);
+  // (closing on it over most of that, not snatched onto it from where its pose has it)
+  _surgeAt.caught = smoothstep01((u - 1 + up) / (up * 0.8));
   _surgeAt.grip = 1 - smoothstep01((_surgeAt.reach - 0.6) / 0.35);
   _surgeAt.heave = surgeIn(u, second) - u;
   return _surgeAt;
 }
 // The poses he goes through in it, and when (in yanks: a yank with each hand is 0 to 2). It's one move from end to end, not one
-// done twice over: his arms take turns, but his legs come up ahead of him once and sweep back under him once
+// done twice over: his arms take turns, but his legs come up ahead of him once and sweep back under him once. In each pull they fold up,
+// one ahead of the other, change places and snap out straight: ahead of him in the first, behind him in the second, on the other leg
 const SURGE_POSES = ['swingSurgeCaught', 'swingSurgeKnees', 'swingSurgeShoot', 'swingSurgeSwap', 'swingSurgeAgain', 'swingSurgeHaul', 'swingSurgeHip', 'swingSurgeFly', 'swingSurgeRide'];
 const SURGE_WHEN = ['', 'kneesAt', 'shootAt', 'swapAt', 'againAt', 'haulAt', 'hipAt', 'flyAt', ''];
 const _surgeWhen = SURGE_POSES.map(() => 0);
@@ -4174,35 +4176,35 @@ const HERO_MOVES = {
       hipL: [-2.25, 0, 0.35], knL: [0.95, 0, 0], ftL: [0.2, 0, 0], hipR: [-1.9, 0, -0.7], knR: [2.3, 0, 0], ftR: [0.5, 0, 0] },
     // Zipping up his own web, when it has to come in for the swing to clear the street (see surgeUp): one move, a yank with each
     // hand, here for a web thrown from his left. He catches it, long under it by that hand...
-    swingSurgeCaught: { spine: [-0.12, -0.22, 0.12], neck: [-0.4, 0.14, -0.06], shL: [-2.98, -0.1, 0.06], elL: [-0.08, 0, 0], shR: [0.1, 0, -0.35], elR: [-0.35, 0, 0],
-      hipL: [-0.6, 0, 0.12], knL: [0.9, 0, 0], ftL: [0.7, 0, 0], hipR: [-0.85, 0, -0.14], knR: [1.25, 0, 0], ftR: [0.65, 0, 0], lean: [-0.1, 0, 0] },
-    // ...lies back from it as his knees come up...
-    swingSurgeKnees: { spine: [0.1, -0.2, 0.1], neck: [-0.45, 0.12, -0.05], shL: [-2.95, -0.1, 0.06], elL: [-0.15, 0, 0], shR: [0.5, 0, -0.38], elR: [-0.7, 0, 0],
-      hipL: [-1.55, 0, 0.12], knL: [1.6, 0, 0], ftL: [0.6, 0, 0], hipR: [-1.9, 0, -0.14], knR: [1.85, 0, 0], ftR: [0.5, 0, 0], lean: [-0.32, 0, 0] },
-    // ...that elbow folds, fist at his chin, and his legs shoot out ahead of him, the other elbow drawn back...
-    swingSurgeShoot: { spine: [0.24, -0.3, 0.08], neck: [-0.56, 0.2, -0.04], shL: [-1.5, -0.6, -0.05], elL: [-1.9, 0, 0], shR: [0.6, 0.1, -0.46], elR: [-1.5, 0, 0],
+    swingSurgeCaught: { spine: [-0.12, -0.22, 0.12], neck: [-0.4, 0.14, -0.06], shL: [-3.2027, 0.2979, 0.6435], elL: [-0.08, 0, 0], shR: [0.1832, -0.569, -0.4192], elR: [-0.35, 0, 0],
+      hipL: [-0.6, 0, 0.12], knL: [0.9, 0, 0], ftL: [0.7, 0, 0], hipR: [-0.85, 0, -0.14], knR: [1.25, 0, 0], ftR: [0.65, 0, 0], lean: [-0.0524, 0.0175, 0] },
+    // ...lies back from it as his knees come up, that side's ahead...
+    swingSurgeKnees: { spine: [0.1, -0.5236, 0.1], neck: [-0.45, 0.12, -0.05], shL: [-2.8928, -0.0778, 0.6831], elL: [-0.15, 0, 0], shR: [0.3253, -0.219, -0.6825], elR: [-0.7, 0, 0],
+      hipL: [-2.1731, -0.1887, 0.4601], knL: [2.0135, 0, 0], ftL: [0.6, 0, 0], hipR: [-1.5038, -0.1642, -0.2776], knR: [1.85, 0, 0], ftR: [0.5, 0, 0], lean: [-0.32, 0, 0] },
+    // ...that elbow folds, fist at his chin, and his legs change places and shoot out ahead of him, the other elbow drawn back...
+    swingSurgeShoot: { spine: [0.3142, -0.4538, 0.08], neck: [0.2269, -0.0873, -0.04], shL: [-1.1326, -0.5857, 0.2522], elL: [-1.9199, 0, 0], shR: [0.6603, 0.2188, -0.4696], elR: [-0.8727, 0, 0],
       hipL: [-1.35, 0, 0.1], knL: [0.25, 0, 0], ftL: [0.75, 0, 0], hipR: [-1.9, 0, -0.12], knR: [0.35, 0, 0], ftR: [0.6, 0, 0], lean: [-0.3, 0, 0] },
     // ...his chest comes up past it, that fist driven down across him to the other hip, his chest turned after it and bent over it a
     // little, eyes still ahead; the other hand up by his ear, one leg still out ahead...
-    swingSurgeSwap: { spine: [0.34, -0.45, 0.12], neck: [-0.72, 0.35, -0.08], shL: [-0.7, -0.95, -0.1], elL: [-0.8, 0, 0], shR: [-1.45, 0.05, -0.36], elR: [-2.05, 0, 0],
+    swingSurgeSwap: { spine: [0.34, -0.45, 0.12], neck: [-0.72, 0.35, -0.08], shL: [-0.7, -0.95, -0.1], elL: [-0.8, 0, 0], shR: [-1.4297, 0.0364, -0.821], elR: [-2.05, 0, 0],
       hipL: [-0.65, 0, 0.1], knL: [0.55, 0, 0], ftL: [0.8, 0, 0], hipR: [-1.5, 0, -0.1], knR: [0.3, 0, 0], ftR: [0.6, 0, 0], lean: [-0.12, 0, 0] },
     // ...which goes up with him as he unwinds, and catches it further up, and he's long under it again...
-    swingSurgeAgain: { spine: [-0.1, 0.24, -0.1], neck: [-0.55, -0.12, 0.05], shL: [0, -0.35, 0.1], elL: [-0.6, 0, 0], shR: [-2.95, 0.1, -0.06], elR: [-0.1, 0, 0],
+    swingSurgeAgain: { spine: [-0.1, 0.24, -0.1], neck: [-0.55, -0.12, 0.05], shL: [0, -0.35, 0.1], elL: [-0.6, 0, 0], shR: [-4.0233, 1.3524, 1.0774], elR: [-0.1, 0, 0],
       hipL: [-0.1, 0, 0.08], knL: [0.6, 0, 0], ftL: [0.85, 0, 0], hipR: [-1.15, 0, -0.1], knR: [0.85, 0, 0], ftR: [0.65, 0, 0], lean: [-0.04, 0, 0] },
-    // ...and that one yanks in its turn, fist at his shoulder, his legs going by under him, one bent ahead and one behind...
-    swingSurgeHaul: { spine: [0.22, 0.32, -0.08], neck: [-0.66, -0.22, 0.04], shL: [0.6, -0.1, 0.46], elL: [-1.5, 0, 0], shR: [-1.5, 0.6, 0.05], elR: [-1.9, 0, 0],
-      hipL: [0.2, 0, 0.08], knL: [0.8, 0, 0], ftL: [0.85, 0, 0], hipR: [-0.8, 0, -0.1], knR: [1.2, 0, 0], ftR: [0.65, 0, 0], lean: [0.05, 0, 0] },
-    // ...down across him to the other hip in its turn, chest turned and bent after it, the first cocked by his ear, legs nearly all
-    // the way back...
-    swingSurgeHip: { spine: [0.3, 0.45, -0.12], neck: [-0.8, -0.35, 0.08], shL: [-1.35, -0.05, 0.4], elL: [-2.15, 0, 0], shR: [-0.7, 0.95, 0.1], elR: [-0.8, 0, 0],
-      hipL: [0.38, 0, 0.1], knL: [0.75, 0, 0], ftL: [0.85, 0, 0], hipR: [-0.2, 0, -0.1], knR: [0.75, 0, 0], ftR: [0.8, 0, 0], lean: [0.14, 0, 0] },
+    // ...and that one yanks in its turn, fist at his shoulder, his legs folded up under him as they go by, that side's ahead...
+    swingSurgeHaul: { spine: [0.22, 0.32, -0.08], neck: [-0.66, -0.22, 0.04], shL: [0.6, -0.1, 0.46], elL: [-1.5, 0, 0], shR: [-1.546, 1.0631, 0.085], elR: [-1.9, 0, 0],
+      hipL: [0.42, 0, 0.08], knL: [1.85, 0, 0], ftL: [0.85, 0, 0], hipR: [-0.1906, -0.1474, -0.3613], knR: [2, 0, 0], ftR: [0.65, 0, 0], lean: [0.05, 0, 0] },
+    // ...down across him to the other hip in its turn, chest turned and bent after it, the first cocked by his ear, his
+    // legs changing places again and kicked out straight behind him...
+    swingSurgeHip: { spine: [0.3316, 0.45, -0.12], neck: [-0.2269, 0.1222, 0.08], shL: [-1.35, -0.05, 0.4], elL: [-2.15, 0, 0], shR: [-0.7, 0.95, 0.1], elR: [-0.8, 0, 0],
+      hipL: [0.04, 0, 0.1], knL: [0.35, 0, 0], ftL: [0.85, 0, 0], hipR: [0.6032, -0.0416, 0.0021], knR: [0.25, 0, 0], ftR: [0.8, 0, 0], lean: [0.14, 0, 0] },
     // ...and thrown up it: that arm punched up ahead of him where it'll catch it, the other coming away down his side, his back
     // arched between them and his heels flying up after him...
-    swingSurgeFly: { spine: [-0.3, -0.2, 0.1], neck: [-0.6, 0.16, -0.06], shL: [-2.75, -0.1, 0.05], elL: [-0.05, 0, 0], shR: [0.05, 0.35, -0.1], elR: [-0.35, 0, 0],
-      hipL: [0.34, 0, 0.12], knL: [1.15, 0, 0], ftL: [0.85, 0, 0], hipR: [0.42, 0, -0.12], knR: [0.75, 0, 0], ftR: [0.85, 0, 0], lean: [0.25, 0, 0] },
-    // ...till it has it again, and he rides on long under it
-    swingSurgeRide: { spine: [-0.24, -0.22, 0.1], neck: [-0.55, 0.14, -0.06], shL: [-2.95, -0.1, 0.06], elL: [-0.1, 0, 0], shR: [0.45, 0, -0.28], elR: [-0.25, 0, 0],
-      hipL: [0.24, 0, 0.12], knL: [0.95, 0, 0], ftL: [0.85, 0, 0], hipR: [0.32, 0, -0.12], knR: [0.6, 0, 0], ftR: [0.85, 0, 0], lean: [0.12, 0, 0] },
+    swingSurgeFly: { spine: [-0.3, -0.2, 0.1], neck: [-0.6, 0.16, -0.06], shL: [-4.4478, -1.872, -1.4013], elL: [-0.576, 0, 0], shR: [0.05, 0.35, -0.1], elR: [-0.35, 0, 0],
+      hipL: [-0.1076, 0.3509, 0.2427], knL: [1.2106, 0, 0], ftL: [0.85, 0, 0], hipR: [0.6807, 0, -0.12], knR: [0.75, 0, 0], ftR: [0.85, 0, 0], lean: [0.25, 0, 0] },
+    // ...till it has it again, and he rides on long under it (his arms just as he began)
+    swingSurgeRide: { spine: [-0.24, -0.22, 0.1], neck: [-0.55, 0.14, -0.06], shL: [-3.2027, 0.2979, 0.6435], elL: [-0.08, 0, 0], shR: [0.1832, -0.569, -0.4192], elR: [-0.35, 0, 0],
+      hipL: [0.24, 0, 0.12], knL: [0.95, 0, 0], ftL: [0.85, 0, 0], hipR: [0.8035, 0.1488, -0.1213], knR: [0.8072, 0, 0], ftR: [0.85, 0, 0], lean: [0.12, 0, 0] },
     // Crawling a wall (see crawlPose): the end of a stride, left hand and right foot furthest on; the other end is
     // its mirror image. Both poses put his palms and his toes on the wall (0.3 m in front of his hips) with elbows,
     // knees and heels clear of it. Climbing and going sideways: a long reach above his head, the other hand low
@@ -4451,6 +4453,13 @@ const _qMixA = new THREE.Quaternion(), _qMixB = new THREE.Quaternion();
 // How he is, zipping up his web (see SURGE_POSES): each joint goes on through the poses in one line, slowing down only where it turns
 // back, instead of coming to rest in every one of them. If he goes on after the first two yanks, from the last but one into the first again
 const _surgeKeys = [], _surgeKeyAt = [];
+const _qSurgeA = new THREE.Quaternion(), _qSurgeB = new THREE.Quaternion();
+const _surgeRate = new THREE.Vector3(), _surgeBefore = new THREE.Vector3(), _surgeAfter = new THREE.Vector3();
+const _keyTurn = { x: 0, y: 0, z: 0 };
+function keyTurn(a, out) {
+  _keyTurn.x = a[0]; _keyTurn.y = a[1]; _keyTurn.z = a[2];
+  return quatOfAngles(out, _keyTurn);
+}
 function surgePose(t, web) {
   const P = HERO_MOVES.poses, when = surgeWhen(), last = SURGE_POSES.length - 1, own = web.side > 0 ? 1 : -1;
   // (done, he's in the last of them until he's back to riding the swing)
@@ -4466,6 +4475,24 @@ function surgePose(t, web) {
   const from = _surgeKeyAt[k], span = _surgeKeyAt[k + 1] - from, at = Math.max(from, Math.min(from + span, u));
   for (const name of JOINTS) {
     const side = name.slice(-1), to = t[own < 0 && (side === 'L' || side === 'R') ? name.slice(0, -1) + (side === 'L' ? 'R' : 'L') : name];
+    if (name === 'shL' || name === 'shR') {
+      // A shoulder goes from one to the next as the turn it is, the short way: the same arm can be written in angles that are nothing
+      // alike, and taken there one by one they'd carry it round by somewhere else, its elbow swinging out and back
+      const turnTo = (i, out) => turnBetween(out, keyTurn(_surgeKeys[i][name], _qSurgeA), keyTurn(_surgeKeys[i + 1][name], _qSurgeB)).divideScalar(_surgeKeyAt[i + 1] - _surgeKeyAt[i]);
+      turnTo(k, _surgeRate);
+      if (k > 0) turnTo(k - 1, _surgeBefore); else _surgeBefore.set(0, 0, 0);
+      if (k + 2 < n) turnTo(k + 1, _surgeAfter); else _surgeAfter.set(0, 0, 0);
+      for (const c of ['x', 'y', 'z']) {
+        const rate = _surgeRate[c], before = _surgeBefore[c], after = _surgeAfter[c];
+        _surgeRate[c] = eased(at, from, from + span, 0, rate * span, before * rate > 0 ? 2 * before * rate / (before + rate) : 0, rate * after > 0 ? 2 * rate * after / (rate + after) : 0);
+      }
+      const angle = _surgeRate.length();
+      keyTurn(_surgeKeys[k][name], _qSurgeA);
+      if (angle > 1e-7) _qSurgeA.premultiply(_qSurgeB.setFromAxisAngle(_surgeRate.divideScalar(angle), angle));
+      anglesOfQuat(to, _qSurgeA);
+      to.y *= own; to.z *= own;
+      continue;
+    }
     for (let c = 0; c < 3; c++) {
       const a = _surgeKeys[k][name][c], b = _surgeKeys[k + 1][name][c], rate = (b - a) / span;
       // (how fast it's going at each of the two: between the rate it came at and the one it goes on at, and still where it turns)
@@ -4882,6 +4909,7 @@ function targetPose(ent, t) {
     addPoseParts(t, P[pair[1]], kick, flow, s);
     if (surge > 0) {
       surgePose(_other, web);
+      easePoseElbow(_other, web.side > 0 ? 1 : -1);
       mixPose(t, _other, smoothstep01(surge));
     }
     if (web.double) {
@@ -5789,16 +5817,26 @@ function elbowPast(q, side, spare) {
   _elbowF[0] = _armTo.x * side; _elbowF[1] = _armTo.y; _elbowF[2] = _armTo.z;
   return turnPast('shoulder', _elbowD, _elbowF, undefined, spare);
 }
-function easeElbow(arm, q, el, side, dt, pose) {
-  const spare = pose ? -Math.abs(elbowPast(quatOfAngles(_qElbow, pose), side, 0)) : ELBOW_SPARE;
+// How far round (rad, about `_elbowAxis`, the line to its hand) an arm has to be for that, `roll` round already
+function elbowRoll(q, el, side, spare, roll = 0) {
   _elbowAxis.set(0, -0.3 - 0.33 * Math.cos(el), -0.33 * Math.sin(el)).normalize().applyQuaternion(q);
-  let roll = arm.roll * Math.exp(-dt * ELBOW_BACK);
   for (let n = 0; n < 3; n++) {
     _qElbow.copy(q).premultiply(_qPart.setFromAxisAngle(_elbowAxis, roll));
     const past = elbowPast(_qElbow, side, spare);
     if (Math.abs(past) < 0.5) break;
     roll += past * RAD * side;
   }
+  return roll;
+}
+// The same for a pose he's yet to go to (`t`'s arm on that side): held to it only once he's there, he could set off for it the
+// wrong way round, half a turn from where his arm is
+function easePoseElbow(t, side) {
+  const sh = t[side > 0 ? 'shL' : 'shR'], roll = elbowRoll(quatOfAngles(_qArmPose, sh), t[side > 0 ? 'elL' : 'elR'].x, side, ELBOW_SPARE);
+  if (roll) anglesOfQuat(sh, _qArmPose.premultiply(_qPart.setFromAxisAngle(_elbowAxis, roll)));
+}
+function easeElbow(arm, q, el, side, dt, pose) {
+  const spare = pose ? -Math.abs(elbowPast(quatOfAngles(_qElbow, pose), side, 0)) : ELBOW_SPARE;
+  const roll = elbowRoll(q, el, side, spare, arm.roll * Math.exp(-dt * ELBOW_BACK));
   const most = ELBOW_ROUND * dt, by = angleDiff(roll, arm.roll);
   arm.roll = angleDiff(arm.roll + Math.max(-most, Math.min(most, by)), 0);
   return q.premultiply(_qPart.setFromAxisAngle(_elbowAxis, arm.roll));
