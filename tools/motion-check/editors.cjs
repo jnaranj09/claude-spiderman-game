@@ -4,7 +4,7 @@
 const { launch, openGame, options, run, versionOf } = require('./game.cjs');
 const path = require('node:path');
 
-const EDITORS = { 'pose-editor': '#stage', 'body-editor': '#stage', 'suit-editor': '#stage', 'lens-editor': '#viewStage' };
+const EDITORS = { 'pose-editor': '#stage', 'body-editor': '#stage', 'suit-editor': '#stage', 'lens-editor': '#viewStage', 'web-editor': '#stage' };
 const PHONES = { upright: [390, 700], small: [360, 560], side: [844, 340], 'small-side': [667, 320] }; // (what the browser's own bars leave of them)
 const LEAST = 0.98, ROOM = 0.4; // (and he leaves this much of the screen, or half its width, to the settings)
 

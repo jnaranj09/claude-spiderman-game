@@ -18,7 +18,7 @@ function media(html, query) {
 const SIDEWAYS = '(orientation: landscape) and (min-width: 560px) and (max-height: 500px)';
 
 // (tools/motion-check/editors.cjs looks at the pages themselves, in a browser; this only sees that nobody took it out)
-for (const [name, view] of [['pose-editor', '.seen'], ['suit-editor', '.stage'], ['lens-editor', '#viewStage']]) {
+for (const [name, view] of [['pose-editor', '.seen'], ['suit-editor', '.stage'], ['lens-editor', '#viewStage'], ['web-editor', '.stage']]) {
   test(`${name}: on a phone, upright or on its side, he stays in sight over his settings`, () => {
     for (const query of ['(max-width: 820px)', SIDEWAYS]) {
       const css = media(page(name), query);

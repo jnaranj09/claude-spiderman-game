@@ -293,6 +293,8 @@ his steps and grips are measured to. The suit's every setting (colours, gleam, w
 kept as one, a version of him: `body-editor.html` opens, saves, renames and deletes them by name, `versions/<id>.json` keeps those in the game,
 `HERO_VERSIONS` in `js/hero-shape.js` lists them ("Skinny one" is the first, slim with a bit of muscle on him; "Ultimate, round eyes" is broad in the shoulders, a cap that comes to a point on each arm, with Skinny one's eyes and spiders, thicker webbing, bigger hands and a bolder outline, along the jaw too), and `HERO_VERSION` is the one he starts as, whose numbers are in the code itself. Any of them
 can be picked in the game, at the top left, and he changes on the spot (`changeSpiderMan`; `js/hero-versions.js` reads the others from their files and remembers the pick).
+His web is shaped in `web-editor.html`: its weight, air resistance and stiffness, how it moves, the line, its end at his hand and its end at the wall
+(`js/web-settings.js` lists them; a test checks that all of `WEB` is there), on a web to shake with a finger and in his own swings and zips, run by the game's own code.
 In all the editors he stays in sight on a phone while the settings go by, as a slider can't be judged without seeing what it does to him: upright he
 stays at the top, at half the screen at most (in the lens editor it's his head in 3D, over the drawing board), and with the phone on its side he fills the left and they go by on the right.
 `node tools/apply-editor-save.mjs add <save.json> --write` adds a version or a newer save of one, `version` makes it the one he starts as too, `suit` puts a suit saved in the suit editor on its version, `drop <id>` takes one out;
