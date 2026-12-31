@@ -262,3 +262,23 @@ test('everything there is to set on his suit can be set in the editors, and only
   assert.deepEqual([...rows, ...colours].map(([key]) => key).sort(), Object.keys(SUIT).sort());
   for (const [key, , min, max, , unit] of rows) { const v = SUIT_UNIT[unit].to(SUIT[key]); assert.ok(v >= min - 1e-6 && v <= max + 1e-6, `${key} ${v}`); }
 });
+
+test('the blue of his back and of his arms goes up and down together, whichever is set', () => {
+  const src = readFileSync(join(__dirname, '../js/pedestrians.js'), 'utf8');
+  const { suitChange, backLineDrop } = new Function(`${src.slice(src.indexOf('const BACK_LINE ='), src.indexOf('const armsDrop ='))} return { suitChange, backLineDrop };`)();
+  const suit = (id) => JSON.parse(readFileSync(join(__dirname, `../versions/${id}.json`), 'utf8')).suit;
+  const skinny = suit('skinny-one'), ultimate = suit('ultimate-round-eyes');
+  assert.ok(Math.abs(backLineDrop(ultimate)) < 1e-5); // (his arms' edge is where his own settings put it)
+  for (const him of [skinny, ultimate]) {
+    assert.ok(backLineDrop({ ...him, yoke: him.yoke - 0.02 }) > backLineDrop(him) + 0.01); // the back's top down: the arms' too
+    assert.deepEqual(suitChange(him, { yoke: 1.42 }), { yoke: 1.42 });
+    assert.equal(suitChange(him, { gloveStart: 0.6 }).yoke, him.yoke); // (what has nothing to do with it leaves it)
+    assert.equal(suitChange(him, { capLength: him.capLength, stripeWrap: him.stripeWrap }).yoke, him.yoke);
+  }
+  // ...the arms' edge further round, or lower: the back's top goes down with it, as far as it takes to stay one line
+  for (const [him, change] of [[skinny, { stripeWrap: skinny.stripeWrap + 0.5 }], [skinny, { stripeCenter: 0.3 }], [skinny, { capWrap: 1.2 }], [ultimate, { capLength: 0.06 }], [ultimate, { capPoint: 0.14 }]]) {
+    const to = suitChange(him, change);
+    assert.ok(to.yoke < him.yoke - 0.003, JSON.stringify(to));
+    assert.ok(Math.abs(backLineDrop({ ...him, ...to }) - backLineDrop(him)) < 1e-6);
+  }
+});

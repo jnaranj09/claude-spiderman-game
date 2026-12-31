@@ -132,7 +132,7 @@ import * as THREE from 'three/webgpu';
 import { pass, vec4 } from 'three/tsl';
 import { HERO_POINTS, HERO_SCULPT, HERO_SHAPE_DEFAULT, HERO_SHAPE, HERO_VERSION, HERO_VERSIONS, packMoves, pullPoints, unpackMoves } from './js/hero-shape.js';
 import { heroSkin } from './js/hero-body.js';
-import { SUIT_STYLE, setSuitStyle } from './js/pedestrians.js';
+import { SUIT_STYLE, setSuitStyle, suitChange } from './js/pedestrians.js';
 import { SUIT_GROUPS, SUIT_UNIT } from './js/suit-settings.js';
 import { HERO_POSE_SET, createHeroPreview } from './js/hero-preview.js';
 import { LightingSystem } from './js/lighting.js';
@@ -579,7 +579,7 @@ function pickTool(name) {
 // (his sizes and his suit alike: a row of buttons, one for each group, and the sliders of the one that's picked)
 const PANELS = {
   sizes: { groups: GROUPS, unit: UNIT, rows: 'rows', chips: 'groups', of: () => shape, was: () => base.shape, set: () => apply() },
-  suit: { groups: SUIT_GROUPS, unit: SUIT_UNIT, rows: 'suitRows', chips: 'suitGroups', of: () => suit, was: () => base.suit, set: () => { setSuitStyle(suit); dirty = true; },
+  suit: { groups: SUIT_GROUPS, unit: SUIT_UNIT, rows: 'suitRows', chips: 'suitGroups', of: () => suit, was: () => base.suit, with: suitChange, set: () => { setSuitStyle(suit); dirty = true; },
     zooms: { eyes: [1.62, 0, 1.3], torso: [1.25, 0, 2.2], arms: [1.15, 0.2, 2.3], legs: [0.45, 0, 2.6], web: [1.4, 0, 1.8], spiders: [1.3, 0, 1.6] } }
 };
 const hex = (v) => `#${Math.round(v).toString(16).padStart(6, '0')}`;
@@ -601,13 +601,19 @@ function pickGroup(which, g, zoom = true) {
     row.innerHTML = `<label for="s-${key}">${label}</label><input type="range" id="s-${key}" min="${min}" max="${max}" step="${step}"><output id="o-${key}"></output>`;
     box.append(row);
     const el = row.querySelector('input');
-    el.addEventListener('pointerdown', () => remember());
+    let from = null; // (as he was when the slider was taken hold of: there and back again leaves him as he was)
+    el.addEventListener('pointerdown', () => { remember(); from = { ...P.of() }; });
+    for (const end of ['pointerup', 'pointercancel', 'change', 'blur']) el.addEventListener(end, () => { from = null; });
     el.addEventListener('keydown', (e) => { if (e.key.startsWith('Arrow') && !e.repeat) remember(); });
-    el.addEventListener('input', () => { P.of()[key] = r4(UNIT[unit].from(+el.value)); sized(); });
+    el.addEventListener('input', () => {
+      const to = { [key]: UNIT[unit].from(+el.value) }, change = P.with ? P.with(from || P.of(), to) : to;
+      for (const k in change) P.of()[k] = r4(change[k]);
+      sized();
+    });
   }
   if (g.note) { const n = document.createElement('p'); n.className = 'hint'; n.textContent = g.note; box.append(n); }
   const back = document.createElement('button'); back.textContent = `Reset ${g.title.toLowerCase()}`; back.style.marginTop = '6px';
-  back.addEventListener('click', () => { remember(); for (const [key] of [...(g.rows || []), ...(g.colours || [])]) P.of()[key] = P.was()[key]; sized(); });
+  back.addEventListener('click', () => { remember(); const to = Object.fromEntries([...(g.rows || []), ...(g.colours || [])].map(([key]) => [key, P.was()[key]])); Object.assign(P.of(), P.with ? P.with(P.of(), to) : to); sized(); });
   box.append(back);
   showValues(); if (zoom) look(g.zoom ? g : P.zooms && P.zooms[g.id] ? { zoom: P.zooms[g.id] } : null);
 }

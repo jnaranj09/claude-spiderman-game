@@ -140,7 +140,7 @@
 <script type="module">
 import * as THREE from 'three/webgpu';
 import { pass, vec4 } from 'three/tsl';
-import { SUIT_STYLE, setSuitStyle } from './js/pedestrians.js';
+import { SUIT_STYLE, setSuitStyle, suitChange } from './js/pedestrians.js';
 import { SUIT_GROUPS as GROUPS, SUIT_UNIT as UNIT } from './js/suit-settings.js';
 import { HERO_POSE_SET, createHeroPreview } from './js/hero-preview.js';
 import { HERO_VERSION, HERO_VERSIONS, heroVersion } from './js/hero-versions.js';
@@ -263,12 +263,13 @@ function buildControls() {
   root.append(keep);
 }
 
+function showValue(key) {
+  const unit = UNIT[ROW_OF[key][5]], v = unit.to(style[key]);
+  $(`s-${key}`).value = v;
+  $(`o-${key}`).textContent = unit.fmt(v);
+}
 function showValues() {
-  for (const [key, , , , , unit] of Object.values(ROW_OF)) {
-    const v = UNIT[unit].to(style[key]);
-    $(`s-${key}`).value = v;
-    $(`o-${key}`).textContent = UNIT[unit].fmt(v);
-  }
+  Object.values(ROW_OF).forEach(([key]) => showValue(key));
   for (const g of GROUPS) for (const [key] of g.colours || []) $(`c-${key}`).value = hex(style[key]);
 }
 let touched = false;
@@ -277,9 +278,15 @@ function apply() { setSuitStyle(style); dirty = true; }
 function wireControls() {
   for (const [key, , , , , unit] of Object.values(ROW_OF)) {
     const el = $(`s-${key}`);
+    let from = null; // (the suit as the slider was taken hold of: there and back again leaves it as it was)
+    el.addEventListener('pointerdown', () => { from = { ...style }; });
+    for (const end of ['pointerup', 'pointercancel', 'change', 'blur']) el.addEventListener(end, () => { from = null; });
     el.addEventListener('input', () => {
-      style[key] = r4(UNIT[unit].from(+el.value)); touched = true;
+      const change = suitChange(from || style, { [key]: r4(UNIT[unit].from(+el.value)) });
+      for (const k in change) style[k] = r4(change[k]);
+      touched = true;
       $(`o-${key}`).textContent = UNIT[unit].fmt(+el.value);
+      if (key !== 'yoke' && 'yoke' in change) showValue('yoke');
       apply(); saveDraft();
     });
   }
@@ -288,7 +295,7 @@ function wireControls() {
   }
   document.querySelectorAll('[data-reset]').forEach((b) => b.addEventListener('click', () => {
     const g = GROUPS.find((x) => x.id === b.dataset.reset);
-    for (const [key] of [...(g.rows || []), ...(g.colours || [])]) style[key] = game[key];
+    Object.assign(style, suitChange(style, Object.fromEntries([...(g.rows || []), ...(g.colours || [])].map(([key]) => [key, game[key]]))));
     showValues(); apply(); saveDraft();
     status(`${g.title} back to the game’s`);
   }));

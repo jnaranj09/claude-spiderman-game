@@ -24,7 +24,7 @@ const SUIT_GROUPS = [
     ['beltTop', 'Belt top', 90, 115, 0.5, 'cm'],
     ['trunksDepth', 'V below belt', 0, 15, 0.5, 'cm'],
     ['trunksWidth', 'V width', 0, 90, 1, 'deg']
-  ], note: 'Blue back top: how high the blue reaches in the middle of the back. Back top curve: how far its edge drops (−) or rises (+) out towards the shoulders.' },
+  ], note: 'Blue back top: how high the blue reaches in the middle of the back. The blue of his arms goes with it, so its edge stays one line from arm to arm. Back top curve: how far its edge drops (−) or rises (+) out towards the shoulders.' },
   { id: 'arms', title: 'Arms', rows: [
     ['capLength', 'Shoulder cap', 0, 25, 0.5, 'cm'],
     ['capPoint', 'Cap point', 0, 20, 0.5, 'cm'],
@@ -32,7 +32,7 @@ const SUIT_GROUPS = [
     ['stripeWrap', 'Red stripe width', 0, 180, 1, 'deg'],
     ['stripeCenter', 'Stripe direction', -180, 180, 1, 'deg'],
     ['gloveStart', 'Red glove from', 20, 90, 1, '%']
-  ], note: 'Stripe direction: 0° down the outside of the arm, +90° down the front, −90° down the back. Cap point: how far below the shoulder cap it runs to a point on the outside of the arm (0 cm: no point, it eases into the stripe).' },
+  ], note: 'The back edge of the red here runs on from the top of his blue back: change the cap or the stripe and the back goes with it. Stripe direction: 0° down the outside of the arm, +90° down the front, −90° down the back. Cap point: how far below the shoulder cap it runs to a point on the outside of the arm (0 cm: no point, it eases into the stripe).' },
   { id: 'legs', title: 'Legs & boots', rows: [
     ['bootTop', 'Boot top', 20, 70, 0.5, 'cm'],
     ['bootPoint', 'Boot point', 0, 12, 0.5, 'cm'],

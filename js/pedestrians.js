@@ -1256,7 +1256,7 @@ const SUIT_STYLE = {
   shoulderWrap: 1.85, shoulderY: 1.5,
   // the top of the blue back: its height in the middle of the back, and how much the edge drops (negative) or rises
   // towards the shoulders (red above it)
-  yoke: 1.495, yokeCurve: -0.03,
+  yoke: 1.47, yokeCurve: -0.03,
   // red V below the belt at the front: how far down it reaches (m) and how wide it is at the belt (radians)
   trunksDepth: 0.03, trunksWidth: 0.9425,
   // arms: the red shoulder cap down the outside of the arm (length from the shoulder, how far round), the red stripe
@@ -1284,6 +1284,27 @@ const SUIT_STYLE = {
 };
 // Live uniforms for every setting (the suit editor changes them without rebuilding anything)
 const suitUniforms = Object.fromEntries(Object.entries(SUIT_STYLE).map(([k, v]) => [k, uniform(['red', 'blue', 'ink', 'lens', 'gleamColor'].includes(k) ? new THREE.Color(v) : v)]));
+// The blue of his back and of his arms ends in one line, from glove to glove, and `yoke` moves all of it. This is how far the
+// arms' own edge (as their cap and stripe settings place it) has to go down with it, to meet the back's at his shoulder: by an
+// angle further round the arm, the whole way down it; or, for a cap that comes to a point, by a length further down the arm (m)
+const BACK_LINE = { yoke: 1.495, edge: 0.8727, arm: 0.06, point: 1.5 }; // (a height where the two do meet, his arm's edge there (rad), how thick his arm is (m); and with a point: how far above the arm's edge the back's is)
+const easeIn = (t) => { const x = Math.max(0, Math.min(1, t)); return x * x * (3 - 2 * x); };
+function backLineDrop(S) {
+  if (S.capPoint > 0.001) return BACK_LINE.point - S.capLength - S.capPoint * Math.max(0, 1 - Math.PI / 2 / Math.max(S.capWrap, 0.01)) - S.yoke;
+  const stripe = S.stripeWrap - S.stripeCenter, own = stripe + (Math.max(stripe, S.capWrap) - stripe) * easeIn(S.capLength / 0.02);
+  return Math.acos(Math.max(-1, Math.min(1, Math.cos(BACK_LINE.edge) + (S.yoke - BACK_LINE.yoke) / BACK_LINE.arm))) - own;
+}
+// ...and the other way round, for the editors: what else changes with these settings. The back's top goes along with his arms'
+// edge, as far as that has moved since `from` (the whole suit)
+function suitChange(from, changes) {
+  const to = { ...from, ...changes }, pointed = to.capPoint > 0.001, still = backLineDrop(from) - backLineDrop(to);
+  if ('yoke' in changes) return changes;
+  if (!still || pointed !== from.capPoint > 0.001) return { ...changes, yoke: from.yoke }; // (his arms' edge is where it was, or is another kind of edge)
+  const edge = Math.acos(Math.max(-1, Math.min(1, Math.cos(BACK_LINE.edge) + (from.yoke - BACK_LINE.yoke) / BACK_LINE.arm))) + still;
+  const yoke = pointed ? from.yoke - still : BACK_LINE.yoke + BACK_LINE.arm * (Math.cos(Math.max(0, Math.min(Math.PI, edge))) - Math.cos(BACK_LINE.edge));
+  return { ...changes, yoke: Math.max(1.2, Math.min(1.65, yoke)) };
+}
+const armsDrop = uniform(0);
 const oneOf = (list, i) => list[Math.max(0, Math.min(list.length - 1, Math.round(i) || 0))];
 function setSuitStyle(style) {
   for (const [k, v] of Object.entries(style)) {
@@ -1292,6 +1313,7 @@ function setSuitStyle(style) {
     if (u.value && u.value.isColor) u.value.set(v);
     else u.value = v;
   }
+  armsDrop.value = backLineDrop(Object.fromEntries(['yoke', 'capLength', 'capPoint', 'capWrap', 'stripeWrap', 'stripeCenter'].map((k) => [k, suitUniforms[k].value])));
   if (style.eyes !== undefined) setLensOutline(oneOf(EYE_SHAPES, style.eyes));
   if (style.chestLogo !== undefined || style.backLogo !== undefined) setLogos(oneOf(CHEST_LOGOS, suitUniforms.chestLogo.value), oneOf(BACK_LOGOS, suitUniforms.backLogo.value));
 }
@@ -1355,10 +1377,11 @@ function suitPattern(place) {
   // (with a point, it's red all round the arm above an edge that falls from the cap's length, capWrap round from the outside,
   // to its point on the outside: how far below that edge a place is (m), by how far down the arm it is and where round it)
   const pointed = step(0.001, U.capPoint);
-  const belowCap = (a, round) => a.mul(0.55).sub(U.capLength).sub(U.capPoint.mul(clamp(float(1.0).sub(abs(round).div(max(U.capWrap, 0.01))), 0.0, 1.0)));
+  const belowCap = (a, round) => a.mul(0.55).sub(U.capLength.add(armsDrop)).sub(U.capPoint.mul(clamp(float(1.0).sub(abs(round).div(max(U.capWrap, 0.01))), 0.0, 1.0)));
   const capShare = (a) => capEased(a).mul(float(1.0).sub(pointed));
   const [stripeBack, stripeFront] = [U.stripeCenter.sub(U.stripeWrap), U.stripeCenter.add(U.stripeWrap)];
-  const armBack = (a) => mix(stripeBack, min(stripeBack, U.capWrap.negate()), capShare(a));
+  // (its back edge goes down with the blue of his back: see backLineDrop. Never past the front one, nor round to it from behind)
+  const armBack = (a) => clamp(mix(stripeBack, min(stripeBack, U.capWrap.negate()), capShare(a)).sub(armsDrop.mul(max(capShare(a), clamp(U.stripeWrap.mul(5.0), 0.0, 1.0)))), -Math.PI, max(stripeFront, stripeBack));
   const armFront = mix(stripeFront, max(stripeFront, U.capWrap), capShare(along));
   const armRed = max(max(step(U.gloveStart, along), pointed.mul(step(belowCap(along, limbAngle), 0.0))), step(armBack(along), limbAngle).mul(step(limbAngle, armFront)));
   // the blue back's top edge, one line from arm to arm: yoke in the middle of the back, curving by yokeCurve out to his
@@ -1367,7 +1390,10 @@ function suitPattern(place) {
   // how far above the edge a point is (m)
   const acrossBack = abs(q.x).div(0.15);
   const overTop = max(q.z.add(U.shoulderWrap.sub(Math.PI / 2).mul(0.18)), 0.0).mul(0.8); // (forward over his shoulders it's red sooner)
-  const groove = clamp(q.z.add(0.076), 0.0, 0.016).mul(0.45); // (his spine's in a groove: seen from above, a level line across it peaks)
+  // (his spine's in a groove, and his shoulder blades stand out: seen from above, as in the game, a level line across them goes up
+  // and down. So where his back is further in than it is at its fullest at that height, the line's lower)
+  const fullest = max(q.y.sub(1.425), 0.0).mul(0.4).sub(0.106);
+  const groove = clamp(q.z.sub(fullest), 0.0, 0.02).mul(0.27).mul(float(1.0).sub(pointed));
   const aboveBack = q.y.sub(U.yoke.add(U.yokeCurve.mul(acrossBack.mul(acrossBack)))).add(overTop).add(groove);
   const [sx, sy, sz] = [abs(q.x).sub(ARM_LINE.root), q.y.sub(1.43), q.z.add(0.015)]; // (from his shoulder joint, arms out as he was sculpted)
   const [ac, as] = [Math.cos(ARM_LINE.out), Math.sin(ARM_LINE.out)];
@@ -2508,4 +2534,4 @@ function heroBind(body = HERO_BODY) {
 const HERO_FRAME = { hipX: HIP_X, shoulder: shoulderJoint(false), // (x: the city's; the hero's is HERO_BODY.armRoot)
    armAbduction: ARM_BIND_ABDUCTION, arm: ARM.map((r) => r.slice(0, 5)) };
 
-export { BONE as PERSON_BONES, SUIT_STYLE, setSuitStyle, HERO_BODY, HERO_FRAME, HERO_BONE_COUNT, WAIST_HELPER, HERO_POSES, heroBind, heroHelperPoses, heroPoseWeights, correctedBody, addHeroMorphs, buildPersonGeometry, createInkOutlineMaterial, createPersonMaterial, createSpiderSuitMaterial, LENS_OUTLINE, sampleLensOutline, setLensOutline, PersonCrowd, PersonRig, PEDESTRIAN_DIVE_DURATION };
+export { BONE as PERSON_BONES, SUIT_STYLE, setSuitStyle, suitChange, HERO_BODY, HERO_FRAME, HERO_BONE_COUNT, WAIST_HELPER, HERO_POSES, heroBind, heroHelperPoses, heroPoseWeights, correctedBody, addHeroMorphs, buildPersonGeometry, createInkOutlineMaterial, createPersonMaterial, createSpiderSuitMaterial, LENS_OUTLINE, sampleLensOutline, setLensOutline, PersonCrowd, PersonRig, PEDESTRIAN_DIVE_DURATION };
