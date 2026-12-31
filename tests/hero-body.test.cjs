@@ -101,6 +101,34 @@ test('his sides at the belt go in or out by themselves, both alike: not his wais
   for (const y of [1.15, 0.94, 1.3]) assert.ok(Math.abs(moved(0.12, y)) < 0.0005 + 0.003 * (y === 0.94), `and he stays as he was at ${y}`);
 });
 
+test('more muscle fills out his chest, arms and legs, each side alike, and not his joints, waist, hands, feet or head; without it he is the same', () => {
+  const { HERO_SHAPE_DEFAULT, shapePoints } = loadModule(readFileSync(join(__dirname, '../js/hero-shape.js'), 'utf8'), { globals: { Float32Array } });
+  const position = Float32Array.from({ length: points * 3 }, (_, i) => bytes.readInt16LE(at(Math.floor(i / 3)) + (i % 3) * 2) / 16000);
+  const four = (from) => Array.from({ length: points * 4 }, (_, i) => bytes[at(Math.floor(i / 4)) + from + (i % 4)]);
+  const bones = four(10), weights = four(14).map((w) => w / 255), frame = { arm: 1, leg: 0.16, root: 0.15 };
+  const [none, more, most] = [0, 1, 2].map((muscle) => shapePoints(position, bones, weights, { ...HERO_SHAPE_DEFAULT, muscle }, frame));
+  assert.ok(none.every((x, i) => Math.abs(x - position[i]) < 1e-5));
+  // (how far each point went; and how far down an arm or a leg it is)
+  const went = (to, v) => Math.hypot(...[0, 1, 2].map((q) => to[v * 3 + q] - none[v * 3 + q])), seen = new Map(), far = { arm: 0, leg: 0, trunk: 0 };
+  for (let v = 0; v < points; v++) {
+    const [x, y, z] = [Math.abs(position[v * 3]), position[v * 3 + 1], position[v * 3 + 2]], on = { arm: 0, leg: 0 };
+    for (let q = 0; q < 4; q++) {
+      const b = bones[v * 4 + q], w = weights[v * 4 + q];
+      if ((b >= 3 && b <= 6) || b === 18 || b === 19 || (b >= 25 && b <= 50)) on.arm += w;
+      else if ((b >= 7 && b <= 14) || b === 20 || b === 21) on.leg += w;
+    }
+    const arm = Math.sin(1) * (x - 0.15) - Math.cos(1) * (y - 1.43), leg = Math.sin(0.16) * (x - 0.09) - Math.cos(0.16) * (y - 0.92), d = went(more, v);
+    assert.ok(d < 0.0115, `${d}`);
+    if (on.arm > 0.9) { far.arm = Math.max(far.arm, d); if (arm > 0.5) assert.ok(d < 0.0005, `his wrist and hand: ${d}`); if (Math.abs(arm - 0.285) < 0.012) assert.ok(d < 0.0022, `his elbow: ${d}`); }
+    else if (on.leg > 0.9) { far.leg = Math.max(far.leg, d); if (leg > 0.68) assert.ok(d < 0.0005, `his ankle and foot: ${d}`); if (Math.abs(leg - 0.42) < 0.012) assert.ok(d < 0.0025, `his knee: ${d}`); }
+    else if (on.arm + on.leg < 0.1) { far.trunk = Math.max(far.trunk, d); if (y > 1.6 || (y > 0.95 && y < 1.15)) assert.ok(d < 0.0005, `his head and waist, ${y}: ${d}`); }
+    const now = Array.from(most.slice(v * 3, v * 3 + 3)), half = [Math.abs(now[0]), now[1], now[2]], other = `other ${x},${y},${z}`;
+    if (!seen.has(place(v))) seen.set(place(v), now); else assert.deepEqual(now, seen.get(place(v)), 'nothing opens');
+    if (!seen.has(other)) seen.set(other, half); else assert.ok(half.every((h, q) => Math.abs(h - seen.get(other)[q]) < 0.0002), 'both sides are alike');
+  }
+  for (const k in far) assert.ok(far[k] > 0.004, `${k}: ${far[k]}`);
+});
+
 test('his lats go in or out by themselves: the sides of his back, not his waist, his chest or his arms', () => {
   const { HERO_SHAPE_DEFAULT, shapePoints } = loadModule(readFileSync(join(__dirname, '../js/hero-shape.js'), 'utf8'), { globals: { Float32Array } });
   const go = (x, y, z, bone = 1) => {

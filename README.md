@@ -268,7 +268,7 @@ the share and mean colour of every cel tone. `_spidey.html?v=front|back|3q|3qb&t
 standing. The lenses are an outline (`LENS_OUTLINE` in `js/pedestrians.js`: control points, sharp or smooth,
 mirrored for the other eye), drawn in `lens-editor.html`: drag the handles on the game's own head (head-on, with a
 reference picture traced underneath), see it in 3D, then Copy code or Save for Claude. His build is `HERO_SHAPE` in
-`js/hero-shape.js` (neck, head, shoulders, chest, lats, waist, sides at the belt, arms, hands, legs, feet: shares of the size he was made),
+`js/hero-shape.js` (neck, head, shoulders, chest, lats, waist, sides at the belt, arms, hands, legs, feet: shares of the size he was made; and `muscle`, how much more of it than he was made with, which fills out each muscle by itself, `TRUNK_MUSCLES`, `ARM_MUSCLES`, `LEG_MUSCLES`, and leaves his joints and waist as slim as they were),
 shaped live in `body-editor.html`, by hand: drag his outline and the whole ring of him there follows (front, back and both sides), pull, puff up, slim, smooth
 or restore his skin under a finger, in any pose; or slide his parts to exact sizes. What's sculpted is how far each place on one half of him is moved
 (`HERO_SCULPT`, packed as text; the other half mirrors it; `HERO_POINTS` are a few places pulled by the editor before it). His skin is stretched by place
@@ -276,7 +276,7 @@ alone, points in the same place always together, so nothing can open it, and mov
 his steps and grips are measured to. The suit's every setting (colours, gleam, which eyes, where red meets blue, webbing, which spiders, how bold his ink outline is and whether it runs on along his jaw) is `SUIT_STYLE`, shaped live in
 `body-editor.html`'s Suit tab (or in `suit-editor.html`, the suit alone, of any version in the game on its own body) under the game's own lighting and grade. A suit is cut for a body, so the two are
 kept as one, a version of him: `body-editor.html` opens, saves, renames and deletes them by name, `versions/<id>.json` keeps those in the game,
-`HERO_VERSIONS` in `js/hero-shape.js` lists them ("Skinny one" is the first; "Ultimate, round eyes" is broad in the shoulders, a cap that comes to a point on each arm, with Skinny one's eyes and spiders, thicker webbing, bigger hands and a bolder outline, along the jaw too), and `HERO_VERSION` is the one he starts as, whose numbers are in the code itself. Any of them
+`HERO_VERSIONS` in `js/hero-shape.js` lists them ("Skinny one" is the first, slim with a bit of muscle on him; "Ultimate, round eyes" is broad in the shoulders, a cap that comes to a point on each arm, with Skinny one's eyes and spiders, thicker webbing, bigger hands and a bolder outline, along the jaw too), and `HERO_VERSION` is the one he starts as, whose numbers are in the code itself. Any of them
 can be picked in the game, at the top left, and he changes on the spot (`changeSpiderMan`; `js/hero-versions.js` reads the others from their files and remembers the pick).
 `node tools/apply-editor-save.mjs add <save.json> --write` adds a version or a newer save of one, `version` makes it the one he starts as too, `suit` puts a suit saved in the suit editor on its version, `drop <id>` takes one out;
 after changing the code's body or suit by hand, `keep --write` brings its file up to date (a test checks they match). His skeleton's 15 bones are posed by forward kinematics from joint

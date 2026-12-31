@@ -147,6 +147,9 @@ const r4 = (v) => Math.round(v * 10000) / 10000;
 // [key, label, min, max, step, unit]: % of the size he was sculpted at, or cm added to it. `zoom`: what to look at (its
 // height, how far to his left) and from how far
 const GROUPS = [
+  { id: 'muscle', title: 'Muscles', rows: [
+    ['muscle', 'How strong he is', 0, 200, 5, '%']
+  ], note: 'Fills out each muscle by itself: chest, shoulders, arms, back, thighs and calves. His elbows, wrists, knees, ankles and waist stay as slim as they are. 0% is how he was sculpted, 100% a bit stronger. For one part alone, use its own sliders.' },
   { id: 'neck', title: 'Neck', zoom: [1.52, 0, 1.5], rows: [
     ['neckHeight', 'Height', -4, 6, 0.1, 'cm'],
     ['neckWidth', 'Width', 65, 140, 1, '%'],

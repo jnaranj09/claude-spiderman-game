@@ -28,7 +28,7 @@ const BUILD = {
   trunk: [[0.9, 0.88, 0.93], [1.0, 0.86, 0.91], [1.1, 0.87, 0.91], [1.2, 0.88, 0.91], [1.31, 0.87, 0.91], [1.43, 0.84, 0.91], [1.505, 0.84, 0.88]],
   arm: [[0.04, 0.8, 0.84], [0.16, 0.8, 0.82], [0.24, 0.82, 0.84], [0.3, 0.84, 0.86], [0.36, 0.8, 0.82], [0.45, 0.82, 0.84], [0.53, 0.9, 0.9]],
   leg: [[0.06, 0.92, 0.92], [0.22, 0.87, 0.88], [0.34, 0.87, 0.88], [0.42, 0.88, 0.9], [0.52, 0.88, 0.9], [0.65, 0.88, 0.9], [0.78, 0.94, 0.94]],
-  shoulderOut: 0, neckHeight: 0.006, traps: 0, pecs: 0, lats: 0, belt: 0, buttocks: 0,
+  shoulderOut: 0, neckHeight: 0.006, traps: 0, pecs: 0, lats: 0, belt: 0, buttocks: 0, muscle: 0,
   headWidth: 0.97, headHeight: 1, headDepth: 1, hand: 0.95, footWidth: 0.92, footLength: 1
 };
 // The back of his neck, from his skull to his shoulders. It's to be one hollow, however far back his head's tipped, with no
