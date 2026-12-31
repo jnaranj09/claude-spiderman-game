@@ -89,6 +89,11 @@ function reachAt(limits, hour) {
   const R = limits.reach, i = Math.floor(hour), t = hour - i, [a, b, c, e] = [-1, 0, 1, 2].map((k) => R[(i + k + 24) % 12]);
   return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - e + t * (3 * (b - c) + e - a)));
 }
+// The way it points if it can (or is no more than `over` degrees past that), or else the way it goes as far as it does on that side
+function keepReach(name, d, over = 0, L = JOINT_LIMITS) {
+  const { far, hour } = clockOf(name, d), most = reachAt(L[name], hour) + over;
+  return far <= most ? d : towards(name, hour, most);
+}
 // The way the elbow (the kneecap) usually is with the limb pointing there, and how far that can be turned, [in, out]
 const usualFold = (name, d) => square(swung(LIMB_FRAMES[name].fold, LIMB_FRAMES[name].middle, d), d);
 function turnAt(name, limits, d) {
@@ -153,11 +158,16 @@ function trunkPast(name, q, L = JOINT_LIMITS) {
   return { bend: beyond(t.bend, own.bend), side: Math.max(0, Math.abs(t.side) - own.side), turn: Math.max(0, Math.abs(t.turn) - own.turn) };
 }
 
-// How far (degrees, signed: + out, - in) a limb is turned past what it can be, pointing along `d` with its forearm folding along `f`
-// (both as if it were his left), however little that shows
+// How far (degrees, signed: + out, - in) a limb is turned from the middle of what it can be, pointing along `d` with its forearm folding
+// along `f` (both as if it were his left), and how far either way it can: [turn, most]
+function turnFrom(name, d, f, L = JOINT_LIMITS) {
+  const [lo, hi] = turnAt(name, L[name], d), turn = turnOf(name, d, f) - (lo + hi) / 2;
+  return [turn - Math.round(turn / 360) * 360, (hi - lo) / 2];
+}
+// ...and how far past that it is, however little that shows
 function turnPast(name, d, f, L = JOINT_LIMITS, spare = 0) {
-  const [lo, hi] = turnAt(name, L[name], d), middle = (lo + hi) / 2, turn = turnOf(name, d, f) - middle, off = turn - Math.round(turn / 360) * 360;
-  return Math.max(0, Math.abs(off) - (hi - lo) / 2 + spare) * Math.sign(off);
+  const [turn, most] = turnFrom(name, d, f, L);
+  return Math.max(0, Math.abs(turn) - most + spare) * Math.sign(turn);
 }
 
 // The whole of him, from a posed rig (`pose`: eight numbers a bone, its turn first; `BONE` which is which; an arm's bones are drawn
@@ -206,5 +216,5 @@ function mergeLimits(into, from) {
 
 export {
   JOINT_LIMITS, LIMB_FRAMES, RAD, beyond, clamp, clockOf, cross, dot, foldAt, jointsOf, limbOf, limbPast, mergeLimits, pastOf, plus, reachAt, sayPast, scaled, shows, smooth, square,
-  swung, towards, trunkOf, trunkPast, turnAt, turnOf, turnPast, turned, unit, usualFold
+  swung, towards, trunkOf, trunkPast, turnAt, turnOf, turnFrom, turnPast, turned, unit, usualFold, keepReach
 };

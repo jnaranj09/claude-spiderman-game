@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { ISLAND_BOUNDS, streetZ } from './city-config.js';
 import { PersonRig, createSpiderSuitMaterial, createInkOutlineMaterial, setSuitStyle, PERSON_BONES } from './pedestrians.js';
 import { HAND_NAMES, bindHero, changeHeroBody, handShare, heroGeometry, heroJoints, heroSkeleton, layHand, wristOf, writeHeroBones } from './hero-body.js';
-import { RAD, turnPast } from './joint-limits.js';
+import { RAD, turnFrom, keepReach } from './joint-limits.js';
 import { FOOT, BALL, cadence as strideCadence, strideFor, runShare, strideAt, phaseAt, footAt, hipsAt, reach, armsAt, rolled } from './hero-stride.js';
 
 // js/spiderman.js
@@ -1081,9 +1081,9 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     armAim: {
       shot: Infinity,
       zip: Infinity,
-      each: [0, 1].map(() => ({ weight: 0, speed: 0, at: new THREE.Vector3(), held: false, off: new THREE.Vector3(), shown: new THREE.Quaternion(), turn: new THREE.Vector3(), el: 0, elSpeed: 0, roll: 0, free: Infinity })),
+      each: [0, 1].map(() => ({ weight: 0, speed: 0, at: new THREE.Vector3(), held: false, off: new THREE.Vector3(), shown: new THREE.Quaternion(), turn: new THREE.Vector3(), el: 0, elSpeed: 0, kept: false, ask: new THREE.Vector3(), way: new THREE.Vector3(), lean: new THREE.Quaternion(), line: new THREE.Vector3(), fold: new THREE.Vector3(), roll: 0, want: new THREE.Quaternion(), room: 0 })),
       spin: [new THREE.Vector3(), new THREE.Vector3()],
-      second: 0,
+      second: 0, top: 0, from: new THREE.Vector3(),
       busy: false,
       back: 0
     },
@@ -5798,48 +5798,156 @@ function pointArm(q, el, dir, w, side) {
   return q.premultiply(_qPart.setFromUnitVectors(_armFrom, _armMid)).premultiply(_qPart.setFromUnitVectors(_armMid, _armTo));
 }
 
-// Laid on the line of a web an arm points right, but which way its elbow does is whatever came of getting there: from a pose with it
-// straight up, where that hardly shows, to one where it's bent, it can come round by way of his ear, the elbow in at his head and
-// the forearm folding out. No shoulder does that. So it's swivelled about the line from his shoulder to his hand, which stays where it is,
-// back to where an elbow can be (the same limits as the moves editor's: js/joint-limits.js), and let go of again as slowly as that
-// allows. `arm.roll`: how far round it is, in radians. The same for a moment after he lets go, but no further than the pose he's going
-// to has it (`pose`): how that is was somebody's choice
-const ELBOW_AFTER = 0.5;         // s
+// Which way his elbow points. Between two poses that are both fine an arm turns the shortest way, and laid on the line of a web it's
+// swung there the shortest way too: neither knows about elbows, so on the way one can come round by his ribs or his ear, pointing in, with
+// the forearm folding out. No shoulder does that (the limits are the moves editor's: js/joint-limits.js). So the arm is swivelled
+// about the line from his shoulder to his hand, which stays where it is, to the nearest place an elbow can be. Where it is within its
+// limits nothing's touched
 const ELBOW_SPARE = 6;           // degrees inside its limit it's kept
-const ELBOW_ROUND = 16;          // rad/s: the fastest it swivels...
-const ELBOW_BACK = 5;            // 1/s: ...and how quickly it goes back to where the pose has it, when it can
+const ELBOW_ROUND = 20;          // rad/s: the fastest it's swivelled
+const ELBOW_BACK = 6;            // 1/s: a pose that has an elbow past its limit is somebody's choice: how quickly it gets there...
+const ELBOW_STILL = 2;           // rad/s: ...once the pose itself is moving slower than this (between two poses it's nobody's)
 const _qElbow = new THREE.Quaternion();
 const _elbowAxis = new THREE.Vector3();
 const _elbowD = [0, 0, 0], _elbowF = [0, 0, 0];
-function elbowPast(q, side, spare) {
+// How far an arm is turned from the middle of what it can be, and how far either way that is (degrees): turnFrom
+function elbowTurn(q, side) {
   _armFrom.set(0, -1, 0).applyQuaternion(q); _armTo.set(0, 0, 1).applyQuaternion(q);
   _elbowD[0] = _armFrom.x * side; _elbowD[1] = _armFrom.y; _elbowD[2] = _armFrom.z;
   _elbowF[0] = _armTo.x * side; _elbowF[1] = _armTo.y; _elbowF[2] = _armTo.z;
-  return turnPast('shoulder', _elbowD, _elbowF, undefined, spare);
+  return turnFrom('shoulder', _elbowD, _elbowF);
 }
-// How far round (rad, about `_elbowAxis`, the line to its hand) an arm has to be for that, `roll` round already
-function elbowRoll(q, el, side, spare, roll = 0) {
-  _elbowAxis.set(0, -0.3 - 0.33 * Math.cos(el), -0.33 * Math.sin(el)).normalize().applyQuaternion(q);
-  for (let n = 0; n < 3; n++) {
-    _qElbow.copy(q).premultiply(_qPart.setFromAxisAngle(_elbowAxis, roll));
-    const past = elbowPast(_qElbow, side, spare);
-    if (Math.abs(past) < 0.5) break;
-    roll += past * RAD * side;
+// How far (degrees) an elbow is from its limit: less than none is past it
+const elbowRoom = (q, side) => { const [turn, most] = elbowTurn(q, side); return most - Math.abs(turn); };
+// The line from his shoulder to his hand
+function handLine(q, el) {
+  return _elbowAxis.set(0, -0.3 - 0.33 * Math.cos(el), -0.33 * Math.sin(el)).normalize().applyQuaternion(q);
+}
+// How far round that line (`_elbowAxis`; rad) an arm has to be swivelled for its elbow to be `room` inside its limit: whichever way round it's
+// nearest, or nearer to how far round it is already (`was`). Looked for a step at a time, both ways: with an elbow bent double, the upper arm goes
+// round so wide a circle that how far it's past says nothing about how far that is
+const ELBOW_STEP = Math.PI / 20;
+const elbowAt = (q, side, roll) => elbowRoom(swivel(_qElbow.copy(q), roll), side);
+function elbowRoll(q, side, room, was = 0) {
+  let best = 0, least = Infinity, most = elbowAt(q, side, 0);
+  if (most >= room) return 0;
+  for (const way of [1, -1]) for (let n = 1; n <= 20; n++) {
+    const has = elbowAt(q, side, way * n * ELBOW_STEP);
+    if (least === Infinity && has > most) { most = has; best = way * n * ELBOW_STEP; }
+    if (has < room) continue;
+    let out = (n - 1) * ELBOW_STEP, within = n * ELBOW_STEP;
+    for (let k = 0; k < 5; k++) { const mid = (out + within) / 2; if (elbowAt(q, side, way * mid) < room) out = mid; else within = mid; }
+    const far = within + 0.6 * Math.abs(angleDiff(way * within, was));
+    if (far < least) { least = far; best = way * within; }
+    break;
   }
-  return roll;
+  return best;
 }
+const swivel = (q, roll) => roll ? q.premultiply(_qPart.setFromAxisAngle(_elbowAxis, roll)) : q;
 // The same for a pose he's yet to go to (`t`'s arm on that side): held to it only once he's there, he could set off for it the
 // wrong way round, half a turn from where his arm is
 function easePoseElbow(t, side) {
-  const sh = t[side > 0 ? 'shL' : 'shR'], roll = elbowRoll(quatOfAngles(_qArmPose, sh), t[side > 0 ? 'elL' : 'elR'].x, side, ELBOW_SPARE);
-  if (roll) anglesOfQuat(sh, _qArmPose.premultiply(_qPart.setFromAxisAngle(_elbowAxis, roll)));
+  const sh = t[side > 0 ? 'shL' : 'shR'];
+  handLine(quatOfAngles(_qArmPose, sh), t[side > 0 ? 'elL' : 'elR'].x);
+  const roll = elbowRoll(_qArmPose, side, ELBOW_SPARE);
+  if (roll) anglesOfQuat(sh, swivel(_qArmPose, roll));
 }
-function easeElbow(arm, q, el, side, dt, pose) {
-  const spare = pose ? -Math.abs(elbowPast(quatOfAngles(_qElbow, pose), side, 0)) : ELBOW_SPARE;
-  const roll = elbowRoll(q, el, side, spare, arm.roll * Math.exp(-dt * ELBOW_BACK));
-  const most = ELBOW_ROUND * dt, by = angleDiff(roll, arm.roll);
-  arm.roll = angleDiff(arm.roll + Math.max(-most, Math.min(most, by)), 0);
-  return q.premultiply(_qPart.setFromAxisAngle(_elbowAxis, arm.roll));
+// An arm on its way to its pose (`want`; `spin`, how it's turning): as soon as its elbow's at the limit it goes no further that way,
+// and from there the short way on is the right way round
+function keepElbow(arm, q, spin, el, side, want, h) {
+  const room = Math.min(ELBOW_SPARE, elbowRoom(want, side)), moving = arm.want.angleTo(want) / h;
+  arm.want.copy(want);
+  if (room > arm.room) arm.room = room;
+  else arm.room += (room - arm.room) * (1 - Math.exp(-h * ELBOW_BACK * Math.max(0, 1 - moving / ELBOW_STILL)));
+  handLine(q, el);
+  const roll = elbowRoll(q, side, arm.room), most = 2 * ELBOW_ROUND * h;
+  if (!roll) return;
+  swivel(q, Math.max(-most, Math.min(most, roll)));
+  const out = spin.dot(_elbowAxis);
+  if (out * roll < 0) spin.addScaledVector(_elbowAxis, -out);
+}
+// A moment (`h`) of an arm's way to its pose (`want`), as a spring turns it there (`spin`, how it's turning)
+function turnArm(arm, q, want, spin, el, side, stiff, damping, h, flying) {
+  springTurn(q, spin, armWaypoint(_qArmAim, q, want, side), stiff, damping, h);
+  if (flying) keepElbow(arm, q, spin, el, side, want, h);
+  return q;
+}
+// And both as he is at last, on a web, pulled about by his weight, or with both hands on the one web. An arm the web pulls straight back,
+// or on its way from over his head to behind him, stops there (`REACH_OVER` past where it's comfortable) and goes round by his side, not
+// behind his back: `arm.way`, the way it points, follows the way it's asked to (`arm.ask`) as far as it can. Then its elbow, which goes on
+// from where it was a moment ago (`arm.fold`, the hinge's own line, and `arm.line`, the way to his hand), at some speed and no faster, and
+// never through where it can't be: if that's the short way, it goes the other. All of it in his chest's frame; `arm.lean` and `arm.roll`:
+// how far that puts it from where the rest has it
+const REACH_OVER = 20;           // degrees
+const REACH_BACK = 8;            // rad/s: how quickly it's back where it's asked to be once it can
+const ELBOW_HANG = [1, -1].map((side) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), side * 0.14)); // (his arms are drawn that far out from hanging straight)
+const inFlight = (ent) => ent.state === 'air' || ent.state === 'swing' || ent.state === 'whip';
+const _elbowFold = new THREE.Vector3();
+function reachRound(arm, q, side, flying, dt) {
+  _armFrom.set(0, -1, 0).applyQuaternion(q);
+  if (!arm.kept) { arm.ask.copy(_armFrom); arm.way.copy(_armFrom); }
+  const left = arm.way.angleTo(_armFrom), step = arm.ask.angleTo(_armFrom) + REACH_BACK * dt;
+  arm.ask.copy(_armFrom);
+  if (step >= left) arm.way.copy(_armFrom);
+  else {
+    _armTo.crossVectors(arm.way, _armFrom);
+    if (_armTo.lengthSq() < 1e-8) _armTo.set(0, 1, 0);
+    arm.way.applyQuaternion(_qPart.setFromAxisAngle(_armTo.normalize(), step)).normalize();
+  }
+  if (flying) {
+    _elbowD[0] = arm.way.x * side; _elbowD[1] = arm.way.y; _elbowD[2] = arm.way.z;
+    const d = keepReach('shoulder', _elbowD, REACH_OVER);
+    if (d !== _elbowD) arm.way.set(d[0] * side, d[1], d[2]);
+  }
+  return arm.way.angleTo(_armFrom) > 1e-3 ? arm.lean.setFromUnitVectors(_armFrom, arm.way) : arm.lean.set(0, 0, 0, 1);
+}
+function keepElbows(ent, model, dt) {
+  const rig = model.rig, flying = inFlight(ent), most = ELBOW_ROUND * dt;
+  readBone(rig, PERSON_BONES.CHEST, _armTurn, _armV);
+  _qChestBack.copy(_armTurn).invert();
+  for (let i = 0; i < 2; i++) {
+    const side = i === 0 ? 1 : -1, arm = ent.armAim.each[i], hand = model.hands[i], upper = PERSON_BONES[ARM_BONES[i][0]], fore = PERSON_BONES[ARM_BONES[i][1]];
+    if (!flying && !arm.roll && arm.lean.w === 1) { arm.kept = false; continue; }
+    readBone(rig, upper, _armQ[0], _armS);
+    readBone(rig, fore, _armQ[1], _armE);
+    _qArmNow.copy(_armQ[0]).multiply(ELBOW_HANG[i]).premultiply(_qChestBack);
+    if (reachRound(arm, _qArmNow, side, flying, dt).w < 1) {
+      _qArmNow.premultiply(arm.lean);
+      _qPart.copy(_qChestBack).premultiply(arm.lean).premultiply(_armTurn);
+      _armQ[0].premultiply(_qPart); _armQ[1].premultiply(_qPart);
+      _armE.sub(_armS).applyQuaternion(_qPart).add(_armS);
+      hand.sub(_armS).applyQuaternion(_qPart).add(_armS);
+    }
+    _elbowAxis.subVectors(hand, _armS).normalize().applyQuaternion(_qChestBack);
+    const room = !flying ? -360 : arm.held ? ELBOW_SPARE : Math.min(0, arm.room);
+    let was = 0;
+    if (arm.kept) {
+      _elbowFold.set(1, 0, 0).applyQuaternion(_qArmNow);
+      arm.fold.applyQuaternion(_qPart.setFromUnitVectors(arm.line, _elbowAxis));
+      was = Math.atan2(_elbowAxis.dot(_handOff.crossVectors(_elbowFold, arm.fold)), _elbowFold.dot(arm.fold));
+    }
+    const to = elbowRoll(_qArmNow, side, room, was);
+    // (or, where that's come to be past its limit, along with the arm, as far round from it as it was)
+    if (flying && Math.abs(angleDiff(to, arm.roll)) < Math.abs(angleDiff(to, was)) && elbowAt(_qArmNow, side, was) < room - ELBOW_SPARE) was = arm.roll;
+    let by = angleDiff(to, was);
+    if (flying && Math.abs(by) > 1) {
+      // (whichever way round it's less, and less long, where it can't be)
+      const round = by - Math.sign(by) * 2 * Math.PI, wrong = (by) => [0.2, 0.4, 0.6, 0.8].reduce((sum, u) => sum + Math.max(0, -elbowAt(_qArmNow, side, was + by * u)), 0) * Math.abs(by);
+      if (wrong(round) < wrong(by)) by = round;
+    }
+    const roll = angleDiff(was + Math.max(-most, Math.min(most, by)), 0);
+    arm.roll = Math.abs(roll) < 1e-4 ? 0 : roll;
+    arm.line.copy(_elbowAxis);
+    arm.fold.set(1, 0, 0).applyQuaternion(swivel(_qArmNow, arm.roll));
+    arm.kept = true;
+    if (arm.roll) {
+      _qPart.setFromAxisAngle(_armLine.subVectors(hand, _armS).normalize(), arm.roll);
+      _armE.sub(_armS).applyQuaternion(_qPart).add(_armS);
+      _armQ[0].premultiply(_qPart); _armQ[1].premultiply(_qPart);
+    } else if (arm.lean.w === 1) continue;
+    rig.writeBone(upper, _armQ[0], _armS);
+    rig.writeBone(fore, _armQ[1], _armE);
+  }
 }
 
 // How much of the strand to a web's anchor `distance` away is out: none while he's still pointing, then it flies
@@ -5876,11 +5984,13 @@ function webArms(ent, dt, pelvis) {
     const onWeb = Boolean(two) || (web.phase !== 'none' && (web.double || side === web.side)), onZip = zipping && side === zip.side;
     if (arm.held && !onWeb && !onZip) {
       // Let go: the arm's own again, from just where it is and moving as it was
-      anglesOfQuat(sh, arm.shown);
+      handLine(arm.shown.premultiply(arm.lean), arm.el);
+      anglesOfQuat(sh, swivel(arm.shown, arm.roll));
       A.spin[i].copy(arm.turn);
       el.x = arm.el;
       ent.poseSpeed[i === 0 ? 'elL' : 'elR'].x = Math.max(-14, Math.min(14, arm.elSpeed));
       arm.weight = arm.speed = arm.roll = 0;
+      arm.ask.copy(arm.way);
     }
     if (letGo) A.spin[i].clampLength(0, LET_GO_SPIN);
     arm.held = onWeb || onZip;
@@ -5921,11 +6031,7 @@ function webArms(ent, dt, pelvis) {
       el.x += (-0.08 - el.x) * w * straight;
       el.x -= give * w;
       pointArm(_qArmNow, el.x, _armDir, w, side);
-      easeElbow(arm, _qArmNow, el.x, side, dt);
-      arm.free = 0;
-    } else if ((arm.free += dt) < ELBOW_AFTER || Math.abs(arm.roll) > 0.02) {
-      easeElbow(arm, _qArmNow, el.x, side, dt, _target[i === 0 ? 'shL' : 'shR']);
-    } else arm.roll = 0;
+    }
     if (dt > 0) {
       turnBetween(arm.turn, arm.shown, _qArmNow).divideScalar(dt);
       arm.elSpeed = (el.x - arm.el) / dt;
@@ -5946,7 +6052,9 @@ const HEAD_MIDDLE = 0.12;        // m: from the top of his neck up to the middle
 const GRIP_AHEAD = 0.05;         // ...and how far in front of that the web he holds in both hands comes down
 const GRIP_REACH = 0.988;        // how much of an arm's length up it his hands are: hanging, his weight pulls his arms all but straight
 const GRIP_SHRUG = [0.05, 0.012]; // m: and his shoulders up towards it, the upper hand's further
+const GRIP_BEHIND = 0.5;         // rad: how far back from straight up their hold on it goes, the web behind him
 const GRIP_ELBOWS = 0.35;        // and how far forward his elbows point, for each part out to the side
+const HAND_CLEAR = 0.36;         // m: how near his shoulder a hand on its way up to join the other comes
 const HAND_BACK = 10;            // 1/s: how quickly a hand that lets go of such a web comes back to its pose
 const _handTo = new THREE.Vector3();
 const _handOff = new THREE.Vector3();
@@ -5987,10 +6095,17 @@ function handsOnWeb(ent, model, dt) {
   if (A.second > 0) {
     // The web runs down to the top of his head, and he has it at arm's length straight above it, the hand he threw it
     // from on top: as anyone hangs from a rope, not from one shoulder with the other arm across to it
-    const top = web.side > 0 ? 0 : 1, w = smoothstep01(A.second);
+    // (throwing another before he's quite let go, it's still that one they come off)
+    if (riding) { A.top = web.side > 0 ? 0 : 1; A.from.copy(web.anchor); }
+    const top = A.top, w = smoothstep01(A.second);
     readBone(rig, PERSON_BONES.HEAD, _armQ[0], _webFrom);
     _webFrom.add(_handOff.set(0, HEAD_MIDDLE, 0).applyQuaternion(_armQ[0])).addScaledVector(_armV, GRIP_AHEAD);
-    _webUp.subVectors(web.anchor, _webFrom).normalize();
+    _webUp.subVectors(A.from, _webFrom).normalize();
+    // (gone by behind him, it's held no further back than arms go: the hands stay together)
+    _handOff.copy(_webUp).applyQuaternion(_qChestBack);
+    const far = Math.acos(Math.max(-1, Math.min(1, _handOff.y))), flat = Math.hypot(_handOff.x, _handOff.z);
+    const most = flat > 1e-6 ? mix(GRIP_BEHIND, Math.PI, smoothstep01(0.5 + 0.5 * _handOff.z / flat)) : Math.PI;
+    if (far > most) _webUp.set(_handOff.x / flat * Math.sin(most), Math.cos(most), _handOff.z / flat * Math.sin(most)).applyQuaternion(_armTurn);
     let high = Infinity;
     for (const i of [top, 1 - top]) {
       shrug(model, i, _webUp, w * GRIP_SHRUG[i === top ? 0 : 1]);
@@ -6004,6 +6119,9 @@ function handsOnWeb(ent, model, dt) {
       // (by way of the front)
       const bulge = Math.min(0.25, _handTo.length() * 0.35) * 4 * w * (1 - w);
       _handNow[i].addScaledVector(_handTo, w).addScaledVector(_armV, bulge);
+      // (and clear of his own shoulder, or the elbow folds flat on the way past it)
+      const near = _handOff.subVectors(_handNow[i], _armS).length();
+      if (near < HAND_CLEAR) _handNow[i].copy(_armS).add(_handOff.addScaledVector(_armV, HAND_CLEAR - near).setLength(HAND_CLEAR));
     }
   }
   // (letting go of the web, they come back to their poses from where they were on it)
@@ -6963,9 +7081,7 @@ function updateSpiderManVisuals(ent, dt, active) {
       const damp = 2 * (swinging ? (surgeSnap ? mix(F.damping, Math.max(F.damping, SURGE_SETTLE), web.surgeShare) : F.damping) : crawling ? HERO_MOVES.crawl.settle : mix(sharp ? Math.max(F.damping, SHARP_SETTLE) : F.damping, GAIT_SETTLE, gait)) * stiff * (FAR_JOINT.test(name) ? 1 + 0.7 * flowing * (surgeSnap ? 1 - web.surgeShare : 1) : 1);
       if (name === 'shL' || name === 'shR') {
         const i = name === 'shL' ? 0 : 1;
-        quatOfAngles(_qArmNow, cur);
-        armWaypoint(_qArmAim, _qArmNow, quatOfAngles(_qArmPose, want), i === 0 ? 1 : -1);
-        springTurn(_qArmNow, ent.armAim.spin[i], _qArmAim, stiff, damp / (2 * stiff), h);
+        turnArm(ent.armAim.each[i], quatOfAngles(_qArmNow, cur), quatOfAngles(_qArmPose, want), ent.armAim.spin[i], ent.pose[i === 0 ? 'elL' : 'elR'].x, i === 0 ? 1 : -1, stiff, damp / (2 * stiff), h, inFlight(ent));
         anglesOfQuat(cur, _qArmNow);
         continue;
       }
@@ -7024,6 +7140,7 @@ function updateSpiderManVisuals(ent, dt, active) {
   if (ent.stride.on > 0 && !ent.feet.still) placeStride(ent, model, dt); else ent.stride.was = false;
   for (let i = 0; i < 2; i++) { const f = ent.stride.feet[i]; readBone(model.rig, PERSON_BONES[LEG_BONES[i][2]], _legQ[0], f.at); f.set = true; }
   holdWall(ent, model, dt);
+  keepElbows(ent, model, dt);
   armsToWebs(ent, model, dt);
   layBack(ent, model, dt);
   shapeHands(ent, model, dt);
@@ -7152,7 +7269,7 @@ function updateSpiderManVisuals(ent, dt, active) {
 export {
   softReach, holdPath, holdSway, holdSpan, handLean,
   wallFace,
-  cadence, angleDiff, easeElbow, hardTurn, turnBend, surgeAt, surgeIn, surgePose, surgeWhen, SURGE_POSES, SURGE_WIND,
+  cadence, angleDiff, elbowRoll, handLine, turnArm, keepElbows, hardTurn, turnBend, surgeAt, surgeIn, surgePose, surgeWhen, SURGE_POSES, SURGE_WIND,
   HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, GROUND_JUMP, SETTLE_DOWN, changeGait, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, wallZipLift, SLING_DRAW, TRICKS, FLAIL_SHOWN, flailPose, gaitPose, feelLoad, feelWeb, moveBody, supple, passedOn, heldOn, tugRate,
   createSpiderManEntity, createSpiderManState, changeSpiderMan, updateSpiderMan, updateSpiderManVisuals, resetSpiderMan,
   perchOnRooftop, clipCameraToBuildings, findAnchor, rayBox, footprintContains

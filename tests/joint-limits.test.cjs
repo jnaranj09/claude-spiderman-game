@@ -4,7 +4,7 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { loadModule } = require('./helpers/module.cjs');
 
-const { JOINT_LIMITS, LIMB_FRAMES, clockOf, foldAt, jointsOf, limbOf, limbPast, mergeLimits, pastOf, reachAt, sayPast, towards, turnAt, turnOf } = loadModule(readFileSync(join(__dirname, '../js/joint-limits.js'), 'utf8'));
+const { JOINT_LIMITS, LIMB_FRAMES, clockOf, foldAt, jointsOf, keepReach, limbOf, limbPast, mergeLimits, pastOf, reachAt, sayPast, towards, turnAt, turnFrom, turnOf, turnPast } = loadModule(readFileSync(join(__dirname, '../js/joint-limits.js'), 'utf8'));
 
 const RAD = Math.PI / 180, times = ([ax, ay, az, aw], [bx, by, bz, bw]) => [aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz];
 const spin = (axis, deg) => { const s = Math.sin(deg * RAD / 2), q = [0, 0, 0, Math.cos(deg * RAD / 2)]; q['xyz'.indexOf(axis)] = s; return q; };
@@ -69,6 +69,26 @@ test('the edge of a range is where it says: a degree inside is natural, a few pa
       assert.ok(Math.abs(past(lo - 5).turn + 5) < 1e-6 && Math.abs(past(hi + 5).turn - 5) < 1e-6);
     }
     for (const place in L.turn) assert.ok(L.turn[place][0] < 0 && L.turn[place][1] > 0 && LIMB_FRAMES[name].at[place], place);
+  }
+});
+
+test('a limb that can point where it does is left to, and one that can\'t is stopped at the edge on that side', () => {
+  const R = JOINT_LIMITS.shoulder.reach;
+  for (let hour = 0; hour < 12; hour++) {
+    const inside = towards('shoulder', hour, R[hour] - 1), out = keepReach('shoulder', towards('shoulder', hour, Math.min(178, R[hour] + 30)));
+    assert.equal(keepReach('shoulder', inside), inside, `${hour} o'clock`);
+    const at = clockOf('shoulder', out);
+    assert.ok(Math.abs(at.far - R[hour]) < 0.01, `${hour} o'clock: ${at.far.toFixed(1)}, of ${R[hour]}`);
+    assert.ok(Math.abs(Math.round((at.hour - hour) / 12) * 12 - (at.hour - hour)) < 0.01, `${hour} o'clock still, not ${at.hour.toFixed(2)}`);
+    // (and that much further where it's let)
+    if (R[hour] + 25 < 178) assert.ok(Math.abs(clockOf('shoulder', keepReach('shoulder', towards('shoulder', hour, R[hour] + 25), 20)).far - R[hour] - 20) < 0.01);
+  }
+  // How far it's turned, and past what it can be
+  const d = towards('shoulder', 3, 20);
+  for (let turned = 0; turned < 360; turned += 15) {
+    const f = foldAt('shoulder', d, turned), [turn, most] = turnFrom('shoulder', d, f), past = turnPast('shoulder', d, f);
+    assert.ok(Math.abs(turn) <= 180 && most > 0);
+    assert.ok(Math.abs(Math.abs(past) - Math.max(0, Math.abs(turn) - most)) < 1e-9);
   }
 });
 

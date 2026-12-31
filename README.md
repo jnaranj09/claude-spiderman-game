@@ -363,11 +363,18 @@ far it may be turned in or out, which depends on where it points; a limb held ne
 shows, is let off some of it. The rest are how far the hinges, ankles, back and neck go. They're a gymnast's, not an
 ordinary person's. The other half of `pose-editor.html` (Joint limits, `js/joint-limits-editor.js`) shows them on him
 and sets them, by dragging; with his moves, whatever's past them is red on him and along the timeline, and it can go
-through all his moves for the worst. They say which poses look wrong, and change none. The game itself uses them in
-one place: an arm laid on the line of a web (`webArms`) points right, but its elbow could come round by way of his
-ear, in at his head with the forearm folding out, going from a pose where it's straight, and how it's turned hardly
-shows, to one where it's bent. There it's swivelled about the line from his shoulder to his hand, which stays put,
-back to where an elbow can be (`easeElbow`), and the same for a moment after he lets go.
+through all his moves for the worst. They say which poses look wrong, and change none.
+
+The game uses them on what comes between the poses. Two of them can both be fine and the way from one to the other not:
+an arm turns the shortest way, and laid on the line of a web (`webArms`) it's swung there the shortest way too, and
+neither knows about elbows, so for a moment one could point in at his ribs or his head with the forearm folding out.
+While he's in the air or on a web, an arm on its way to a pose goes as far that way as an elbow can and then round by
+the natural side (`keepElbow`). Once the webs have pulled his arms about, `keepElbows` sees to what's left: the arm
+is swivelled about the line from his shoulder to his hand, so the hand stays put, to the nearest place an elbow can
+be; it goes on from where the elbow was a moment ago, no faster than an arm could; and an arm a web would pull behind
+his back is stopped 20 degrees past its reach and goes round by his side. An arm within its limits isn't touched, and
+neither is a pose that was shaped past them, once he's in it. Hanging by both hands, the hands stay together over his head
+when the web has gone by behind him, and stay on it as he throws the next one (`handsOnWeb`).
 
 A pose held still shows its own ranges, so it can be nudged inside them by hand: under every slider a strip, green where
 that joint is natural with the rest of him as posed; on him, the range of the arm or leg that's picked, moved by a ball
