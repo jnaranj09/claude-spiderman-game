@@ -2196,15 +2196,15 @@ test('a swing that would take him into the street has him zip up its web, a yank
   assert.ok(high.length >= 3, `${high.length} swings up high`);
   for (const s of high) if (s.need < C.minHaul - 0.05) assert.equal(s.zips, 0, 'none where the arc is clear');
   assert.ok(high.some((s) => s.zips === 0), 'most swings are just swings');
-  // It's the moves' own: four poses with every joint (caught, pulling, fist at his hip, thrown), and settings a save can change
-  for (const name of ['swingSurgeReach', 'swingSurgeCoil', 'swingSurgeHaul', 'swingSurgeFly']) {
+  // It's the moves' own: poses with every joint, and settings a save can change
+  for (const name of spider.SURGE_POSES) {
     for (const joint of spider.HERO_JOINTS) assert.equal(spider.HERO_MOVES.poses[name][joint].length, 3, `${name}.${joint}`);
   }
   const before = JSON.parse(JSON.stringify(spider.HERO_MOVES));
   // (a save from when he climbed it hand over hand has poses and settings there aren't any more: they're passed over)
-  spider.setHeroMoves({ climb: { pace: 5 }, surge: { beat: 0.7, minHaul: 99, nonsense: 1 }, poses: { swingClimbPull: { knL: [1, 0, 0] }, swingSurgeCoil: { elL: [-2.2, 0, 0] } } });
+  spider.setHeroMoves({ climb: { pace: 5 }, surge: { beat: 0.7, minHaul: 99, nonsense: 1 }, poses: { swingClimbPull: { knL: [1, 0, 0] }, swingSurgeShoot: { elL: [-2.2, 0, 0] } } });
   assert.equal(spider.HERO_MOVES.surge.beat, 0.7);
-  assert.deepEqual([...spider.HERO_MOVES.poses.swingSurgeCoil.elL], [-2.2, 0, 0]);
+  assert.deepEqual([...spider.HERO_MOVES.poses.swingSurgeShoot.elL], [-2.2, 0, 0]);
   assert.equal(spider.HERO_MOVES.surge.nonsense, undefined);
   assert.equal(spider.HERO_MOVES.poses.swingClimbPull, undefined);
   assert.equal(spider.HERO_MOVES.climb, undefined);
@@ -2247,29 +2247,49 @@ test('he zips up a web one hand at a time, and ends on the hand he threw it from
   assert.ok(zipped >= 6, `${zipped} times`);
 });
 
-test('in a zip up his web he pulls first and then reaches, his legs whipping from ahead of him to behind', () => {
-  const C = spider.HERO_MOVES.surge, P = spider.HERO_MOVES.poses, web = { side: 1, surge: 0, surgeCount: 2 };
-  const at = (u) => ({ ...spider.surgeAt(Object.assign(web, { surge: u })) });
-  let last = at(0);
-  for (let u = 0; u < 0.999; u += 0.01) {
-    const now = at(u);
-    assert.ok(now.coil >= now.haul && now.haul >= now.fly && now.fly >= now.reach, `one after the other (${u.toFixed(2)})`);
-    for (const part of ['coil', 'haul', 'fly', 'reach']) assert.ok(now[part] >= last[part] - 1e-9 && now[part] <= 1, `${part} only goes on`);
-    last = now;
+test('zipping up his web is one move from end to end: his arms take turns, his legs come up once and sweep back once', () => {
+  const C = spider.HERO_MOVES.surge, P = spider.HERO_MOVES.poses, names = spider.SURGE_POSES;
+  const blank = () => Object.fromEntries(spider.HERO_JOINTS.concat('lean').map((joint) => [joint, { x: 0, y: 0, z: 0 }]));
+  const at = (surge, surgeCount = 2, side = 1) => { const t = blank(); spider.surgePose(t, { side, surge, surgeCount }); return t; };
+  const same = (t, name, why) => { for (const joint of spider.HERO_JOINTS) ['x', 'y', 'z'].forEach((c, i) => assert.ok(Math.abs(t[joint][c] - P[name][joint][i]) < 1e-6, `${why}: ${joint}.${c}`)); };
+  // In each of its poses when it's meant to be, in their order
+  const when = [...spider.surgeWhen()];
+  assert.equal(when.length, names.length);
+  assert.ok(names.length >= 9);
+  names.forEach((name, i) => { if (i < names.length - 1) same(at(when[i]), name, name); });
+  for (let i = 1; i < when.length; i++) assert.ok(when[i] > when[i - 1]);
+  same(at(-1), names.at(-1), 'and in the last of them till he is back to riding the swing');
+  // His legs: up ahead of him, then back behind him, and that's all
+  const thighs = [];
+  for (let u = 0; u < 2; u += 0.01) { const t = at(u); thighs.push(-(t.hipL.x + t.hipR.x) / 2); }
+  let turns = 0, way = 1;
+  for (let i = 1; i < thighs.length; i++) { const d = thighs[i] - thighs[i - 1]; if (Math.abs(d) > 0.004 && Math.sign(d) !== way) { way = -way; turns++; } }
+  assert.ok(turns <= 2 && Math.max(...thighs) > 1.4 && Math.min(...thighs) < -0.3, `${turns} turns, from ${Math.max(...thighs).toFixed(2)} to ${Math.min(...thighs).toFixed(2)}`);
+  assert.ok(thighs.indexOf(Math.max(...thighs)) < 60 && thighs.indexOf(Math.min(...thighs)) > 150, 'ahead early on, behind at the end');
+  // It never jumps: not within it, nor from one time through it to the next, on a web that takes four
+  for (const count of [2, 4]) {
+    let last = at(0, count);
+    for (let u = 0.01; u < count; u += 0.01) {
+      const now = at(u, count);
+      for (const joint of spider.HERO_JOINTS) for (const c of ['x', 'y', 'z']) assert.ok(Math.abs(now[joint][c] - last[joint][c]) < 0.3, `${joint}.${c} at ${u.toFixed(2)} of ${count}`);
+      last = now;
+    }
   }
-  const hip = at(C.haulAt);
-  assert.ok(hip.haul > 0.99 && hip.fly < 0.01, 'the fist is at his hip before the other goes up');
-  const up = at((C.flyAt + 1 - C.reach) / 2);
-  assert.ok(up.fly > 0.99 && up.reach < 0.01, 'and he flies like that for a moment before it catches');
+  // From his right hand it's the same, the other way round
+  const left = at(0.5), right = at(0.5, 2, -1);
+  assert.ok(Math.abs(left.shL.x - right.shR.x) < 1e-9 && Math.abs(left.shL.z + right.shR.z) < 1e-9 && Math.abs(left.hipR.x - right.hipL.x) < 1e-9 && Math.abs(left.spine.y + right.spine.y) < 1e-9);
+  // Each hand pulls before it's caught by the other, whichever's turn it is
+  for (const yank of [0, 1]) {
+    const hip = { ...spider.surgeAt({ side: 1, surge: yank ? C.hipAt : C.swapAt, surgeCount: 2 }) };
+    assert.equal(hip.side, yank ? -1 : 1);
+    assert.ok(hip.pull > 0.99 && hip.caught < 0.01, 'the fist is at his hip before the other has the web');
+  }
   // (settings that make no sense together are put in order, not followed)
   const kept = { ...C };
-  Object.assign(C, { coilAt: 0.6, haulAt: 0.1, flyAt: 0.2 });
-  for (let u = 0; u < 0.999; u += 0.05) { const now = at(u); assert.ok(now.coil >= now.haul && now.haul >= now.fly && now.fly >= now.reach); }
+  Object.assign(C, { kneesAt: 1.5, shootAt: 0.1, flyAt: 0.2 });
+  const odd = [...spider.surgeWhen()];
+  for (let i = 1; i < odd.length; i++) assert.ok(odd[i] > odd[i - 1] && odd[i] <= 2);
   Object.assign(C, kept);
-  for (const hip of ['hipL', 'hipR']) {
-    assert.ok(P.swingSurgeCoil[hip][0] < -1, 'legs well out ahead of him as he pulls');
-    assert.ok(P.swingSurgeFly[hip][0] > 0, 'and behind him as he flies');
-  }
 });
 
 test('every pose the game asks for by name is there', () => {

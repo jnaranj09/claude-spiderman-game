@@ -234,7 +234,7 @@
 <script type="module">
 import * as THREE from 'three/webgpu';
 import { pass, vec4 } from 'three/tsl';
-import { HERO_MOVES, SURGE_WIND, HERO_MOVES_DEFAULT, setHeroMoves, createSpiderManEntity, updateSpiderManVisuals, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, SLING_DRAW, TRICKS, FLAIL_SHOWN, feelLoad, cadence, GROUND_JUMP, SETTLE_DOWN } from './js/spiderman.js';
+import { HERO_MOVES, SURGE_WIND, HERO_MOVES_DEFAULT, setHeroMoves, createSpiderManEntity, updateSpiderManVisuals, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, SLING_DRAW, TRICKS, FLAIL_SHOWN, feelLoad, cadence, GROUND_JUMP, SETTLE_DOWN, SURGE_POSES, surgeWhen } from './js/spiderman.js';
 import { LIMITS, copyPose, createLimitsEditor, createMarks, createNudge, limbOf, limbPast, pastOf, readJoints, sayPast, setPose } from './js/joint-limits-editor.js';
 import { LightingSystem } from './js/lighting.js';
 import { createPostProcessing } from './js/post-processing.js';
@@ -403,14 +403,14 @@ const MOVES = [
         S.anchor.set(side * ax, ay, az); S.hold.copy(S.anchor); S.normal.set(-side, 0, 0);
       },
       note })),
-  // (the timeline is two yanks, one led by each hand. Play a whole swing shows it where the game does: down the arc, as the web is
+  // (the timeline is two yanks, one with each hand: one move, not one done twice. Play a whole swing shows it where the game does: down the arc, as the web is
   // taken in)
-  { id: 'surge', label: 'Swing: zipping up the web', poses: ['swingSurgeReach', 'swingSurgeCoil', 'swingSurgeHaul', 'swingSurgeFly'], sided: true, surge: true,
-    get at() { const C = HERO_MOVES.surge; return [0, C.coilAt, C.haulAt, (C.flyAt + 1 - C.reach) / 2]; },
-    time: { label: 'Through the yanks', min: 0, max: 2, loop: true, period: () => 2 * HERO_MOVES.surge.beat,
-      fmt: (u) => `${u < 1 ? 'first yank' : 'other hand'} ${Math.round((u % 1) * 100)}%` },
-    set: (ent, u, side) => { onWeb('pump')(ent, -0.5, side); Object.assign(ent.web, { surge: u % 2, surgeCount: 2, surgeTake: 2.4, surgeShare: 1, surgeTail: 2.4 }); },
-    note: 'What he does when a swing, as thrown, would take him into the street or a roof: the web has to come in on the way down, so he throws himself up it, one hand at a time, a zip with each and sometimes two. Four poses to each: long under it by one hand with his knees up; that elbow folding as his legs shoot out ahead; the fist down at his hip, legs whipping back, the other fist cocked by his ear; then thrown up it, that one punched up ahead to catch it and his heels flying up behind. The next one is the other hand’s, the same four mirrored.' },
+  { id: 'surge', label: 'Swing: zipping up the web', poses: SURGE_POSES, sided: true, surge: true,
+    get at() { return [...surgeWhen()]; },
+    time: { label: 'Through the zips', min: 0, max: 2, loop: true, period: () => 2 * HERO_MOVES.surge.beat,
+      fmt: (u) => `${u < 1 ? 'first hand' : 'other hand'} ${Math.round((u < 1 ? u : u - 1) * 100)}%` },
+    set: (ent, u, side) => { onWeb('pump')(ent, -0.5, side); Object.assign(ent.web, { surge: Math.min(u, 1.999), surgeCount: 2, surgeTake: 2.4, surgeShare: 1, surgeTail: 2.4 }); },
+    note: 'What he does when a swing, as thrown, would take him into the street or a roof: the web has to come in on the way down, so he throws himself up it with one hand and then the other. It’s one move of nine positions, not one done twice: his arms take turns, but his legs come up ahead of him once and sweep back under him once, and his joints flow on through the positions without stopping in them. Written for a web in his left hand. On the rare web that needs four zips he goes through it again.' },
   { id: 'airReach', label: 'Between webs: reaching', poses: ['airReach', 'airSpread'], at: [-9, 9], sided: true,
     time: { label: 'Rising to falling', min: -9, max: 9, fmt: (u) => (u < -1 ? 'rising' : u > 1 ? 'falling' : 'top') }, set: inAir('reach'), air: 'reach' },
   { id: 'airFloat', label: 'Between webs: float', poses: ['airReach', 'airFloat', 'airSpread'], at: [-9, 0, 9], sided: true,
@@ -479,7 +479,7 @@ const POSE_LABEL = {
   airPush: 'Pushing off', airLand: 'Feet reaching for the ground', airWall: 'Feet up to the wall', airReach: 'Rising: reach', airFloat: 'Top: float', airArrow: 'Arrow', airSpread: 'Falling: spread', diveSwan: 'Swan (slow)', diveDart: 'Dart (fast)',
   redirectWhirl: 'Spinning, drawn in', redirectOpen: 'Thrown open', sideYank: 'Hauled over', sideYankOut: 'Opening out', pullOverAim: 'Both arms up', pullOver: 'Knees up, over it',
   swingTurn: 'Pulled round', redirectAim: 'Throwing it', redirectBoth: 'On both webs', redirectSweep: 'Round on the new one',
-  swingSurgeReach: 'Caught, long under it', swingSurgeCoil: 'Pulling, legs out ahead', swingSurgeHaul: 'Fist at his hip', swingSurgeFly: 'Thrown up it',
+  swingSurgeCaught: '1 Caught', swingSurgeKnees: '2 Knees up', swingSurgeShoot: '3 Pulls, legs out', swingSurgeSwap: '4 Fist at hip, other goes up', swingSurgeAgain: '5 Caught again', swingSurgeHaul: '6 Other hand pulls', swingSurgeHip: '7 That fist at hip', swingSurgeFly: '8 Thrown up it', swingSurgeRide: '9 Rides on',
   crawlUp: 'Climbing & sideways', crawlDown: 'Head first down',
   zip: 'Reaching (start)', zipPull: 'Hauled through (end)', glide: 'Glide',
   trickOff: 'Letting go', trickReach: 'Taking off', trickTuck: 'Tucked', trickStar: 'Flung open', trickArch: 'Arched', trickPencil: 'Straight, twisting', trickOpen: 'Coming out', trickFall: 'Falling, loose', trickKickIn: 'Gathered in', trickKickOut: 'Kick', trickFlailA: 'Moment 1', trickFlailB: 'Moment 2', trickFlailC: 'Moment 3', trickFlailOut: 'Coming out'
@@ -602,15 +602,15 @@ const SURGE_ROWS = [
   ['each', 'Each zip is about', 1, 6, 0.1, 'm'],
   ['least', 'And never less than', 0.5, 5, 0.1, 'm'],
   ['most', 'Zips on one web, at most (they go in twos)', 2, 6, 2, 'x'],
-  ['coilAt', 'Elbow folded, legs out ahead, this far through a zip', 5, 60, 1, '%'],
-  ['haulAt', 'Fist down at his hip by', 10, 80, 1, '%'],
-  ['flyAt', 'And thrown up it by', 20, 90, 1, '%'],
+  ['kneesAt', 'Position 2, knees up: at', 0.05, 0.5, 0.01, 'x2'], ['shootAt', 'Position 3, legs out ahead: at', 0.2, 0.8, 0.01, 'x2'], ['swapAt', 'Position 4, first fist at his hip: at', 0.4, 0.95, 0.01, 'x2'],
+  ['againAt', 'Position 5, caught again: at', 0.8, 1.2, 0.01, 'x2'], ['haulAt', 'Position 6, other hand pulling: at', 1.05, 1.5, 0.01, 'x2'], ['hipAt', 'Position 7, that fist at his hip: at', 1.2, 1.75, 0.01, 'x2'],
+  ['flyAt', 'Position 8, thrown up it: at', 1.4, 1.95, 0.01, 'x2'],
   ['reach', 'Of each zip, catching it again takes the last', 10, 70, 1, '%'],
   ['heave', 'Each yank throws him ahead by', 0, 1, 0.01, 'm'],
   ['gain', 'Speed he gains from it', 0, 200, 1, '%'],
   ['sideLean', 'Body leans over to a web off to the side, meanwhile', 0, 100, 1, '%'],
   ['snap', 'Snap during the zips', 6, 40, 0.5, 'x'],
-  ['ease', 'Going into it and out of it takes', 0.05, 0.6, 0.01, 's']
+  ['ease', 'Going into it takes', 0.05, 0.6, 0.01, 's'], ['easeOut', 'Coming out of it into the ride takes', 0.05, 0.8, 0.01, 's']
 ];
 // The crawl on a wall. Each row also says how to show what it does: which way to turn him ('up', 'side', 'down'),
 // or 'turn' to have him turn over, and he's set crawling
@@ -861,7 +861,7 @@ function buildControls() {
   if (move.web) box.append(section('Timing along the arc (this swing only)', SWING_ROWS.map((r) => tableRow(HERO_MOVES.swing, [move.web + r[0][0].toUpperCase() + r[0].slice(1), ...r.slice(1)])), true,
     'His legs and the rest of him go from the first pose to the second at their own times. A short kick near the bottom with a long change for the arms, chest and head is how a person rides a swing. Drag the timeline to see it. Each swing keeps its own timing: changing it here leaves the other swings as they are.'));
   if (move.surge) box.append(section('The zips', SURGE_ROWS.map((r) => tableRow(HERO_MOVES.surge, r)), true,
-    'How many zips he does comes from how much web has to come in and how long he has before the bottom of the arc, always as many with each hand; then he goes back to riding the swing by the hand he threw it from. Press Play a whole swing to see them where they happen, and use ⅕ speed to watch one.'));
+    'How many zips he does comes from how much web has to come in and how long he has before the bottom of the arc, always as many with each hand (nearly always one); then he goes back to riding the swing by the hand he threw it from. The positions’ times are counted in zips: 0 to 1 is the first hand’s, 1 to 2 the other’s. Press Play a whole swing to see them where they happen, and use ⅕ speed to watch one.'));
   if (move.crawl) {
     const rows = (list) => list.map((r) => tableRow(HERO_MOVES.crawl, r, crawlShow(r[6])));
     box.append(section('Crawl: pace', rows(CRAWL_PACE_ROWS), true,
@@ -1039,9 +1039,9 @@ function wholeSwing(dt) {
     onWeb(web)(ent, -Math.cos((seqT - 0.6) / 1.6 * Math.PI), side); ent.web.swingTime = seqT - 0.6;
     if (move.surge) {
       // (as the game has it: from the moment the web catches, down the arc while it's being taken in)
-      const C = HERO_MOVES.surge, t = seqT - 0.65, count = 2, wind = C.coilAt * C.beat / SURGE_WIND, late = wind - C.coilAt * C.beat;
+      const C = HERO_MOVES.surge, t = seqT - 0.65, count = 2, wind = C.kneesAt * C.beat / SURGE_WIND, late = wind - C.kneesAt * C.beat;
       const at = t < wind ? t / C.beat * SURGE_WIND : (t - late) / C.beat;
-      Object.assign(ent.web, { surge: at >= 0 && at < count ? at : -1, surgeCount: count, surgeTake: C.each, surgeTail: Math.max(0, at) * C.each, surgeShare: Math.max(0, Math.min(1, t / C.ease, 1 - (t - late - count * C.beat) / C.ease)) });
+      Object.assign(ent.web, { surge: at >= 0 && at < count ? at : -1, surgeCount: count, surgeTake: C.each, surgeTail: Math.max(0, at) * C.each, surgeShare: Math.max(0, Math.min(1, t / C.ease, 1 - (t - late - count * C.beat) / C.easeOut)) });
     }
   }
   if (seqT >= fired && seqT < 2.2) ent.web.shotTime = seqT - fired;
