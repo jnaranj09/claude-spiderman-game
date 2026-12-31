@@ -4176,26 +4176,28 @@ const HERO_MOVES = {
     swingSurgeCaught: { spine: [-0.12, -0.22, 0.12], neck: [-0.4, 0.14, -0.06], shL: [-2.98, -0.1, 0.06], elL: [-0.08, 0, 0], shR: [0.1, 0, -0.35], elR: [-0.35, 0, 0],
       hipL: [-0.6, 0, 0.12], knL: [0.9, 0, 0], ftL: [0.7, 0, 0], hipR: [-0.85, 0, -0.14], knR: [1.25, 0, 0], ftR: [0.65, 0, 0], lean: [-0.1, 0, 0] },
     // ...lies back from it as his knees come up...
-    swingSurgeKnees: { spine: [0.1, -0.2, 0.1], neck: [-0.45, 0.12, -0.05], shL: [-2.95, -0.1, 0.06], elL: [-0.15, 0, 0], shR: [0.35, 0, -0.45], elR: [-0.35, 0, 0],
+    swingSurgeKnees: { spine: [0.1, -0.2, 0.1], neck: [-0.45, 0.12, -0.05], shL: [-2.95, -0.1, 0.06], elL: [-0.15, 0, 0], shR: [0.5, 0, -0.38], elR: [-0.7, 0, 0],
       hipL: [-1.55, 0, 0.12], knL: [1.6, 0, 0], ftL: [0.6, 0, 0], hipR: [-1.9, 0, -0.14], knR: [1.85, 0, 0], ftR: [0.5, 0, 0], lean: [-0.32, 0, 0] },
-    // ...that elbow folds, fist at his shoulder, and his legs shoot out ahead of him...
-    swingSurgeShoot: { spine: [0.18, -0.12, 0.05], neck: [-0.5, 0.06, 0], shL: [-1.6, -0.4, 0.05], elL: [-1.95, 0, 0], shR: [0.45, 0, -0.3], elR: [-0.9, 0, 0],
+    // ...that elbow folds, fist at his chin, and his legs shoot out ahead of him, the other elbow drawn back...
+    swingSurgeShoot: { spine: [0.24, -0.3, 0.08], neck: [-0.56, 0.2, -0.04], shL: [-1.5, -0.6, -0.05], elL: [-1.9, 0, 0], shR: [0.6, 0.1, -0.46], elR: [-1.5, 0, 0],
       hipL: [-1.35, 0, 0.1], knL: [0.25, 0, 0], ftL: [0.75, 0, 0], hipR: [-1.9, 0, -0.12], knR: [0.35, 0, 0], ftR: [0.6, 0, 0], lean: [-0.3, 0, 0] },
-    // ...his chest comes up past it, that fist down at his hip, the other going up past his ear, one leg still out ahead...
-    swingSurgeSwap: { spine: [0, 0.06, 0], neck: [-0.5, 0, 0], shL: [-0.4, 0, 0.16], elL: [-0.8, 0, 0], shR: [-1.9, 0, -0.16], elR: [-1.5, 0, 0],
+    // ...his chest comes up past it, that fist driven down across him to the other hip, his chest turned after it and bent over it a
+    // little, eyes still ahead; the other hand up by his ear, one leg still out ahead...
+    swingSurgeSwap: { spine: [0.34, -0.45, 0.12], neck: [-0.72, 0.35, -0.08], shL: [-0.7, -0.95, -0.1], elL: [-0.8, 0, 0], shR: [-1.45, 0.05, -0.36], elR: [-2.05, 0, 0],
       hipL: [-0.65, 0, 0.1], knL: [0.55, 0, 0], ftL: [0.8, 0, 0], hipR: [-1.5, 0, -0.1], knR: [0.3, 0, 0], ftR: [0.6, 0, 0], lean: [-0.12, 0, 0] },
-    // ...which catches it further up, and he's long under it again...
-    swingSurgeAgain: { spine: [-0.14, 0.2, -0.1], neck: [-0.55, -0.12, 0.05], shL: [0.3, 0, 0.26], elL: [-0.4, 0, 0], shR: [-2.95, 0.1, -0.06], elR: [-0.1, 0, 0],
+    // ...which goes up with him as he unwinds, and catches it further up, and he's long under it again...
+    swingSurgeAgain: { spine: [-0.1, 0.24, -0.1], neck: [-0.55, -0.12, 0.05], shL: [0, -0.35, 0.1], elL: [-0.6, 0, 0], shR: [-2.95, 0.1, -0.06], elR: [-0.1, 0, 0],
       hipL: [-0.1, 0, 0.08], knL: [0.6, 0, 0], ftL: [0.85, 0, 0], hipR: [-1.15, 0, -0.1], knR: [0.85, 0, 0], ftR: [0.65, 0, 0], lean: [-0.04, 0, 0] },
     // ...and that one yanks in its turn, fist at his shoulder, his legs going by under him, one bent ahead and one behind...
-    swingSurgeHaul: { spine: [0.12, 0.1, -0.04], neck: [-0.55, -0.05, 0], shL: [0.35, 0, 0.3], elL: [-1.2, 0, 0], shR: [-1.6, 0.4, -0.05], elR: [-1.95, 0, 0],
+    swingSurgeHaul: { spine: [0.22, 0.32, -0.08], neck: [-0.66, -0.22, 0.04], shL: [0.6, -0.1, 0.46], elL: [-1.5, 0, 0], shR: [-1.5, 0.6, 0.05], elR: [-1.9, 0, 0],
       hipL: [0.2, 0, 0.08], knL: [0.8, 0, 0], ftL: [0.85, 0, 0], hipR: [-0.8, 0, -0.1], knR: [1.2, 0, 0], ftR: [0.65, 0, 0], lean: [0.05, 0, 0] },
-    // ...down at his hip, the first cocked by his ear, legs nearly all the way back...
-    swingSurgeHip: { spine: [-0.06, -0.04, 0], neck: [-0.55, 0, 0], shL: [-1.2, 0, 0.3], elL: [-2.2, 0, 0], shR: [-0.3, 0, -0.16], elR: [-0.75, 0, 0],
+    // ...down across him to the other hip in its turn, chest turned and bent after it, the first cocked by his ear, legs nearly all
+    // the way back...
+    swingSurgeHip: { spine: [0.3, 0.45, -0.12], neck: [-0.8, -0.35, 0.08], shL: [-1.35, -0.05, 0.4], elL: [-2.15, 0, 0], shR: [-0.7, 0.95, 0.1], elR: [-0.8, 0, 0],
       hipL: [0.38, 0, 0.1], knL: [0.75, 0, 0], ftL: [0.85, 0, 0], hipR: [-0.2, 0, -0.1], knR: [0.75, 0, 0], ftR: [0.8, 0, 0], lean: [0.14, 0, 0] },
-    // ...and thrown up it: that arm punched up ahead of him where it'll catch it, the other straight out behind his hip, his back
+    // ...and thrown up it: that arm punched up ahead of him where it'll catch it, the other coming away down his side, his back
     // arched between them and his heels flying up after him...
-    swingSurgeFly: { spine: [-0.34, -0.26, 0.12], neck: [-0.6, 0.16, -0.06], shL: [-2.75, -0.1, 0.05], elL: [-0.05, 0, 0], shR: [0.55, 0.1, -0.2], elR: [-0.08, 0, 0],
+    swingSurgeFly: { spine: [-0.3, -0.2, 0.1], neck: [-0.6, 0.16, -0.06], shL: [-2.75, -0.1, 0.05], elL: [-0.05, 0, 0], shR: [0.05, 0.35, -0.1], elR: [-0.35, 0, 0],
       hipL: [0.34, 0, 0.12], knL: [1.15, 0, 0], ftL: [0.85, 0, 0], hipR: [0.42, 0, -0.12], knR: [0.75, 0, 0], ftR: [0.85, 0, 0], lean: [0.25, 0, 0] },
     // ...till it has it again, and he rides on long under it
     swingSurgeRide: { spine: [-0.24, -0.22, 0.1], neck: [-0.55, 0.14, -0.06], shL: [-2.95, -0.1, 0.06], elL: [-0.1, 0, 0], shR: [0.45, 0, -0.28], elR: [-0.25, 0, 0],
@@ -5861,7 +5863,7 @@ function webArms(ent, dt, pelvis) {
 // catches it. Riding it with both hands, they come together on it over his head as
 // the strand lands, the second just under the first; the poses alone get them only near the web, and late
 const SURGE_AHEAD = 0.17;        // m: how far in front of his shoulders the web runs past him as he zips up it...
-const SURGE_DRIVEN = 0.75;       // (and how far it leaves the web's line by the end of that)
+const SURGE_DRIVEN = 1;          // (and how far it leaves that line by the end of the pull: it's across him then, at the other hip, and the web comes to it there)
 const SURGE_ASIDE = 0.55;        // ...and how much of the way out from the middle of him to the shoulder of the arm he's doing it with
 const HEAD_MIDDLE = 0.12;        // m: from the top of his neck up to the middle of his head...
 const GRIP_AHEAD = 0.05;         // ...and how far in front of that the web he holds in both hands comes down
@@ -5898,7 +5900,7 @@ function handsOnWeb(ent, model, dt) {
     // (a web that comes down to him at a slant runs into him further down: his hands stop short of there)
     const lowest = mix(0.06, -0.5, smoothstep01((_webUp.dot(_armU) - 0.8) / 0.18));
     for (let i = 0; i < 2; i++) {
-      // (driven all the way down, that arm's straight past his hip and the web comes to it there)
+      // (driven all the way down, it's across him at the other hip and the web comes to it there)
       const held = (i === 0 ? 1 : -1) === at.side ? at.grip * (1 - SURGE_DRIVEN * at.pull) : at.caught;
       const high = Math.max(lowest, Math.min(0.58, _handOff.subVectors(_handFrom[i], _webFrom).dot(_armU)));
       _handTo.copy(_webFrom).addScaledVector(_webUp, high);

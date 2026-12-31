@@ -393,22 +393,23 @@ the way, as it is; less and his body keeps nearer the line of his arc, his arm g
 A swing whose arc, as thrown, would take him into the street or a roof has its web taken in over the way down. Anyone
 else would climb it hand over hand; he zips up it, one hand at a time, a yank with each. That's one move from end to
 end, not one done twice over: he hangs back from it by one hand as his knees come up; that elbow folds as his legs
-shoot out ahead of him; its fist comes down to his hip as the other goes up past his ear and catches the web further
-up; that one yanks in its turn as he strides on through, his legs sweeping back under him; and the first punches up
-again and he flies on in one long arched line, heels up behind. The arms take turns, but the legs go through it once:
-up, and back. (Worked out by eye from how he's seen doing it on film. Done as four poses, mirrored and repeated twice
-a second, it looked like a loop.) His joints go on through its nine poses in one line without coming to rest in each
-(`surgePose`). They go in twos, so that he ends on the hand he threw the web from; where one fewer would have done,
-the last is a light one. The web really comes in like that, by bursts, the first yank the biggest, and it's his arm
-that brings it in (`surgeUp`, `surgeIn`): none while he hangs from it straight, then as the elbow folds and the fist
-comes down to his hip, so the fist stays where it has hold of the web and it's he who goes up past it. (With the web
-coming in ahead of the arm, he rose by himself and the arm followed.) That goes by when the poses are, wherever those
-are moved to. With under `SURGE_HURRY` to go before the street he yanks at once instead of hanging first, and letting
-go in the middle of a yank he keeps the speed it gave him. Hauled in while he swings on it, it swings him a little
-faster; what he's hauled in hangs on down past him, and each yank is heard. About to scrape the street anyway, it
-comes in evenly on top. When it's worth doing, how many, how long each takes and what of it goes on gathering, flying
-and catching, and the rest are `HERO_MOVES.surge`; the poses are `swingSurgeCaught` to `swingSurgeRide`
-(`SURGE_POSES`), and all of it is a move in `pose-editor.html`.
+shoot out ahead of him; its fist comes down across him to the other hip, his chest turning and bending a little after
+it, as the other hand goes up by his ear; he unwinds as that one catches the web further up, and it yanks across him
+in its turn as he strides on through, his legs sweeping back under him; and the first punches up again and he flies on
+in one long arched line, heels up behind. The arms take turns, but the legs go through it once: up, and back. (Worked
+out by eye from how he's seen doing it on film. Done as four poses, mirrored and repeated twice a second, it looked
+like a loop.) His joints go on through its nine poses in one line without coming to rest in each (`surgePose`). They
+go in twos, so that he ends on the hand he threw the web from; where one fewer would have done, the last is a light
+one. The web really comes in like that, by bursts, the first yank the biggest, and it's his arm that brings it in
+(`surgeUp`, `surgeIn`): none while he hangs from it straight, then as the elbow folds and the fist comes down, so the
+fist stays where it has hold of the web and it's he who goes up past it. (With the web coming in ahead of the arm, he
+rose by himself and the arm followed.) That goes by when the poses are, wherever those are moved to. With under
+`SURGE_HURRY` to go before the street he yanks at once instead of hanging first, and letting go in the middle of a
+yank he keeps the speed it gave him. Hauled in while he swings on it, it swings him a little faster; what he's hauled
+in hangs on down past him, and each yank is heard. About to scrape the street anyway, it comes in evenly on top. When
+it's worth doing, how many, how long each takes and what of it goes on gathering, flying and catching, and the rest
+are `HERO_MOVES.surge`; the poses are `swingSurgeCaught` to `swingSurgeRide` (`SURGE_POSES`), and all of it is a move
+in `pose-editor.html`.
 
 There's also rooftop landings, tricks between webs, a zip that goes from a reaching pose to a hauled-through one (two
 poses with their own timing and a tip of the whole figure, `HERO_MOVES.zip`; no spin), a camera that orbits around him and won't pass

@@ -2292,6 +2292,34 @@ test('zipping up his web is one move from end to end: his arms take turns, his l
   Object.assign(C, kept);
 });
 
+test('zipping up his web each arm pulls down across him, his chest turning and bending after it', () => {
+  const C = spider.HERO_MOVES.surge, side = Math.sign;
+  const at = (surge, web = 1) => { const t = Object.fromEntries(spider.HERO_JOINTS.concat('lean').map((joint) => [joint, { x: 0, y: 0, z: 0 }])); spider.surgePose(t, { side: web, surge, surgeCount: 2 }); return t; };
+  // How far out to his left of the middle of his hips a hand is (m): bent at the elbow, turned at the shoulder, and that by his back
+  const turned = ([x, y, z], e) => { // (tilt, then turn, then nod)
+    [x, y] = [x * Math.cos(e.z) - y * Math.sin(e.z), x * Math.sin(e.z) + y * Math.cos(e.z)];
+    [x, z] = [x * Math.cos(e.y) + z * Math.sin(e.y), z * Math.cos(e.y) - x * Math.sin(e.y)];
+    return [x, y * Math.cos(e.x) - z * Math.sin(e.x), y * Math.sin(e.x) + z * Math.cos(e.x)];
+  };
+  const hand = (t, left) => {
+    let [x, y, z] = turned([0, -0.3, 0], t[left ? 'elL' : 'elR']);
+    [x, y, z] = turned([x, y - 0.27, z], t[left ? 'shL' : 'shR']);
+    return turned([x + (left ? 0.19 : -0.19), y + 0.45, z], t.spine)[0];
+  };
+  for (const web of [1, -1]) {
+    for (const [caught, down, second] of [[C.kneesAt, C.swapAt, false], [C.againAt, C.hipAt, true]]) {
+      const own = second ? -web : web, left = own > 0, a = at(caught, web), b = at(down, web), why = `web on his ${web > 0 ? 'left' : 'right'}, ${second ? 'second' : 'first'} hand`;
+      assert.ok(hand(a, left) * own > 0, `${why}: it has the web on its own side (${hand(a, left).toFixed(2)})`);
+      assert.ok(hand(b, left) * own < -0.1, `${why}: and comes down on the other (${hand(b, left).toFixed(2)})`);
+      // (+: his front to his left)
+      assert.equal(side(b.spine.y), -own, `${why}: his chest turns to that side`);
+      assert.ok(Math.abs(b.spine.y) > 0.25 && Math.abs(b.spine.y) < 0.7, `${why}: a little (${b.spine.y})`);
+      assert.ok(b.spine.x > a.spine.x + 0.15 && b.spine.x < 0.6, `${why}: and bends over it a little (${b.spine.x})`);
+      assert.equal(side(b.neck.y), own, `${why}: with his eyes still ahead`);
+    }
+  }
+});
+
 test('zipping up his web it is his arm that lifts him: it comes in as his fist comes down, never before', () => {
   const C = spider.HERO_MOVES.surge, kept = { ...C };
   const check = (why) => {
