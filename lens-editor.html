@@ -107,6 +107,28 @@
   }
   .err { color: var(--suit-red-ink); padding: 12px; margin: 0; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  @media (max-width: 820px) {
+    /* (him in sight on a phone: his head in 3D stays at the top, and the drawing board and the rest go by under it) */
+    .bench { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+    .col, .col > .pane:first-child { display: contents; }
+    .bench > .pane { order: 1; margin-top: 16px; }
+    .col > .controls { order: 2; margin-top: 16px; }
+    .col .pane-head, .col .toolbar { background: var(--panel); border: solid var(--rule); border-width: 0 1px 1px; }
+    .col .pane-head { border-width: 1px; border-radius: 10px 10px 0 0; }
+    #viewStage { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 2; flex: none; box-sizing: border-box; max-height: 40vh; max-height: 40svh; border: solid var(--rule); border-width: 0 1px 1px; box-shadow: 0 10px 18px rgb(4 8 20 / 0.55); }
+  }
+  @media (orientation: landscape) and (min-width: 560px) and (max-height: 500px) {
+    /* (a phone on its side: his head fills the left of it and stays there, and all the rest goes by on the right) */
+    body { padding-bottom: 0; } .controls { margin-bottom: 28px; } /* (room under him would push him up at the very end) */
+    .bench { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 0 12px; }
+    .col, .col > .pane:first-child { display: contents; }
+    .bench > *, .col > *, .col > .pane:first-child > * { grid-column: 2; }
+    .bench > .pane { order: 1; margin-top: 12px; }
+    .col > .controls { order: 2; margin-top: 12px; }
+    .col .pane-head, .col .toolbar { background: var(--panel); border: solid var(--rule); border-width: 0 1px 1px; }
+    .col .pane-head { border-width: 1px; border-radius: 10px 10px 0 0; }
+    .col > .pane > #viewStage { grid-column: 1; grid-row: 1 / span 12; align-self: start; position: sticky; top: env(safe-area-inset-top, 0px); box-sizing: border-box; aspect-ratio: auto; height: 100vh; height: 100svh; max-height: none; border: solid var(--rule); border-width: 0 1px; box-shadow: none; }
+  }
 </style>
 
 <script type="importmap">

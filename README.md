@@ -278,6 +278,8 @@ his steps and grips are measured to. The suit's every setting (colours, gleam, w
 kept as one, a version of him: `body-editor.html` opens, saves, renames and deletes them by name, `versions/<id>.json` keeps those in the game,
 `HERO_VERSIONS` in `js/hero-shape.js` lists them ("Skinny one" is the first, slim with a bit of muscle on him; "Ultimate, round eyes" is broad in the shoulders, a cap that comes to a point on each arm, with Skinny one's eyes and spiders, thicker webbing, bigger hands and a bolder outline, along the jaw too), and `HERO_VERSION` is the one he starts as, whose numbers are in the code itself. Any of them
 can be picked in the game, at the top left, and he changes on the spot (`changeSpiderMan`; `js/hero-versions.js` reads the others from their files and remembers the pick).
+In all the editors he stays in sight on a phone while the settings go by, as a slider can't be judged without seeing what it does to him: upright he
+stays at the top, at half the screen at most (in the lens editor it's his head in 3D, over the drawing board), and with the phone on its side he fills the left and they go by on the right.
 `node tools/apply-editor-save.mjs add <save.json> --write` adds a version or a newer save of one, `version` makes it the one he starts as too, `suit` puts a suit saved in the suit editor on its version, `drop <id>` takes one out;
 after changing the code's body or suit by hand, `keep --write` brings its file up to date (a test checks they match). His skeleton's 15 bones are posed by forward kinematics from joint
 angles that each move (swing, walk, run, crawl up, crawl down, zip, trick) eases between; his feet are then
@@ -507,6 +509,7 @@ node tools/motion-check/play.cjs now.json                       # the files as t
 python3 tools/motion-check/report.py before.json now.json       # how often his arms go past the joint limits, how smoothly they move
 node tools/motion-check/film.cjs strip.png 1,86.93,5,2 --versions v169,now   # what one of those moments looks like
 node tools/motion-check/boot.cjs phone.png                      # the whole game at phone size: errors, and a picture
+node tools/motion-check/editors.cjs                            # he stays in sight in all the editors, on a phone (--out folder for pictures)
 ```
 
 The report lists the worst moments with what to film them by (seed,time; then how many pictures, one every how many frames,
