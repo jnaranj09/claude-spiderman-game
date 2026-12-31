@@ -9,14 +9,13 @@ export const LINE = {
   fan: 5.5,        // m: how far from the wall it opens, at most
   share: 0.26      // ...and as a share of the whole web, for short ones
 };
-// What makes it read as web and not as a wire, each on or off: `net`, two finer threads that cross on it over and over, leaving a row of narrow gaps, as in a net; `hairs`, stray
-// bits of silk; `drops`, beads of glue; `shine`, a glint that runs up it
-export const FX = { net: false, hairs: false, drops: false, shine: false };
-const NET = { pieces: 130, reach: 24, wide: 0.06, turn: 0.8, sides: [1, -1] };
-const HAIRS = { count: 44, every: 0.24, long: 0.15 };
-const DROPS = { count: 34, every: 0.3, big: 3 };
+// What makes it read as web and not as a wire, each on or off: `lines`, two finer threads wound close against it; `bumps`, tiny knots
+// where the silk has bunched up, on it and on them; `shine`, a glint that runs up it
+export const FX = { lines: true, bumps: true, shine: false };
+const LINES = { pieces: 150, reach: 15, wide: 0.019, turn: 0.42, sides: [1, -1] };
+const BUMPS = { count: 80, every: 0.15, big: 2.1 };
 // (their pieces, in the order they're laid)
-const EXTRAS = [NET.pieces, NET.pieces, ...Array(HAIRS.count).fill(4), ...Array(DROPS.count).fill(4)];
+const EXTRAS = [LINES.pieces, LINES.pieces, ...Array(BUMPS.count).fill(4)];
 const uThick = uniform(LINE.thick), uLeast = uniform(LINE.least), uShine = uniform(0);
 export function setLine() { uThick.value = LINE.thick; uLeast.value = LINE.least; uShine.value = FX.shine ? 1 : 0; }
 // The two outer threads against the middle one, which runs straight on: how far to its side they end up, and how far short of its end
@@ -120,23 +119,23 @@ const _pa = new THREE.Vector3(), _pb = new THREE.Vector3(), _mid = new THREE.Vec
 
 // The extras along a strand `len` long: `at(d, out)`, d metres up from his hand. They're counted from the wall end, so that they stay
 // on the web as it's hauled in; and only near him, where they can be seen
-const _ea = new THREE.Vector3(), _eh = new THREE.Vector3(), _eside = new THREE.Vector3(), _eout = new THREE.Vector3(), _eway = new THREE.Vector3(), _ep = new THREE.Vector3();
+const _ea = new THREE.Vector3(), _eside = new THREE.Vector3(), _eway = new THREE.Vector3(), _ep = new THREE.Vector3();
 const any = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
 const fade = (d, from, to) => { const u = Math.max(0, Math.min(1, (d - from) / (to - from))); return 1 - u * u * (3 - 2 * u); };
 function layExtras(geo, k, len, way, eye, at) {
   _eway.copy(way);
   _eside.crossVectors(way, eye);
   if (_eside.lengthSq() < 0.01) _eside.set(1, 0, 0).cross(way);
-  _eside.normalize(); _eout.crossVectors(_eway, _eside);
+  _eside.normalize();
   across(_eway);
   at(0, _ep); _up = 0;
   const none = (count) => { for (let i = 0; i < count; i++) ring(geo, k++, _ep, 0); };
-  NET.sides.forEach((which) => {
-    if (!FX.net) return none(NET.pieces + 1);
-    const reach = Math.min(len, NET.reach);
-    for (let i = 0; i <= NET.pieces; i++) {
-      const d = reach * (i / NET.pieces) ** 1.8, wide = NET.wide * fade(d, 9, NET.reach) * Math.min(1, d / 0.5) * Math.min(1, (len - d) / 0.5);
-      const e = len - d, swing = which * Math.sin((e + 0.18 * Math.sin(e * 1.3)) / NET.turn * Math.PI) * (0.78 + 0.22 * Math.sin(e * 2.1 + which));
+  LINES.sides.forEach((which) => {
+    if (!FX.lines) return none(LINES.pieces + 1);
+    const reach = Math.min(len, LINES.reach);
+    for (let i = 0; i <= LINES.pieces; i++) {
+      const d = reach * (i / LINES.pieces) ** 1.5, wide = LINES.wide * fade(d, 7, LINES.reach) * Math.min(1, d / 0.3) * Math.min(1, (len - d) / 0.3);
+      const e = len - d, swing = which * Math.sin((e + 0.18 * Math.sin(e * 1.3)) / LINES.turn * Math.PI) * (0.78 + 0.22 * Math.sin(e * 2.1 + which));
       at(d, _ea).addScaledVector(_eside, swing * wide);
       _up = d; ring(geo, k++, _ea, 0.5);
     }
@@ -148,20 +147,11 @@ function layExtras(geo, k, len, way, eye, at) {
       if (!on || i < 0 || d < 0.05 || d > len - 0.05) none(rings); else { _up = d; lay(i, d, fade(d, what.count * what.every * 0.55, what.count * what.every)); }
     }
   };
-  spots(HAIRS, FX.hairs, 5, (i, d, size) => {
-    const out = (i % 2 ? 1 : -1) * (0.5 + 0.5 * any(i, 2)), long = HAIRS.long * (0.4 + 0.6 * any(i, 3)) * size, curl = any(i, 4) - 0.3;
-    for (let j = 0; j < 5; j++) { // (it leaves along the web and curls away from it)
-      const u = j / 4;
-      at(d, _ea).addScaledVector(_eway, long * (u - 0.6 * u * u)).addScaledVector(_eside, out * long * u * u * 0.8).addScaledVector(_eout, curl * long * u * u);
-      _ea.y -= long * 0.25 * u * u;
-      across(_eh.set(0, 0, 0).addScaledVector(_eway, 1 - 1.2 * u).addScaledVector(_eside, out * 1.6 * u).addScaledVector(_eout, curl * 2 * u).normalize());
-      ring(geo, k++, _ea, 0.5 - 0.35 * u);
-    }
-  });
-  across(_eway);
-  spots(DROPS, FX.drops, 5, (i, d, size) => {
-    const big = 1 + (DROPS.big * (0.45 + 0.55 * any(i, 3)) - 1) * size, long = 0.011 * big;
-    for (let j = 0; j < 5; j++) ring(geo, k++, at(Math.max(0, Math.min(len, d + (j - 2) * long)), _ea), big * [0.2, 0.8, 1, 0.8, 0.2][j]);
+  spots(BUMPS, FX.bumps, 5, (i, d, size) => {
+    // (no two alike, a little to one side or the other; about as long as they're thick)
+    const big = 1 + (BUMPS.big * (0.6 + 0.4 * any(i, 3)) - 1) * size, long = LINE.thick * big * (0.7 + 0.8 * any(i, 5));
+    const off = (any(i, 2) - 0.5) * LINES.wide * size * (FX.lines ? 1.3 : 0.5);
+    for (let j = 0; j < 5; j++) ring(geo, k++, at(Math.max(0, Math.min(len, d + (j - 2) * long)), _ea).addScaledVector(_eside, off), big * [0.3, 0.85, 1, 0.75, 0.25][j]);
   });
   return k;
 }
