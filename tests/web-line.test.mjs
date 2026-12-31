@@ -60,7 +60,8 @@ test('it closes all the way round within the round web, but not evenly, and off 
     layLine(line, new Vector3(0, 10, 380), at, 2, wall, EYE);
     layWall(round, at, wall, false);
     const on = heldAt(at).ends.map((e) => { const d = new Vector3().copy(e); return d.addScaledVector(wall, -d.dot(wall)); }), far = on.map((d) => d.length());
-    assert.ok(far.every((r) => r < 0.75), `${n}: no wider than the round web is, or hardly`);
+    const wide = (all) => all.reduce((sum, r) => sum + r, 0) / all.length, tips = points(round).map((p) => p.distanceTo(at)).filter((r) => r > 0.36);
+    assert.ok(wide(far) < wide(tips) * 0.65 && Math.max(...far) < 0.4, `${n}: well within the round web (${wide(far).toFixed(2)} of ${wide(tips).toFixed(2)})`);
     assert.ok(Math.max(...far) > Math.min(...far) * 1.2, `${n}: no true circle`);
     const u = new Vector3().copy(on[0]).normalize(), w = new Vector3().crossVectors(wall, u);
     const ways = on.map((d) => Math.atan2(d.dot(w), d.dot(u))).sort((a, b) => a - b), gaps = ways.map((a, i) => (i + 1 < ways.length ? ways[i + 1] : ways[0] + Math.PI * 2) - a);

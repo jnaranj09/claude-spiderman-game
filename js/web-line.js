@@ -21,7 +21,7 @@ const EXTRAS = [LINES.pieces, LINES.pieces, ...Array(BUMPS.count).fill(4)];
 const CROSS = [0.29, 0.5, 0.71, 0.9], UNEVEN = 0.13;
 // The threads of it, and where they hold on: how far out (m), how far from evenly spread, how much flatter one way than the other, and how
 // far its middle is from the round web's
-const CONE = { threads: 6, least: 0.27, most: 0.64, spread: 0.75, flat: 0.32, off: 0.1 };
+const CONE = { threads: 5, least: 0.15, most: 0.33, spread: 0.75, flat: 0.32, off: 0.05 }; // (about half as wide as the round web: as wide, the two run into one)
 const FINE = { straight: 0.7, curved: 0.5 }; // how thick they are, of the strand: any more, and from a street away it's a white patch
 const BOW = 0.2;         // how far each bellies out, away from the hand, as a share of its width
 // The small round web where it struck: threads out from the middle, no two as long, and turns of finer ones slung between them
