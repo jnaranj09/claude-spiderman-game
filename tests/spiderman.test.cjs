@@ -39,10 +39,11 @@ class Rotation {
 const THREE = { Vector3, Quaternion: Rotation, Matrix4: Rotation };
 
 const ISLAND_BOUNDS = { minX: -5000, maxX: 5000, minZ: -5000, maxZ: 5000, sidewalkHeight: 0 };
+const limits = loadModule(readFileSync(join(__dirname, '../js/joint-limits.js'), 'utf8'), { globals: { Math } });
 const stride = loadModule(readFileSync(join(__dirname, '../js/hero-stride.js'), 'utf8'), { globals: { Math } });
 const spider = loadModule(spiderSource, {
   globals: { Math }, // (the tests' own, so that one can settle what's left to chance)
-  imports: { 'three/webgpu': THREE, './city-config.js': { ISLAND_BOUNDS, streetZ: () => 0 }, './pedestrians.js': {}, './hero-stride.js': stride, './hero-body.js': { HAND_NAMES: [], handShare: () => [], heroGeometry: () => {}, heroJoints: () => {}, heroSkeleton: () => {}, writeHeroBones: () => {} } }
+  imports: { 'three/webgpu': THREE, './city-config.js': { ISLAND_BOUNDS, streetZ: () => 0 }, './pedestrians.js': {}, './hero-stride.js': stride, './joint-limits.js': limits, './hero-body.js': { HAND_NAMES: [], handShare: () => [], heroGeometry: () => {}, heroJoints: () => {}, heroSkeleton: () => {}, writeHeroBones: () => {} } }
 });
 
 // The real controller manager's collision code (nearColliders, resolveHorizontalCollision, ground)
@@ -2623,7 +2624,7 @@ const forces = (() => {
   }
   return loadModule(spiderSource, {
     globals: { Math },
-    imports: { 'three/webgpu': { Vector3: V, Quaternion: Q, Matrix4: Rotation }, './city-config.js': { ISLAND_BOUNDS, streetZ: () => 0 }, './pedestrians.js': {}, './hero-stride.js': stride, './hero-body.js': { HAND_NAMES: [], handShare: () => [], heroGeometry: () => {}, heroJoints: () => {}, heroSkeleton: () => {}, writeHeroBones: () => {} } }
+    imports: { 'three/webgpu': { Vector3: V, Quaternion: Q, Matrix4: Rotation }, './city-config.js': { ISLAND_BOUNDS, streetZ: () => 0 }, './pedestrians.js': {}, './hero-stride.js': stride, './joint-limits.js': limits, './hero-body.js': { HAND_NAMES: [], handShare: () => [], heroGeometry: () => {}, heroJoints: () => {}, heroSkeleton: () => {}, writeHeroBones: () => {} } }
   });
 })();
 // Falling free for half a second, then a web overhead that catches him with `pull` g, for `time` s more
@@ -3016,4 +3017,49 @@ test('coming down into a run he lands on the foot that is ahead, and strides on 
     step(controllers, ent, 1.5, { forward: 1 });
     assert.ok(ent.stride.quick < 1.02, 'and is soon back to his own');
   }
+});
+
+test('an arm laid on the line of a web keeps its elbow where an elbow can be, and its hand where it is', () => {
+  // (the same module over quaternions that really turn)
+  class V extends Vector3 {
+    applyQuaternion(q) {
+      const { x, y, z } = this, tx = 2 * (q.y * z - q.z * y), ty = 2 * (q.z * x - q.x * z), tz = 2 * (q.x * y - q.y * x);
+      return this.set(x + q.w * tx + q.y * tz - q.z * ty, y + q.w * ty + q.z * tx - q.x * tz, z + q.w * tz + q.x * ty - q.y * tx);
+    }
+  }
+  class Q {
+    constructor(x = 0, y = 0, z = 0, w = 1) { this.set(x, y, z, w); }
+    set(x, y, z, w) { this.x = x; this.y = y; this.z = z; this.w = w; return this; }
+    copy(q) { return this.set(q.x, q.y, q.z, q.w); }
+    setFromAxisAngle(a, t) { const s = Math.sin(t / 2); return this.set(a.x * s, a.y * s, a.z * s, Math.cos(t / 2)); }
+    premultiply(a) { const b = { x: this.x, y: this.y, z: this.z, w: this.w }; return this.set(a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z); }
+  }
+  const real = loadModule(spiderSource, {
+    globals: { Math },
+    imports: { 'three/webgpu': { Vector3: V, Quaternion: Q, Matrix4: Rotation }, './city-config.js': { ISLAND_BOUNDS, streetZ: () => 0 }, './pedestrians.js': {}, './hero-stride.js': stride, './joint-limits.js': limits, './hero-body.js': { HAND_NAMES: [], handShare: () => [], heroGeometry: () => {}, heroJoints: () => {}, heroSkeleton: () => {}, writeHeroBones: () => {} } }
+  });
+  const past = (q, side) => {
+    const own = (v) => { v.applyQuaternion(q); return [v.x * side, v.y, v.z]; };
+    return Math.abs(limits.turnPast('shoulder', own(new V(0, -1, 0)), own(new V(0, 0, 1))));
+  };
+  const hand = (q, el) => new V(0, -0.3 - 0.33 * Math.cos(el), -0.33 * Math.sin(el)).applyQuaternion(q);
+  let twisted = 0;
+  for (const side of [1, -1]) for (const out of [-10, 20, 50]) for (const ahead of [-15, 20, 50]) for (let roll = 0; roll < 360; roll += 30) {
+    // Straight up, tipped this far out to his side and ahead, turned about its own length by `roll`; its elbow bent a bit
+    const el = -0.45, q = new Q().setFromAxisAngle({ x: 0, y: 1, z: 0 }, roll * Math.PI / 180);
+    q.premultiply(new Q().setFromAxisAngle({ x: 0, y: 0, z: 1 }, side * (180 - out) * Math.PI / 180)).premultiply(new Q().setFromAxisAngle({ x: 1, y: 0, z: 0 }, ahead * Math.PI / 180));
+    const arm = { roll: 0 }, from = hand(q, el), was = past(q, side);
+    if (was > 10) twisted++;
+    let last = 0, now = new Q();
+    for (let i = 0; i < 40; i++) {
+      real.easeElbow(arm, now.copy(q), el, side, 1 / 60);
+      assert.ok(Math.abs(real.angleDiff(arm.roll, last)) < 0.3, 'swivelled there, not snapped');
+      last = arm.roll;
+    }
+    assert.ok(past(now, side) < 1, `side ${side}, ${out} out, ${ahead} ahead, turned ${roll}: ${was.toFixed(0)} past, then ${past(now, side).toFixed(1)}`);
+    assert.ok(hand(now, el).distanceTo(from) < 1e-6, 'and his hand has not moved');
+    // (one that's fine as it is, is left alone; and one in a pose that has it so, going there)
+    if (was === 0) assert.ok(Math.abs(arm.roll) < 0.25, 'left alone');
+  }
+  assert.ok(twisted > 40, `${twisted} of them twisted to begin with`);
 });

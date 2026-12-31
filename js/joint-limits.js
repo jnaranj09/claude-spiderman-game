@@ -130,8 +130,8 @@ function limbOf(name, top, low, side) {
   const own = (v) => [v[0] * side, v[1], v[2]], d = own(turned(top, [0, -1, 0])), f = own(turned(top, [0, 0, 1])), end = own(turned(low, [0, -1, 0]));
   return { d, f, bend: Math.atan2(name === 'shoulder' ? end[2] : -end[2], -end[1]) / RAD, side: Math.asin(clamp(end[0], -1, 1)) / RAD };
 }
-// How bent a hinge is before the way it's turned shows: hardly, held nearly straight
-const shows = (bend) => smooth(10, 40, bend);
+// How bent a hinge is before the way it's turned shows: hardly, held straight, but from a bend of twenty degrees it's plain to see
+const shows = (bend) => smooth(4, 18, bend);
 // Everything about a limb that's past what it can do, and by how many degrees: { reach, turn, bend, side } (0: within it)
 function limbPast(name, limb, L = JOINT_LIMITS) {
   const own = L[name], hinge = L[name === 'shoulder' ? 'elbow' : 'knee'], { far, hour } = clockOf(name, limb.d);
@@ -151,6 +151,13 @@ function trunkOf([x, y, z, w]) {
 function trunkPast(name, q, L = JOINT_LIMITS) {
   const t = trunkOf(q), own = L[name];
   return { bend: beyond(t.bend, own.bend), side: Math.max(0, Math.abs(t.side) - own.side), turn: Math.max(0, Math.abs(t.turn) - own.turn) };
+}
+
+// How far (degrees, signed: + out, - in) a limb is turned past what it can be, pointing along `d` with its forearm folding along `f`
+// (both as if it were his left), however little that shows
+function turnPast(name, d, f, L = JOINT_LIMITS, spare = 0) {
+  const [lo, hi] = turnAt(name, L[name], d), middle = (lo + hi) / 2, turn = turnOf(name, d, f) - middle, off = turn - Math.round(turn / 360) * 360;
+  return Math.max(0, Math.abs(off) - (hi - lo) / 2 + spare) * Math.sign(off);
 }
 
 // The whole of him, from a posed rig (`pose`: eight numbers a bone, its turn first; `BONE` which is which; an arm's bones are drawn
@@ -199,5 +206,5 @@ function mergeLimits(into, from) {
 
 export {
   JOINT_LIMITS, LIMB_FRAMES, RAD, beyond, clamp, clockOf, cross, dot, foldAt, jointsOf, limbOf, limbPast, mergeLimits, pastOf, plus, reachAt, sayPast, scaled, shows, smooth, square,
-  swung, towards, trunkOf, trunkPast, turnAt, turnOf, turned, unit, usualFold
+  swung, towards, trunkOf, trunkPast, turnAt, turnOf, turnPast, turned, unit, usualFold
 };

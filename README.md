@@ -355,15 +355,19 @@ could no longer be opened sideways). The sliders are forward, sideways and a twi
 never gets in the way of the other two; with no twist they are the game's own numbers. The editor works the game's
 angles out of them each time one is moved (`ballSliders`, `ballAngles`); the game itself is as it was.
 
-How far each of his joints goes before it looks unnatural is a table of its own, `JOINT_LIMITS` (`js/joint-limits.js`).
-His elbows and knees are plain hinges, so an elbow pointing in at his ribs or a knee pointing in or back comes from his
-shoulder or his hip, turned too far about the limb's own length. A shoulder or a hip therefore has two ranges: how far
-the limb reaches each way round (twelve of them, like the hours of a clock), and how far it may be turned in or out,
-which depends on where it points; a limb held nearly straight, where the turn hardly shows, is let off some of it. The
-rest are how far the hinges, ankles, back and neck go. They're a gymnast's, not an ordinary person's. The other half of
-`pose-editor.html` (Joint limits, `js/joint-limits-editor.js`) shows them on him and sets them, by dragging; with his
-moves, whatever's past them is red on him and along the timeline, and it can go through all his moves for the worst.
-The game doesn't use them: they say which poses look wrong, and change none.
+How far each of his joints goes before it looks unnatural is a table of its own, `JOINT_LIMITS`
+(`js/joint-limits.js`). His elbows and knees are plain hinges, so an elbow pointing in at his ribs or a knee pointing
+in or back comes from his shoulder or his hip, turned too far about the limb's own length. A shoulder or a hip
+therefore has two ranges: how far the limb reaches each way round (twelve of them, like the hours of a clock), and how
+far it may be turned in or out, which depends on where it points; a limb held nearly straight, where the turn hardly
+shows, is let off some of it. The rest are how far the hinges, ankles, back and neck go. They're a gymnast's, not an
+ordinary person's. The other half of `pose-editor.html` (Joint limits, `js/joint-limits-editor.js`) shows them on him
+and sets them, by dragging; with his moves, whatever's past them is red on him and along the timeline, and it can go
+through all his moves for the worst. They say which poses look wrong, and change none. The game itself uses them in
+one place: an arm laid on the line of a web (`webArms`) points right, but its elbow could come round by way of his
+ear, in at his head with the forearm folding out, going from a pose where it's straight, and how it's turned hardly
+shows, to one where it's bent. There it's swivelled about the line from his shoulder to his hand, which stays put,
+back to where an elbow can be (`easeElbow`), and the same for a moment after he lets go.
 
 A pose held still shows its own ranges, so it can be nudged inside them by hand: under every slider a strip, green where
 that joint is natural with the rest of him as posed; on him, the range of the arm or leg that's picked, moved by a ball

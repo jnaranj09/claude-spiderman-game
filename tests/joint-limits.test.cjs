@@ -39,7 +39,12 @@ test('an elbow pointing in at his body, or a knee pointing in or back, is past h
 test('a limb held straight is let off some of the turn, as it hardly shows', () => {
   const by = (bend) => { const [w] = his({ shL: turn(0, 100, 5), elL: turn(-bend) }); return w ? w.by : 0; };
   assert.ok(by(90) > 30); assert.equal(by(5), 0);
-  assert.ok(by(25) < by(90), 'less the straighter it is');
+  assert.ok(by(12) < by(90), 'less the straighter it is');
+  // An arm up on a web, its elbow a little bent and in at his head, the forearm folding out: plain to see, and nobody's can
+  for (const [S, k] of [['L', 1], ['R', -1]]) {
+    const up = (roll) => said({ [`sh${S}`]: times(turn(0, 0, 178 * k), turn(0, roll * k)), [`el${S}`]: turn(-25) });
+    assert.match(up(-90), /arm twisted/, 'folding out'); assert.equal(up(90), 'natural', 'folding in');
+  }
 });
 
 test('both his sides have the same limits', () => {
