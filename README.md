@@ -404,30 +404,34 @@ hangs in line with it, so he leans over sideways to a web stuck to a building of
 the way, as it is; less and his body keeps nearer the line of his arc, his arm going out to the web instead).
 
 A swing whose arc, as thrown, would take him into the street or a roof has its web taken in over the way down. Anyone
-else would climb it hand over hand; he zips up it, one hand at a time, a yank with each. That's one move from end to
-end, not one done twice over: he hangs back from it by one hand as his knees come up; that elbow folds as his legs
-shoot out ahead of him; its fist comes down across him to the other hip, his chest turning and bending a little after
-it, as the other hand goes up by his ear; he unwinds as that one catches the web further up, and it yanks across him
-in its turn as he strides on through, his legs sweeping back under him; and the first punches up again and he flies on
-in one long arched line, heels up behind. The arms take turns, but the legs go through it once: up, and back, with the
-same quick kick in each pull: knees folded under him with one leg ahead, then the two change places and snap out
-straight, ahead of him the first time and behind him the second, on the other leg. (Worked out by eye from how he's
-seen doing it on film. Done as four poses, mirrored and repeated twice a second, it looked like a loop.) His joints go
-on through its nine poses in one line without coming to rest in each (`surgePose`), his shoulders by the shortest turn
-from one to the next: the same arm can be written in quite different angles, and going from one set of numbers to
-another swung his elbows out and back. For the same reason the arm on the web heads for each pose as it'll be seen
-there, its elbow already where an elbow can be (`easePoseElbow`). He ends with his arms just as he began. They go in
-twos, so that he ends on the hand he threw the web from; where one fewer would have done, the last is a light one. The
-web really comes in like that, by bursts, the first yank the biggest, and it's his arm that brings it in (`surgeUp`,
-`surgeIn`): none while he hangs from it straight, then as the elbow folds and the fist comes down, so the fist stays
-where it has hold of the web and it's he who goes up past it. (With the web coming in ahead of the arm, he rose by
-himself and the arm followed.) That goes by when the poses are, wherever those are moved to. With under `SURGE_HURRY`
-to go before the street he yanks at once instead of hanging first, and letting go in the middle of a yank he keeps the
-speed it gave him. Hauled in while he swings on it, it swings him a little faster; what he's hauled in hangs on down
-past him, and each yank is heard. About to scrape the street anyway, it comes in evenly on top. When it's worth doing,
-how many, how long each takes and what of it goes on gathering, flying and catching, and the rest are
-`HERO_MOVES.surge`; the poses are `swingSurgeCaught` to `swingSurgeRide` (`SURGE_POSES`), and all of it is a move in
-`pose-editor.html`.
+else would climb it hand over hand; he zips up it, with one pull. He hangs from it by one hand as his knees come up; that
+elbow folds as his legs shoot out ahead of him; its fist comes down across him to the other hip, his chest turning and
+bending a little after it; and he flies on up along the web, thrown, the web sliding through that fist, until the other
+hand catches it further up. That's the hand he rides the rest of the swing by, and the next web is from the free one. (It
+was two pulls, one with each hand. However hard he pulled, he nearly stopped as they changed over, and that's what reads as
+climbing. What makes it a zip is the flying: most of the web comes in after the pull is over.) His joints go on through the
+poses in one line without coming to rest in each (`surgePose`), his shoulders by the shortest turn from one to the next: the
+same arm can be written in quite different angles, and going from one set of numbers to another swung his elbows out and
+back. For the same reason the arm on the web heads for each pose as it'll be seen there, its elbow already where an elbow
+can be (`easePoseElbow`). It's his arm that brings the web in (`surgeUp`, `surgeIn`): none while he hangs from it straight,
+then as the elbow folds and the fist comes down, so the fist stays where it has hold of the web and it's he who goes up past
+it. That goes by when the poses are, wherever those are moved to. It takes in at least `least` metres, more than the street
+asks for if need be, or there'd be no flying in it; beyond `most` the rest comes in evenly meanwhile. With under
+`SURGE_HURRY` to go before the street he pulls at once instead of hanging first, and letting go in the middle he keeps the
+speed it gave him. Hauled in while he swings on it, it swings him a little faster, and the pull is heard and shakes the web.
+About to scrape the street anyway, it comes in evenly on top. When it's worth doing, how far, how long it takes and the rest
+are `HERO_MOVES.surge`; the poses are `SURGE_POSES`, and all of it is a move in `pose-editor.html`.
+
+**A loose web is a rope** (`js/loose-web.js`). There's as much web as there was when it stuck, so what isn't between the wall
+and his fist any more hangs from his fist (`hangLoose`), on a swing's web as he zips up it, on a zip's and on a second web's
+as he hauls himself along. It's a row of points with weight, no further apart than the web between them is long, that his hand
+holds only the top one of: so it hangs, trails and curls by itself, round his body and never through the street. (It used to
+be laid as a straight piece on the tight part's line, and the two turned together like a tube.) A web comes in at the top as
+it slides through his fist, and starts out standing still, as he goes up past it. A zip goes so far that all of its web would
+stream out behind him in one straight line, a tube again, so only a share of it is seen (`ZIP_LOOSE`). Whatever web he lets go
+of, a swing's, a zip's, both of a double or a slingshot, or the two that brake a landing, springs back to what it's stuck to
+with what hung from it drawn up after it (`freeWeb`). No physics library: only this one thing needs simulating, and it's a few
+dozen points while there's something loose, and nothing otherwise.
 
 There's also rooftop landings, tricks between webs, a zip that goes from a reaching pose to a hauled-through one (two
 poses with their own timing and a tip of the whole figure, `HERO_MOVES.zip`; no spin), a camera that orbits around him and won't pass

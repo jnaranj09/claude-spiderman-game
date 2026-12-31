@@ -130,6 +130,8 @@ if (kind === 'drop') {
     table = table.slice(0, at) + block + table.slice(stop);
   }
   for (const group of ['gait', 'tilt', 'wallRun', 'wallPerch', 'wallZip', 'swing', 'crawl', 'surge', 'zip', 'feel', 'body']) {
+    // (from when he zipped up his web by two pulls: another move's timings, as setHeroMoves has it)
+    if (group === 'surge' && saved.surge && 'haulAt' in saved.surge) { console.log('surge: from before the one-pull zip, left out'); continue; }
     for (const key in saved[group] || {}) {
       const a = saved[group][key], b = game[group][key];
       if (b === undefined) { console.log('unknown', group, key); continue; }
