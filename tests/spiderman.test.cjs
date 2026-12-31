@@ -3176,3 +3176,32 @@ test('the separate zips are only a mock: off in the game; on, one held press zip
     }
   } finally { spider.RISE.on = false; }
 });
+
+test('with separate zips on he never climbs the one web, however fast he falls into a swing or whatever he had left', () => {
+  const ride = (on) => {
+    spider.RISE.on = on;
+    let climbs = 0, offWeb = 0, jumps = 0;
+    for (const height of [6, 9, 12, 16, 22]) for (const fall of [0, -10, -20, -30]) for (const used of [0, 5, 6]) {
+      const controllers = world(avenue(90)), ent = spiderEntity(-6, height, 0, 0);
+      ent.state = 'air'; ent.velocity.set(0, fall, 20);
+      controllers.keys.webLeft = true;
+      let climbing = false, phase = 'none';
+      for (let i = 0; i < 150; i++) {
+        spider.updateSpiderMan(controllers, ent, 1 / 60);
+        if (i === 0) ent.rise.total = used;
+        climbing ||= ent.web.surge >= 0;
+        if (phase === 'attached' && ent.rise.on) offWeb++;
+        phase = ent.web.phase;
+        if (!Number.isFinite(ent.position.y)) jumps++;
+      }
+      if (climbing) climbs++;
+    }
+    return { climbs, offWeb, jumps };
+  };
+  try {
+    assert.ok(ride(false).climbs > 10, 'as the game is, he does');
+    const zips = ride(true);
+    assert.equal(zips.climbs, 0);
+    assert.equal(zips.jumps, 0);
+  } finally { spider.RISE.on = false; }
+});

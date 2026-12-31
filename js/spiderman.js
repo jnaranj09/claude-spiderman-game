@@ -124,11 +124,12 @@ const ZIP_AIM_HEIGHT = 30;       // ...levelling out by this height
 const ZIP_CHAIN = 3;             // zips in a row before he has to land, swing or touch a wall
 // Another way up, only looked at so far (climb-mock.html): `on` is false in the game. Where a swing would take him into the
 // street and he'd have to zip up its web (surgeUp), he gains the height first, with zips, each on a web of its own from the
-// other hand, and then swings, all on the one press. A zip every `beat` s, `each` metres up or so and `most` of them, till he's `high` metres up or as much as the swing needs.
+// other hand, and then swings, all on the one press. A zip every `beat` s, `each` metres up or so and `most` of them, till he's `high` metres up or as much as the swing
+// needs; `latest`: how far into a swing (s) he still goes over to them.
 // `pullAt`, `pull`: when in it his arm hauls, and how long for (s; the arm first, then he rises). `push`: what each adds to his
 // speed along the street (m/s), up to `pace`. And how he's seen doing it, as HERO_MOVES.zip has it: his zip's own two poses, and
 // from `flyAt` on (over `flySpan` of it) the flight that ends a zip up a web, its free hand going up to where the next web is
-const RISE = { on: false, beat: 0.5, each: 6.5, most: 6, high: 17, pullAt: 0.13, pull: 0.2, push: 3.5, pace: 22,
+const RISE = { on: false, beat: 0.5, each: 6.5, most: 6, high: 17, latest: 0.6, pullAt: 0.13, pull: 0.2, push: 3.5, pace: 22,
   time: 0.5, kickAt: 0.4, kickSpan: 0.3, flowAt: 0.42, flowSpan: 0.36, flyAt: 0.68, flySpan: 0.3, leanStart: 0.3, leanEnd: 0.12, snap: 24, webUntil: 0.86 };
 const ZIP_BELOW = 8;             // m: how far under his feet a roof, ledge or street light can be for a zip to stick to it
 const ZIP_RANGE = 90;            // m
@@ -786,7 +787,7 @@ function surgeUp(ent, need, time, room, dt) {
     web.targetLength = Math.min(web.targetLength, web.length - web.surgeTake);
   };
   if (web.surge < 0) {
-    if (need >= C.minHaul && !web.double && !ent.second.on && !web.passedBottom && web.swingTime > 0.05) {
+    if (need >= C.minHaul && !RISE.on && !web.double && !ent.second.on && !web.passedBottom && web.swingTime > 0.05) {
       web.surge = room < SURGE_HURRY ? surgeWhen()[1] : 0;
       if (web.surgeShare <= 0) web.surgeTail = 0;
       if (web.style === SWING_BOTH_HANDS) web.style = ent.lastSwingStyle = 'pump'; // (from here on it's one hand at a time)
@@ -1556,7 +1557,11 @@ function startRise(controllers, ent) {
   const web = ent.web, rise = ent.rise, p = ent.position;
   _center.set(p.x, p.y + 1.0, p.z);
   web.length = _center.distanceTo(web.pivot);
-  const need = web.length - clearRopeLength(controllers, web, p, web.dirX, web.dirZ);
+  // (from where he'll have fallen to by the time the web's there)
+  const flight = web.distance / WEB_SPEED + 1 / 30, fall = Math.max(0, -ent.velocity.y) * flight;
+  p.y -= fall;
+  const need = web.length + fall - clearRopeLength(controllers, web, p, web.dirX, web.dirZ);
+  p.y += fall;
   if (!(need >= HERO_MOVES.surge.minHaul)) return false;
   const gain = Math.max(need, RISE.high - (p.y - groundAt(controllers, p.x, p.z, p.y)));
   const count = Math.min(RISE.most - rise.total, Math.max(1, Math.round(gain / RISE.each)));
@@ -1572,13 +1577,20 @@ function startRise(controllers, ent) {
   return true;
 }
 function riseZip(controllers, ent) {
-  const p = ent.position, v = ent.velocity, zip = ent.zip, rise = ent.rise, dir = travelDirection(ent), cy = p.y + 1.3;
+  const p = ent.position, zip = ent.zip, rise = ent.rise, dir = travelDirection(ent), cy = p.y + 1.3;
   // (steeply up and a little ahead, as a short web low down is)
   const at = findAnchor(controllers, p.x, cy, p.z, dir.x, dir.z, rise.hand, _anchorOut2, cy - 1.3, true);
   if (!at || at.y < cy + 9) return false;
   zip.anchor.set(at.x, at.y, at.z);
   zip.normal.set(at.nx, at.ny, at.nz);
   if (ent.webs) stickSplat(ent, zip.anchor, _seg.copy(zip.normal), false);
+  zipUp(ent);
+  if (typeof ent.onWebShot === 'function') ent.onWebShot(zip.anchor.distanceTo(p));
+  return true;
+}
+// Sets off on the web that's in zip.anchor, from the hand whose turn it is
+function zipUp(ent) {
+  const zip = ent.zip, rise = ent.rise;
   zip.time = zip.anim = 0;
   zip.up = true;
   zip.pull = 0;
@@ -1591,7 +1603,32 @@ function riseZip(controllers, ent) {
   rise.time = 0;
   rise.left--;
   rise.total++;
-  if (typeof ent.onWebShot === 'function') ent.onWebShot(zip.anchor.distanceTo(p));
+}
+// On the swing's web already, and only now is there too little room under its arc (he fell faster, steered over a roof, or had nothing
+// else to stick a web to): the web he's on is the first of the zips. True: he's off on it. With as many as he's allowed used up he
+// swings, the web coming in evenly: never up the one web by hand, which is the other way of doing it
+function riseOffWeb(controllers, ent) {
+  const web = ent.web, rise = ent.rise, zip = ent.zip, p = ent.position;
+  if (web.phase !== 'attached' || web.double || web.passedBottom || web.turned || ent.second.on || web.swingTime > RISE.latest) return false;
+  if (web.anchor.y < p.y + 7) return false;
+  const need = web.length - Math.min(web.targetLength, clearRopeLength(controllers, web, p, web.dirX, web.dirZ));
+  if (!(need >= HERO_MOVES.surge.minHaul)) return false;
+  const gain = Math.max(need, RISE.high - (p.y - groundAt(controllers, p.x, p.z, p.y)));
+  // (this one's from the swing's own hand: so in twos, for the swing to be that hand's again)
+  const count = Math.min(RISE.most - rise.total, 2 * Math.max(1, Math.round(gain / RISE.each / 2)));
+  if (count < 1) return false;
+  rise.speed = Math.max(14, Math.min(20, (gain / count + 2.25) / RISE.beat));
+  zip.anchor.copy(web.anchor);
+  zip.normal.copy(web.normal);
+  rise.hand = web.side;
+  rise.left = count;
+  web.phase = 'none';
+  releaseSplat(ent);
+  ent.state = 'air';
+  ent.webSpent = false;
+  zipUp(ent);
+  // (it's out and stuck already, his arm up it: he hauls at once)
+  zip.time = zip.anim = rise.time = RISE.pullAt;
   return true;
 }
 // Goes on with them. True: that was the last, and it's time for the swing
@@ -3329,6 +3366,7 @@ function updateSpiderMan(controllers, ent, dt) {
     // (tugged aside, or up, on a second web: and what he swings about with him, see stepTug)
     if (ent.state === 'swing' && ent.second.move !== 'turn') { p.addScaledVector(ent.second.rate, dt); web.pivot.addScaledVector(ent.second.rate, dt); }
 
+    if (RISE.on && ent.state === 'swing') riseOffWeb(controllers, ent);
     // Rope: an inextensible distance constraint about the pivot, measured from the hips. Except as the web catches:
     // a rigid rope would turn his fall into the arc in a single frame (the hard kink from falling to swinging), so
     // for the first moments it's a critically damped spring that firms up fast, stretching a little and easing
