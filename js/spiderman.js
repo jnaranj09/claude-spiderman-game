@@ -421,7 +421,7 @@ function layStrand(mesh, from, to, fan, normal, hang = 0, shake = 0, fall = 0) {
 }
 function layLoose(mesh, rope) {
   if (rope.count < 2 || rope.length < 0.05) { mesh.position.set(0, -500, 0); return; }
-  layAlong(mesh, (u, out) => looseAt(rope, rope.length * u, out));
+  layAlong(mesh, (u, out) => looseAt(rope, rope.length * u, out), rope.length, _webEye);
 }
 
 function buildWebs(scene) {

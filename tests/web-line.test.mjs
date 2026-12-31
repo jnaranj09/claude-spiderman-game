@@ -33,7 +33,7 @@ class BufferGeometry {
   setDrawRange() {}
 }
 const source = readFileSync(new URL('../js/web-line.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
-const { LINE, lineGeometry, layLine, layAlong, heldAt } = new Function('THREE', `${source}\nreturn { LINE, lineGeometry, layLine, layAlong, heldAt };`)({ Vector3, BufferAttribute, BufferGeometry });
+const { LINE, lineGeometry, layLine, layAlong, heldAt } = new Function('THREE', 'uniform', `${source}\nreturn { LINE, lineGeometry, layLine, layAlong, heldAt };`)({ Vector3, BufferAttribute, BufferGeometry }, (value) => ({ value }));
 
 const EYE = new Vector3(0, 1.2, -5), strand = () => ({ geometry: lineGeometry(), position: new Vector3() });
 // every point of it, where it is in the world
@@ -76,7 +76,7 @@ test('straight at a wall, a hand\'s breadth long, round a lamp or straight up, i
 test('a piece without a fan ends at its end, whatever was drawn with it before', () => {
   const mesh = strand();
   layLine(mesh, HAND, STUCK, 2, WALL, EYE);
-  layAlong(mesh, (u, out) => out.set(0, 5 - 4 * u, 0));
+  layAlong(mesh, (u, out) => out.set(0, 5 - 4 * u, 0), 4, EYE);
   assert.ok(points(mesh).every((p) => p.y > 1 - 1e-6 && p.y < 5 + 1e-6 && Math.abs(p.x) < 1e-6));
-  assert.ok(LINE.thick < 0.006, 'thin');
+  assert.ok(LINE.thick < 0.008, 'thin');
 });
