@@ -218,8 +218,9 @@ close against it and tiny knots of silk sit along them, so that it reads as web 
 make it look unattached, and as thick as the line itself they read as a rope. They're only drawn near him. It's as thin as a
 thread up close and never less than about one and a half of the screen's own pixels, or it would break up into dots far away. The ends of
 the fan stay where they stuck while he swings under them, and the strand pulls on the point where it opens. A small round web
-sits where it struck, and every thread of the cone ends on the end of one of its threads (`fanEnds`). (It was three threads in a flat
-slice, open on one side and landing beside the round web.) Its threads are finer than the line, or from a street away it's a white patch. Let go of, the fan sinks flat to the wall and joins it, and some of the threads of both snap, so that what
+sits where it struck, and the cone holds on within it, all the way round but unevenly, no two of its threads as far out or as far
+apart (`CONE`, `fanEnds`). (Ending each on the end of one of the round web's own looked made by a machine; a flat slice, as it was at
+first, was open on one side and landed beside it.) Its threads are finer than the line, or from a street away it's a white patch. Let go of, the fan sinks flat to the wall and joins it, and some of the threads of both snap, so that what
 stays there for a few seconds looks torn, and never twice alike. It's the same fan and the same round web, so nothing pops.
 
 **2. The pivot isn't quite where the web is (the visual trick).** If the pendulum really pivoted on a facade 20 m

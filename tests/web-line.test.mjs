@@ -54,17 +54,18 @@ test('the web runs from his hand to where it stuck, and its fan lies against the
   for (const end of heldAt(STUCK).ends) assert.ok(end.x >= 0 && end.x < 0.05, 'its ends are on the wall');
 });
 
-test('it closes all the way round, and every thread of it ends on the end of one of the round web\'s', () => {
-  for (const [n, at, wall] of [[0, new Vector3(-15, 40, 400), WALL], [1, new Vector3(-15, 12, 420), WALL], [2, new Vector3(3, 60, 440), new Vector3(0, -1, 0)]]) {
-    const line = strand(), round = { geometry: fanGeometry(), position: new Vector3() };
+test('it closes all the way round within the round web, but not evenly, and off the ends of its threads', () => {
+  for (let n = 0; n < 12; n++) {
+    const wall = n % 4 === 3 ? new Vector3(0, -1, 0) : WALL, at = new Vector3(-15, 12 + n * 3, 400 + n), line = strand(), round = { geometry: fanGeometry(), position: new Vector3() };
     layLine(line, new Vector3(0, 10, 380), at, 2, wall, EYE);
     layWall(round, at, wall, false);
-    const ends = heldAt(at).ends.map((e) => new Vector3().copy(e).add(at)), all = points(round), rims = points(line);
-    for (const end of ends) assert.ok(nearest(all, end) < 1e-3 && nearest(rims, end) < 1e-3, `${n}: the two meet there`);
-    // (seen from the middle of the round web, no wide gap between one and the next)
-    const u = new Vector3().copy(ends[0]).sub(at).addScaledVector(wall, -new Vector3().copy(ends[0]).sub(at).dot(wall)).normalize(), w = new Vector3().crossVectors(wall, u);
-    const ways = ends.map((e) => { const d = new Vector3().copy(e).sub(at); return Math.atan2(d.dot(w), d.dot(u)); }).sort((a, b) => a - b);
-    ways.forEach((a, i) => assert.ok((i + 1 < ways.length ? ways[i + 1] : ways[0] + Math.PI * 2) - a < 1.5, `${n}: open on no side`));
+    const on = heldAt(at).ends.map((e) => { const d = new Vector3().copy(e); return d.addScaledVector(wall, -d.dot(wall)); }), far = on.map((d) => d.length());
+    assert.ok(far.every((r) => r < 0.75), `${n}: no wider than the round web is, or hardly`);
+    assert.ok(Math.max(...far) > Math.min(...far) * 1.2, `${n}: no true circle`);
+    const u = new Vector3().copy(on[0]).normalize(), w = new Vector3().crossVectors(wall, u);
+    const ways = on.map((d) => Math.atan2(d.dot(w), d.dot(u))).sort((a, b) => a - b), gaps = ways.map((a, i) => (i + 1 < ways.length ? ways[i + 1] : ways[0] + Math.PI * 2) - a);
+    assert.ok(Math.max(...gaps) < Math.PI * 0.9, `${n}: open on no side (${Math.max(...gaps).toFixed(2)})`);
+    assert.ok(Math.max(...gaps) > Math.min(...gaps) * 1.2, `${n}: nor evenly spread`);
   }
 });
 

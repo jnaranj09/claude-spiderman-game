@@ -1,5 +1,5 @@
 // The web line: one thin strand that opens, just before the wall, into a cone of spider web: straight threads all the way round, joined by
-// curved ones, each holding on to the wall at the end of one of the threads of the small round web there.
+// curved ones. It holds on to the wall within the small round web there, each thread where it happened to stick: no true circle.
 import * as THREE from 'three/webgpu';
 import { attribute, cameraPosition, cameraProjectionMatrix, length, max, positionLocal, screenSize, modelWorldMatrix, vec4, float } from 'three/tsl';
 
@@ -16,8 +16,12 @@ const LINES = { pieces: 150, reach: 15, wide: 0.015, turn: 0.42, sides: [1, -1] 
 const BUMPS = { count: 80, every: 0.15, big: 1.65 };
 // (their pieces, in the order they're laid)
 const EXTRAS = [LINES.pieces, LINES.pieces, ...Array(BUMPS.count).fill(4)];
-// How far along its threads, from where the strand opens to the wall, the curved ones go round it. The last closes it, on the wall
-const CROSS = [0.3, 0.52, 0.76, 1], UNEVEN = 0.07;
+// How far along its threads, from where the strand opens to the wall, the curved ones go round it. The last closes it, just off the wall: on it, it
+// would be lost among the round web's own
+const CROSS = [0.29, 0.5, 0.71, 0.9], UNEVEN = 0.13;
+// The threads of it, and where they hold on: how far out (m), how far from evenly spread, how much flatter one way than the other, and how
+// far its middle is from the round web's
+const CONE = { threads: 6, least: 0.27, most: 0.64, spread: 0.75, flat: 0.32, off: 0.1 };
 const FINE = { straight: 0.7, curved: 0.5 }; // how thick they are, of the strand: any more, and from a street away it's a white patch
 const BOW = 0.2;         // how far each bellies out, away from the hand, as a share of its width
 // The small round web where it struck: threads out from the middle, no two as long, and turns of finer ones slung between them
@@ -48,7 +52,7 @@ export function lineMaterial(seen = {}) {
   mat.positionNode = positionLocal.add(attribute('across', 'vec3').mul(max(float(LINE.thick), pixel.mul(LINE.least))));
   return mat;
 }
-const FAN = [...Array(ROUND.threads).fill(1), ...Array(ROUND.threads * CROSS.length).fill(BEND)];
+const FAN = [...Array(CONE.threads).fill(1), ...Array(CONE.threads * CROSS.length).fill(BEND)];
 export const lineGeometry = () => build([RINGS, ...EXTRAS, ...FAN]);
 export const fanGeometry = () => build([...FAN, ...Array(ROUND.threads).fill(1), ...Array(ROUND.threads * ROUND.turns.length).fill(ROUND.bend)]);
 
@@ -81,12 +85,15 @@ function roundWays(way, normal) {
   if (_ru.lengthSq() < 0.02) { _ru.set(0, 1, 0).addScaledVector(face, -face.y); if (_ru.lengthSq() < 0.02) _ru.set(1, 0, 0).addScaledVector(face, -face.x); }
   _ru.normalize(); _rw.crossVectors(face, _ru);
 }
-// Where the threads of the cone hold on, from the middle of the round web: the ends of its threads
+// Where the threads of the cone hold on, from the middle of the round web: all the way round it, but no two as far out or as far apart,
+// and not at the ends of the round web's own (lined up with those it looks made by a machine)
 export function fanEnds(way, normal, seed, size, ends) {
   roundWays(way, normal);
-  for (let i = 0; i < ROUND.threads; i++) {
-    const [a, r] = spoke(seed, i);
-    ends[i].set(0, 0, 0).addScaledVector(_ru, Math.cos(a) * r * size).addScaledVector(_rw, Math.sin(a) * r * size).addScaledVector(normal, OFF);
+  const long = any(seed, 160) * Math.PI, offX = (any(seed, 161) - 0.5) * 2 * CONE.off, offY = (any(seed, 162) - 0.5) * 2 * CONE.off;
+  for (let i = 0; i < CONE.threads; i++) {
+    const a = (i + CONE.spread * (any(seed, i + 170) - 0.5)) / CONE.threads * Math.PI * 2;
+    const r = (CONE.least + (CONE.most - CONE.least) * any(seed, i + 180)) * (1 - CONE.flat * Math.sin(a - long) ** 2);
+    ends[i].set(0, 0, 0).addScaledVector(_ru, (Math.cos(a) * r + offX) * size).addScaledVector(_rw, (Math.sin(a) * r + offY) * size).addScaledVector(normal, OFF);
   }
 }
 
@@ -97,14 +104,12 @@ function layFan(geo, k, from, apex, at, ends, normal, seed, torn = false) {
   _q.subVectors(apex, from); _t.subVectors(at, from);
   for (const end of ends) { _r.addVectors(_t, end); across(_way.subVectors(_r, _q).normalize()); ring(geo, k++, _q, FINE.straight); ring(geo, k++, _r, FINE.straight); }
   CROSS.forEach((along, c) => {
-    const rim = c === CROSS.length - 1, spot = (i, out) => out.lerpVectors(_q, _r.addVectors(_t, ends[i % N]), rim ? 1 : along + UNEVEN * (any(seed, i % N + c * 9 + 130) - 0.5));
+    const spot = (i, out) => out.lerpVectors(_q, _r.addVectors(_t, ends[i % N]), along + UNEVEN * (any(seed, i % N + c * 9 + 130) - 0.5));
     for (let i = 0; i < N; i++) {
       const luck = torn ? any(seed, i + c * 9 + 10) : 1, whole = luck < GAPS.left * 0.6 ? 0 : luck < GAPS.left * 1.3 ? 0.42 : 1;
-      const A = spot(i, _pa), B = spot(i + 1, _pb), wide = A.distanceTo(B);
+      const A = spot(i, _pa), B = spot(i + 1, _pb), wide = A.distanceTo(B) * (0.5 + any(seed, i + c * 9 + 200));
       _mid.addVectors(A, B).multiplyScalar(0.5);
-      // (each away from the hand; the one on the wall in towards the middle, as the round web's own are)
-      if (rim) _belly.subVectors(_t, _mid); else _belly.subVectors(_mid, _q);
-      _belly.normalize().multiplyScalar(wide * BOW * 2).add(_mid);
+      _belly.subVectors(_mid, _q).normalize().multiplyScalar(wide * BOW * 2).add(_mid);
       for (let j = 0; j <= BEND; j++) {
         const u = j / BEND * whole, v = 1 - u;
         _p.set(0, 0, 0).addScaledVector(A, v * v).addScaledVector(_belly, 2 * u * v).addScaledVector(B, u * u);
@@ -159,7 +164,7 @@ function done(geo, k) {
 }
 
 // Where each web that's holding has its ends, so they stay put on the wall while he swings under them, whichever strand draws it
-const newEnds = () => Array.from({ length: ROUND.threads }, () => new THREE.Vector3());
+const newEnds = () => Array.from({ length: CONE.threads }, () => new THREE.Vector3());
 const held = Array.from({ length: 8 }, () => ({ at: new THREE.Vector3(0, -999, 0), size: 0, seed: 0, way: new THREE.Vector3(), ends: newEnds() }));
 let next = 0, webs = 0;
 const _ends = newEnds(), _raised = new THREE.Vector3();
@@ -249,7 +254,7 @@ function layRound(geo, k, H, normal, gaps) {
 }
 // What's on the wall besides the strand: the round web while that holds, and once it's `left`, the same fan as well, sunk flat, with
 // some of the threads of both gone
-const FAN_RINGS = ROUND.threads * (2 + CROSS.length * (BEND + 1));
+const FAN_RINGS = CONE.threads * (2 + CROSS.length * (BEND + 1));
 export function layWall(mesh, at, normal, left) {
   const H = heldAt(at), geo = mesh.geometry;
   if (!H) return false;
