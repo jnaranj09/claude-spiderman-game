@@ -423,9 +423,9 @@ const MOVES = [
     set: (ent, u, side) => {
       const done = u >= 0.999;
       onWeb('pump')(ent, -0.5, done && playing ? -side : side); // (held, it's as written, for his joints to be the ones the sliders say)
-      Object.assign(ent.web, { surge: done ? -1 : u, surgeTake: HERO_MOVES.surge.least, surgeShare: 1, loose: HERO_MOVES.surge.least * surgeIn(u) });
+      Object.assign(ent.web, { surge: done ? -1 : u, surgeFrom: done && playing ? side : 0, surgeTake: HERO_MOVES.surge.least, surgeShare: 1, loose: HERO_MOVES.surge.least * surgeIn(u) });
     },
-    note: 'What he does when a swing, as thrown, would take him into the street or a roof: the web has to come in on the way down, so he throws himself up it with one pull. He hangs from it, his knees come up, his legs shoot out as his fist comes down across him to his other hip, and he flies up along the web, the other hand going up, till that one catches it. It’s that hand he rides on by, so played, the last position is the other way round (held, it’s shown as the rest are written). His joints flow on through the positions without stopping in them. Written for a web in his left hand.' },
+    note: 'What he does when a swing, as thrown, would take him into the street or a roof: the web has to come in on the way down, so he throws himself up it with one pull. He hangs from it, his knees come up, his legs shoot out as his fist comes down across him to his other hip, and he flies up along the web, the other hand going up, till that one catches it. It’s that hand he rides on by, so played, the last position is the other way round (held, it’s shown as the rest are written), all but the turn of his whole body, which goes on the way it was. His joints flow on through the positions without stopping in them. Written for a web in his left hand.' },
   { id: 'airReach', label: 'Between webs: reaching', poses: ['airReach', 'airSpread'], at: [-9, 9], sided: true,
     time: { label: 'Rising to falling', min: -9, max: 9, fmt: (u) => (u < -1 ? 'rising' : u > 1 ? 'falling' : 'top') }, set: inAir('reach'), air: 'reach' },
   { id: 'airFloat', label: 'Between webs: float', poses: ['airReach', 'airFloat', 'airSpread'], at: [-9, 0, 9], sided: true,
@@ -1024,7 +1024,7 @@ function placeCamera(dt) {
 // Sets the game's Spider-Man up for the move at `u` (from a clean slate each frame) and lets the game animate him
 function resetEnt() {
   ent.state = 'ground'; ent.position.set(0, 0, 0); ent.velocity.set(0, 0, 0); ent.heading = 0; ent.crouch = 0; ent.speed = 0;
-  ent.web.phase = 'none'; ent.web.surge = -1; ent.web.surgeShare = 0; ent.web.loose = null; ent.zip.time = ent.zip.anim = -1; ent.flip = 1; ent.gliding = ent.diving = false; ent.landing = -1;
+  ent.web.phase = 'none'; ent.web.surge = -1; ent.web.surgeFrom = 0; ent.web.surgeShare = 0; ent.web.loose = null; ent.zip.time = ent.zip.anim = -1; ent.flip = 1; ent.gliding = ent.diving = false; ent.landing = -1;
   ent.hop.on = false; ent.settle.time = -1; ent.goesOn = 0;
   ent.landIn = ent.wallIn = ent.pushed = Infinity; ent.pushLag = ent.pushBelow = 0;
   ent.sling.phase = 'none'; ent.sling.draw = 0; ent.perch.on = ent.perch.going = false; ent.stickYaw = null;
@@ -1054,7 +1054,7 @@ function wholeSwing(dt) {
       // (as the game has it: from the moment the web catches, down the arc while it's being taken in)
       const C = HERO_MOVES.surge, t = seqT - 0.65, wind = C.kneesAt * C.beat / SURGE_WIND, late = wind - C.kneesAt * C.beat;
       const at = t < wind ? t / C.beat * SURGE_WIND : (t - late) / C.beat;
-      if (at >= 1) ent.web.side = -side;
+      if (at >= 1) { ent.web.side = -side; ent.web.surgeFrom = side; }
       Object.assign(ent.web, { surge: at >= 0 && at < 1 ? at : -1, surgeTake: C.least, loose: C.least * surgeIn(Math.max(0, Math.min(1, at))), surgeShare: Math.max(0, Math.min(1, t / C.ease, 1 - (t - late - C.beat) / C.easeOut)) });
     }
   }

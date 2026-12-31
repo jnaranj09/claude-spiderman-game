@@ -433,7 +433,9 @@ Pulling at once skips the first two poses of it, and low down most zips are hurr
 knees hardly came up in any of them. In a hurried one his legs and lean go through it a little behind his arms
 (`SURGE_LATE`, `surgeLegs`) and have caught up by `SURGE_LEVEL`: the tuck is seen, and the web comes in as early as it did. Nor is
 he in his flying pose any more, as he is on other webs till they pull tight (`stillFlying`): 70% of that, over the first of the zip,
-flattened its tuck and any turn of his whole body set in `pose-editor.html`.
+flattened its tuck and any turn of his whole body set in `pose-editor.html`. The last pose is
+played the other way round, being the other hand's, but for the turn of his whole body: that goes on the way it was (`surgeFrom`),
+or he'd be whipped round by twice as much as his hands change.
 
 **A loose web is a rope** (`js/loose-web.js`). There's as much web as there was when it stuck, so what isn't between the wall
 and his fist any more hangs from his fist (`hangLoose`), on a swing's web as he zips up it, on a zip's and on a second web's

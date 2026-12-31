@@ -2353,6 +2353,19 @@ test('zipping up a web that has not pulled tight yet, nothing of his flying pose
   assert.equal(on(0, 'attached', 0.1), 0);
 });
 
+test('his whole body stays turned the way it was as his hands change at the end of a zip', () => {
+  const at = (web) => { const t = Object.fromEntries(turning.HERO_JOINTS.concat('lean').map((joint) => [joint, { x: 0, y: 0, z: 0 }])); turning.surgePose(t, web); return t; };
+  const P = turning.HERO_MOVES.poses, ride = P.swingSurgeRide, again = P.swingSurgeAgain, kept = [ride.lean, again.lean];
+  ride.lean = [0.1, -0.4, 0]; again.lean = [0, -0.5, 0];
+  for (const hand of [1, -1]) {
+    const last = at({ side: hand, surge: 0.99 }), on = at({ side: -hand, surge: -1, surgeFrom: hand });
+    assert.ok(Math.abs(on.lean.y - last.lean.y) < 0.15, `turned ${last.lean.y.toFixed(2)}, and then ${on.lean.y.toFixed(2)}`);
+    assert.equal(on[hand > 0 ? 'elR' : 'elL'].x, ride.elL[0], 'the arm he rides by is the other one');
+  }
+  assert.equal(at({ side: 1, surge: -1 }).lean.y, -0.4, 'held in the editor it is as written');
+  [ride.lean, again.lean] = kept;
+});
+
 test('zipping up his web his arm pulls down across him, his chest turning and bending after it', () => {
   const C = turning.HERO_MOVES.surge;
   const at = (surge, web = 1) => { const t = Object.fromEntries(turning.HERO_JOINTS.concat('lean').map((joint) => [joint, { x: 0, y: 0, z: 0 }])); turning.surgePose(t, { side: web, surge }); return t; };
