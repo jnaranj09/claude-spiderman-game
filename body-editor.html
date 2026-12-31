@@ -469,6 +469,18 @@ function rub(s, t) {
   const side = hit.rest.x < 0 ? -1 : 1, c = [hit.rest.x * side, hit.rest.y, hit.rest.z], o = [hit.out.x * side, hit.out.y, hit.out.z], R = area(), at = attr('position').array, out = attr('normal').array, F = force();
   const by = (s.tool === 'slim' ? -1 : 1) * 0.024 * F * dt, even = 1 - Math.exp(-dt * 22 * F), home = 1 - Math.exp(-dt * 9 * F), was = moves.slice();
   s.weight.fill(0);
+  // (smoothing: how far in or out each place would go to be level with those beside it, the nearer the more; and of that, only what
+  // it is more than they are. Taking it to the middle of them, as it once did, also slid his skin along him, up to 3 cm, and bunched
+  // it up into a crease at the rim of the rub)
+  const level = new Map(), proud = (q) => {
+    if (level.has(q)) return level.get(q);
+    const v = half.first[q], g = half.side[v]; let d = 0, sum = 0;
+    for (const [b, turned] of beside[q]) {
+      const ex = at[b * 3] * turned - at[v * 3] * g, ey = at[b * 3 + 1] - at[v * 3 + 1], ez = at[b * 3 + 2] - at[v * 3 + 2], near = 1 / Math.max(0.002, Math.hypot(ex, ey, ez));
+      d += (ex * out[v * 3] * g + ey * out[v * 3 + 1] + ez * out[v * 3 + 2]) * near; sum += near;
+    }
+    d /= sum || 1; level.set(q, d); return d;
+  };
   for (let q = 0; q < PLACES; q++) {
     const v = half.first[q], g = half.side[v], x = at[v * 3] * g, y = at[v * 3 + 1], z = at[v * 3 + 2];
     let w = fall(Math.hypot(x - c[0], y - c[1], z - c[2]) / R);
@@ -478,11 +490,11 @@ function rub(s, t) {
     s.weight[q] = w;
     if (s.tool === 'back') { for (let k = 0; k < 3; k++) moves[q * 3 + k] += (base.moves[q * 3 + k] - was[q * 3 + k]) * w * home; continue; }
     if (s.tool === 'smooth') {
-      let mx = 0, my = 0, mz = 0;
-      for (const [b, turned] of beside[q]) { mx += at[b * 3] * turned; my += at[b * 3 + 1]; mz += at[b * 3 + 2]; }
-      const n = beside[q].length;
-      if (x > 0.0015) moves[q * 3] += (mx / n - x) * w * even;
-      moves[q * 3 + 1] += (my / n - y) * w * even; moves[q * 3 + 2] += (mz / n - z) * w * even;
+      let mean = 0;
+      for (const [b] of beside[q]) mean += proud(half.of[b]);
+      const d = (proud(q) - mean / beside[q].length) * w * even;
+      if (x > 0.0015) moves[q * 3] += nx * d;
+      moves[q * 3 + 1] += ny * d; moves[q * 3 + 2] += nz * d;
     } else { if (x > 0.0015) moves[q * 3] += nx * by * w; moves[q * 3 + 1] += ny * by * w; moves[q * 3 + 2] += nz * by * w; }
     const far = Math.hypot(moves[q * 3], moves[q * 3 + 1], moves[q * 3 + 2]);
     if (far > FURTHEST) for (let k = 0; k < 3; k++) moves[q * 3 + k] *= FURTHEST / far;

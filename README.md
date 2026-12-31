@@ -270,7 +270,7 @@ mirrored for the other eye), drawn in `lens-editor.html`: drag the handles on th
 reference picture traced underneath), see it in 3D, then Copy code or Save for Claude. His build is `HERO_SHAPE` in
 `js/hero-shape.js` (neck, head, shoulders, chest, lats, waist, sides at the belt, arms, hands, legs, feet: shares of the size he was made; and `muscle`, how much more of it than he was made with, which fills out each muscle by itself, `TRUNK_MUSCLES`, `ARM_MUSCLES`, `LEG_MUSCLES`, and leaves his joints and waist as slim as they were),
 shaped live in `body-editor.html`, by hand: drag his outline and the whole ring of him there follows (front, back and both sides), pull, puff up, slim, smooth
-or restore his skin under a finger, in any pose; or slide his parts to exact sizes. What's sculpted is how far each place on one half of him is moved
+(in and out only: skin that also slid along him would bunch up into creases) or restore his skin under a finger, in any pose; or slide his parts to exact sizes. What's sculpted is how far each place on one half of him is moved
 (`HERO_SCULPT`, packed as text; the other half mirrors it; `HERO_POINTS` are a few places pulled by the editor before it). His skin is stretched by place
 alone, points in the same place always together, so nothing can open it, and moves his shoulders', head's and fingers' joints to match; limbs keep their lengths, which
 his steps and grips are measured to. The suit's every setting (colours, gleam, which eyes, where red meets blue, webbing, which spiders, how bold his ink outline is and whether it runs on along his jaw) is `SUIT_STYLE`, shaped live in
