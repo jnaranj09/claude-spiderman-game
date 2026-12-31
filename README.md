@@ -210,8 +210,13 @@ All of the swinging lives in [`js/spiderman.js`](js/spiderman.js).
 Broadway and other off-grid streets). Pressing a web button casts a fan of rays (ahead, upward, left and right) against
 those boxes with a slab test. Each hit is scored on distance, height, how far ahead it is, which hand's turn it
 is, and how low the resulting arc would dip. The winner is a point *on an actual facade*, with that face's
-normal, so the white strand ends exactly on the wall and a web splat is stuck flat onto it: a few tapering threads with finer ones
-slung between them, no rim, one of four drawn unlike each other (`createWebSplatTexture`).
+normal, so the white strand ends exactly on the wall.
+
+**The web is one thin line** (`js/web-line.js`), drawn after a picture: near the wall it opens into a slice of spider
+web, three straight threads joined by curved ones. Several threads twisted together read as a thick rope. It's as thin as a
+thread up close and never less than about two of the screen's own pixels, or it would break up into dots far away. The ends of
+the fan stay where they stuck while he swings under them, and the strand pulls on the point where it opens. Let go of, the
+fan sinks flat to the wall and stays there a few seconds: it's the same one, so nothing pops.
 
 **2. The pivot isn't quite where the web is (the visual trick).** If the pendulum really pivoted on a facade 20 m
 to your side, gravity would swing you sideways into that wall. So the physics pivot is the anchor pulled 95% of

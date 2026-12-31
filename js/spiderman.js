@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { LINE, lineMaterial, lineGeometry, fanGeometry, layLine, layAlong, layLeft, heldAt, fallenApex } from './web-line.js';
 import { ISLAND_BOUNDS, streetZ } from './city-config.js';
 import { PersonRig, createSpiderSuitMaterial, createInkOutlineMaterial, setSuitStyle, PERSON_BONES } from './pedestrians.js';
 import { HAND_NAMES, bindHero, changeHeroBody, handShare, heroGeometry, heroJoints, heroSkeleton, layHand, wristOf, writeHeroBones } from './hero-body.js';
@@ -12,7 +13,7 @@ import { FOOT, BALL, cadence as strideCadence, strideFor, runShare, strideAt, ph
 //
 // The swing is a real pendulum (gravity + an inextensible rope, solved as a distance constraint), with two
 // tricks layered on top to keep it readable and easy to play:
-//  1. The web is ray cast against the actual building colliders, so its end and the web splat sit on a real
+//  1. The web is ray cast against the actual building colliders, so its end and the fan it leaves sit on a real
 //     facade or roof edge. The pendulum's pivot, though, is that anchor pulled most of the way back over the
 //     player's line of travel: the rope still visibly ends on the building, but the swing carries along the
 //     street instead of slamming sideways into the wall the web hit.
@@ -344,59 +345,6 @@ const SPLATS = 8;
 const UP = new THREE.Vector3(0, 1, 0);
 
 // ---------------------------------------------------------------------------------------------------------------
-// Textures
-// ---------------------------------------------------------------------------------------------------------------
-
-// What a web leaves where it lands: a few threads pulled tight to the wall, no two the same length or as far apart, tapering
-// to nothing, and finer ones slung between them, sagging in towards the middle. No rim and no ring all the way round: a
-// web's shape comes from the gaps. `seed` makes one unlike the next
-const SPLAT_KINDS = 4;
-function createWebSplatTexture(seed) {
-  const SIZE = 512, c = document.createElement('canvas');
-  c.width = c.height = SIZE;
-  const ctx = c.getContext('2d');
-  let n = 7919 * (seed + 3) ** 3; // (far enough apart to be unlike)
-  const rnd = (a, b) => { n = (n * 16807) % 2147483647; return a + (b - a) * (n / 2147483647); };
-  ctx.translate(SIZE / 2, SIZE / 2);
-  ctx.strokeStyle = ctx.fillStyle = '#fff';
-  ctx.lineCap = 'round';
-  // (a thread from one point to another, `w0` px wide at the start and `w1` at the end)
-  const thread = (x0, y0, x1, y1, w0, w1) => {
-    const l = Math.hypot(x1 - x0, y1 - y0) || 1, nx = -(y1 - y0) / l / 2, ny = (x1 - x0) / l / 2;
-    ctx.beginPath();
-    ctx.moveTo(x0 + nx * w0, y0 + ny * w0); ctx.lineTo(x1 + nx * w1, y1 + ny * w1);
-    ctx.lineTo(x1 - nx * w1, y1 - ny * w1); ctx.lineTo(x0 - nx * w0, y0 - ny * w0);
-    ctx.fill();
-  };
-  const COUNT = 6 + seed % 2, spokes = [];
-  for (let i = 0; i < COUNT; i++) {
-    const a = ((i + rnd(-0.3, 0.3)) / COUNT) * Math.PI * 2, r = i % 2 ? rnd(120, 165) : rnd(185, 240);
-    spokes.push({ a, r });
-    const x = Math.cos(a), y = Math.sin(a);
-    thread(0, 0, x * r, y * r, 6.5, 2);
-  }
-  // Slung between neighbours: two turns of them, further apart outwards, one gap in each left open
-  ctx.lineWidth = 3;
-  [0.3, 0.62].forEach((out, turn) => {
-    const open = Math.floor(rnd(0, COUNT));
-    for (let i = 0; i < COUNT; i++) {
-      if (i === open) continue;
-      const p = spokes[i], q = spokes[(i + 1) % COUNT], near = Math.min(p.r, q.r);
-      const r0 = Math.min(p.r * 0.9, near * out * rnd(0.98, 1.2)), r1 = Math.min(q.r * 0.9, near * out * rnd(0.98, 1.2));
-      const x0 = Math.cos(p.a) * r0, y0 = Math.sin(p.a) * r0, x1 = Math.cos(q.a) * r1, y1 = Math.sin(q.a) * r1;
-      ctx.globalAlpha = turn ? 0.75 : 0.9;
-      ctx.beginPath(); ctx.moveTo(x0, y0);
-      ctx.quadraticCurveTo((x0 + x1) * 0.29, (y0 + y1) * 0.29, x1, y1);
-      ctx.stroke();
-    }
-  });
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4; // (walls are mostly seen along)
-  return tex;
-}
-
-// ---------------------------------------------------------------------------------------------------------------
 // Model: his own body (hero-body.js) wearing the suit, as an ordinary skinned mesh on the city people's skeleton
 // (pedestrians.js), posed by PersonRig.poseFK
 // ---------------------------------------------------------------------------------------------------------------
@@ -452,141 +400,28 @@ const _boneQ = new THREE.Quaternion();
 const _boneT = new THREE.Vector3();
 
 // ---------------------------------------------------------------------------------------------------------------
-// Webs: the strand from the hand to the anchor, and splats that stay on the walls for a few seconds
+// Webs: the strand from the hand to the anchor (js/web-line.js), and the fans that stay on the walls for a few seconds
 // ---------------------------------------------------------------------------------------------------------------
-
-// The web line: a few hair-thin fibres (a core and two twisted round it, plus three that only show where the
-// line frays out into a fan on the wall), each a three-sided tube. Rebuilt in place every frame it's drawn.
-const FIBRES = [
-  // radius, distance from the core, twist phase, shade
-  { r: 0.0075, off: 0, phase: 0, shade: 1 },
-  { r: 0.0045, off: 0.014, phase: 0, shade: 0.86 },
-  { r: 0.0045, off: 0.014, phase: Math.PI, shade: 0.9 },
-  { r: 0.0035, off: 0.004, phase: Math.PI * 0.5, shade: 0.82 },
-  { r: 0.0035, off: 0.004, phase: Math.PI * 1.2, shade: 0.88 },
-  { r: 0.0035, off: 0.004, phase: Math.PI * 1.7, shade: 0.84 }
-];
-const STRAND_MAIN = 72;  // segments along the line up to the fray
-const STRAND_FRAY = 14;  // segments through the fray
-const STRAND_RINGS = STRAND_MAIN + STRAND_FRAY + 1;
 
 let _strandMaterial = null;
 function buildStrand() {
-  const geo = new THREE.BufferGeometry();
-  const verts = FIBRES.length * STRAND_RINGS * 3;
-  const pos = new Float32Array(verts * 3);
-  const col = new Float32Array(verts * 3);
-  const index = [];
-  FIBRES.forEach((f, i) => {
-    const base = i * STRAND_RINGS * 3;
-    for (let k = 0; k < STRAND_RINGS * 3; k++) {
-      // A little lighter on one side of each fibre, so the twist reads
-      const c = f.shade * (k % 3 === 0 ? 1 : 0.8);
-      col.set([c * 0.96, c * 0.97, c], (base + k) * 3);
-    }
-    for (let ring = 0; ring < STRAND_RINGS - 1; ring++) {
-      for (let side = 0; side < 3; side++) {
-        const a = base + ring * 3 + side, b = base + ring * 3 + (side + 1) % 3;
-        index.push(a, a + 3, b, b, a + 3, b + 3);
-      }
-    }
-  });
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  geo.setIndex(index);
-  _strandMaterial ||= new THREE.MeshBasicNodeMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  const mesh = new THREE.Mesh(geo, _strandMaterial);
+  _strandMaterial ||= lineMaterial();
+  const mesh = new THREE.Mesh(lineGeometry(), _strandMaterial);
   mesh.frustumCulled = false;
   return mesh;
 }
 
-const _sd = new THREE.Vector3();
-const _sa = new THREE.Vector3();
-const _sb = new THREE.Vector3();
-const _fu = new THREE.Vector3();
-const _fw = new THREE.Vector3();
-const _sp = new THREE.Vector3();
-
-// Lays the strand from `from` to `to` (positions relative to `from`, where the mesh sits). `fray` (0..1) fans the
-// end out over the surface with outward normal `normal` (a zero normal fans it round the line itself)
-function layStrand(mesh, from, to, fray, normal, hang = 0, shake = 0) {
-  const pos = mesh.geometry.attributes.position;
-  const arr = pos.array;
-  mesh.position.copy(from);
-  _sd.subVectors(to, from);
-  const len = Math.max(_sd.length(), 1e-3);
-  _sd.multiplyScalar(1 / len);
-  // A frame round the line...
-  _sa.set(Math.abs(_sd.y) < 0.9 ? 0 : 1, Math.abs(_sd.y) < 0.9 ? 1 : 0, 0).cross(_sd).normalize();
-  _sb.crossVectors(_sd, _sa);
-  // ...and one in the surface it sticks to, for the fan
-  if (normal.lengthSq() > 0.5) {
-    _fu.set(Math.abs(normal.y) < 0.9 ? 0 : 1, Math.abs(normal.y) < 0.9 ? 1 : 0, 0).cross(normal).normalize();
-    _fw.crossVectors(normal, _fu);
-  } else {
-    _fu.copy(_sa);
-    _fw.copy(_sb);
-  }
-  const frayLen = Math.min(1.6, len * 0.2) * fray;
-  const mainLen = len - frayLen;
-  // Twisted, but no more turns than the segments can draw
-  const twist = Math.min(len / 0.9, STRAND_MAIN / 6) * Math.PI * 2 / len;
-  FIBRES.forEach((f, i) => {
-    // Where this fibre lands in the fan: the core in the middle, the others spread around it
-    const fanAngle = f.phase + i * 0.7;
-    const fanR = i === 0 ? 0 : 0.18 + 0.07 * (i % 3);
-    for (let ring = 0; ring < STRAND_RINGS; ring++) {
-      const d = ring <= STRAND_MAIN ? mainLen * ring / STRAND_MAIN
-        : mainLen + frayLen * (ring - STRAND_MAIN) / STRAND_FRAY;
-      const s = frayLen > 0 ? Math.max(0, (d - mainLen) / frayLen) : 0;
-      const spread = s * s * (3 - 2 * s);
-      const ang = f.phase + d * twist;
-      const off = f.off * (1 - spread);
-      const along = d / len, bow = 4 * along * (1 - along);
-      _sp.copy(_sd).multiplyScalar(d).addScaledVector(_sb, shake * Math.sin(along * Math.PI * 3))
-        .addScaledVector(_sa, Math.cos(ang) * off).addScaledVector(_sb, Math.sin(ang) * off)
-        .addScaledVector(_fu, Math.cos(fanAngle) * fanR * spread).addScaledVector(_fw, Math.sin(fanAngle) * fanR * spread);
-      _sp.y -= hang * bow;
-      // The fibres taper a little towards the fan
-      const r = f.r * (1 - 0.4 * spread);
-      for (let side = 0; side < 3; side++) {
-        const t = side * Math.PI * 2 / 3;
-        const o = ((i * STRAND_RINGS + ring) * 3 + side) * 3;
-        arr[o] = _sp.x + (_sa.x * Math.cos(t) + _sb.x * Math.sin(t)) * r;
-        arr[o + 1] = _sp.y + (_sa.y * Math.cos(t) + _sb.y * Math.sin(t)) * r;
-        arr[o + 2] = _sp.z + (_sa.z * Math.cos(t) + _sb.z * Math.sin(t)) * r;
-      }
-    }
-  });
-  pos.needsUpdate = true;
+const _webEye = new THREE.Vector3(0, 1.2, -5); // from him to about where he's seen from: a web shot straight at a wall opens across the view
+// Lays the strand from `from` to `to`. `fan`: 0 none (a piece between his hands), FLYING its end's in the air, STUCK it's on the wall
+// with outward normal `normal` (a zero normal: round a lamp). `fall` (0..1): let go of, its fan sinks flat to the wall
+const FLYING = 1, STUCK = 2;
+function layStrand(mesh, from, to, fan, normal, hang = 0, shake = 0, fall = 0) {
+  mesh.userData.at = fan === STUCK ? to : null;
+  layLine(mesh, from, to, fan, normal, _webEye, hang, shake, fall);
 }
-
-// Lays the strand along a loose web (js/loose-web.js), from his hand to its end: the same fibres, twisted round a curve
-const _ropeAt = new THREE.Vector3(), _ropeNext = new THREE.Vector3(), _ropeFrom = new THREE.Vector3();
 function layLoose(mesh, rope) {
   if (rope.count < 2 || rope.length < 0.05) { mesh.position.set(0, -500, 0); return; }
-  const pos = mesh.geometry.attributes.position, arr = pos.array, last = STRAND_RINGS - 1;
-  looseAt(rope, 0, _ropeFrom);
-  mesh.position.copy(_ropeFrom);
-  _sd.set(0, -1, 0); _sa.set(1, 0, 0);
-  for (let ring = 0; ring <= last; ring++) {
-    const d = rope.length * ring / last;
-    looseAt(rope, d, _ropeAt); looseAt(rope, d + 0.03, _ropeNext);
-    // (the way it runs there, and a frame across it, carried on from the ring before so that it never spins)
-    if (_ropeNext.distanceToSquared(_ropeAt) > 1e-8) _sd.subVectors(_ropeNext, _ropeAt).normalize();
-    _sa.addScaledVector(_sd, -_sa.dot(_sd));
-    if (_sa.lengthSq() < 1e-4) _sa.set(0, 0, 1).addScaledVector(_sd, -_sd.z);
-    _sa.normalize(); _sb.crossVectors(_sd, _sa);
-    _ropeAt.sub(_ropeFrom);
-    FIBRES.forEach((f, i) => {
-      const ang = f.phase + d * 7, ox = Math.cos(ang) * f.off, oy = Math.sin(ang) * f.off;
-      for (let side = 0; side < 3; side++) {
-        const t = side * Math.PI * 2 / 3, x = ox + Math.cos(t) * f.r, y = oy + Math.sin(t) * f.r, o = ((i * STRAND_RINGS + ring) * 3 + side) * 3;
-        arr[o] = _ropeAt.x + _sa.x * x + _sb.x * y; arr[o + 1] = _ropeAt.y + _sa.y * x + _sb.y * y; arr[o + 2] = _ropeAt.z + _sa.z * x + _sb.z * y;
-      }
-    });
-  }
-  pos.needsUpdate = true;
+  layAlong(mesh, (u, out) => looseAt(rope, rope.length * u, out));
 }
 
 function buildWebs(scene) {
@@ -608,18 +443,15 @@ function buildWebs(scene) {
   const more = () => { const mesh = buildStrand(); mesh.position.set(0, -500, 0); group.add(mesh); return mesh; };
   const loose = [more(), more()], freed = Array.from({ length: FREED }, () => ({ line: more(), loose: more() }));
 
-  const splatTex = Array.from({ length: SPLAT_KINDS }, (_, i) => createWebSplatTexture(i));
-  const splatGeo = new THREE.PlaneGeometry(1.9, 1.9);
+  // What a web leaves where it stuck
   const splats = [];
   for (let i = 0; i < SPLATS; i++) {
-    const material = new THREE.MeshBasicNodeMaterial({
-      map: splatTex[i % SPLAT_KINDS], transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide
-    });
-    const mesh = new THREE.Mesh(splatGeo, material);
+    const mesh = new THREE.Mesh(fanGeometry(), lineMaterial({ transparent: true, opacity: 0, depthWrite: false }));
     mesh.position.set(0, -500, 0);
+    mesh.frustumCulled = false;
     mesh.renderOrder = 997;
     group.add(mesh);
-    splats.push({ mesh, life: 0, held: false });
+    splats.push({ mesh, life: 0, held: false, laid: false, size: 0, at: new THREE.Vector3(), normal: new THREE.Vector3(), way: new THREE.Vector3() });
   }
   // The glide's web wings: a membrane from each wrist to the shoulder and hip, and one between the legs
   const wingGeo = new THREE.BufferGeometry();
@@ -632,7 +464,7 @@ function buildWebs(scene) {
   wings.position.set(0, -500, 0);
   group.add(wings);
   scene.add(group);
-  return { group, strand, strand2, strand3, loose, freed, wings, splats, next: 0 };
+  return { group, strand, strand2, strand3, lines: [strand, strand2, strand3, ...freed.map((F) => F.line)], loose, freed, wings, splats, next: 0 };
 }
 
 // Wing corners from the posed skeleton: where each bone's joint is (indexed as PERSON_BONES)
@@ -2279,16 +2111,20 @@ function alignToGrid(ent, dt) {
   steerVelocity(ent, Math.sign(diff) * Math.min(Math.abs(diff) / (AIR_TURN_RATE * dt), 0.35), dt);
 }
 
-// A web splat stuck flat on a surface; `held` ones stay until let go, the rest fade over a few seconds
+// What a web leaves on a surface: its own fan, lying flat (laid once nothing holds it off the wall any more, see
+// updateSpiderManVisuals); `held` ones stay until let go, the rest fade over a few seconds
 function stickSplat(ent, position, normal, held) {
   const splat = ent.webs.splats[ent.webs.next];
   ent.webs.next = (ent.webs.next + 1) % SPLATS;
   splat.held = held;
   splat.life = 1;
-  splat.mesh.position.copy(position).addScaledVector(normal, 0.06);
-  splat.mesh.quaternion.setFromUnitVectors(_offset.set(0, 0, 1), normal);
-  splat.mesh.rotateZ(Math.random() * Math.PI * 2);
-  splat.mesh.scale.setScalar(0.8 + Math.random() * 0.5);
+  splat.laid = false;
+  splat.at.copy(position);
+  splat.normal.copy(normal);
+  splat.way.subVectors(position, ent.position);
+  splat.size = Math.min(LINE.fan, splat.way.length() * LINE.share);
+  splat.way.normalize();
+  splat.mesh.position.y = -500;
   return splat;
 }
 
@@ -7213,6 +7049,7 @@ function updateSpiderManVisuals(ent, dt, active) {
   }
 
   ent.plucked += dt;
+  _webEye.set(-Math.sin(ent.heading) * 5, 1.2, -Math.cos(ent.heading) * 5);
   const strand = webs.strand, held = ent.body.webs;
   // (each web that's stuck, as it's laid: `k` 0 the first strand's, 1 the second's)
   const stuck = [false, false];
@@ -7220,7 +7057,7 @@ function updateSpiderManVisuals(ent, dt, active) {
   const sling = ent.sling;
   const brake = ent.brake;
   const twin = active && (sling.phase !== 'none' || brake.time >= 0); // a web from each hand, laid here
-  let from = null, to = null, fray = 0, normal = web.normal, surging = 0;
+  let from = null, to = null, fan = FLYING, normal = web.normal, surging = 0;
   if (active && brake.time >= 0 && sling.phase === 'none') {
     // Braking a landing: a web from each hand to the floor behind him, out in a blink, then stuck
     const out = Math.min(1, brake.time / 0.05);
@@ -7228,7 +7065,7 @@ function updateSpiderManVisuals(ent, dt, active) {
       if (brake.hand === (i === 0 ? -1 : 1)) { (i === 0 ? strand : webs.strand2).position.set(0, -500, 0); continue; }
       const hand = model.hands[i];
       brake.tips[i].lerpVectors(hand, brake.anchors[i], out);
-      layStrand(i === 0 ? strand : webs.strand2, hand, brake.tips[i], out >= 1 ? 1 : 0, UP);
+      layStrand(i === 0 ? strand : webs.strand2, hand, brake.tips[i], out >= 1 ? STUCK : FLYING, UP);
       if (out >= 1) hold(i, hand, brake.tips[i], UP);
     }
   } else if (active && sling.phase !== 'none') {
@@ -7237,7 +7074,7 @@ function updateSpiderManVisuals(ent, dt, active) {
       const hand = model.hands[i], set = !sling.flying[i];
       if (set) sling.tips[i].copy(sling.anchors[i]);
       else sling.tips[i].lerpVectors(hand, sling.anchors[i], Math.max(0, Math.min(1, sling.travelled[i] / Math.max(1, hand.distanceTo(sling.anchors[i])))));
-      layStrand(i === 0 ? strand : webs.strand2, hand, sling.tips[i], set ? 1 : 0, sling.normals[i]);
+      layStrand(i === 0 ? strand : webs.strand2, hand, sling.tips[i], set ? STUCK : FLYING, sling.normals[i]);
       if (set) hold(i, hand, sling.tips[i], sling.normals[i]);
     }
   } else if (active && web.phase !== 'none') {
@@ -7255,7 +7092,7 @@ function updateSpiderManVisuals(ent, dt, active) {
     const t = webShown(web, web.distance);
     if (t >= 1) {
       web.tip.copy(web.anchor);
-      fray = 1;
+      fan = STUCK;
     } else {
       // Flying out: the tip races to the anchor along a slight arc
       web.tip.lerpVectors(from, web.anchor, t);
@@ -7268,15 +7105,15 @@ function updateSpiderManVisuals(ent, dt, active) {
     from = model.hands[zip.side > 0 ? 0 : 1];
     zip.tip.lerpVectors(from, zip.anchor, Math.min(1, (since - ZIP_AIM_TIME) / 0.07));
     to = zip.tip;
-    fray = since >= ZIP_AIM_TIME + 0.07 ? 1 : 0;
+    fan = since >= ZIP_AIM_TIME + 0.07 ? STUCK : FLYING;
     normal = zip.normal;
   }
   if (to) {
     const swung = web.phase !== 'none', since = zip.anim >= 0 ? zip.anim : zip.time, k = since - ZIP_AIM_TIME - 0.07;
     // (a zip's shakes as he yanks on it, as a swing's does as it catches him)
-    layStrand(strand, from, to, fray, normal, swung && surging <= 0 ? webHang(ent, from.distanceTo(to)) : 0,
+    layStrand(strand, from, to, fan, normal, swung && surging <= 0 ? webHang(ent, from.distanceTo(to)) : 0,
       swung ? webShake(ent) : k > 0 ? 0.12 * HERO_MOVES.body.snap * Math.exp(-k * 6) * Math.cos(k * 46) : 0);
-    if (fray > 0) {
+    if (fan === STUCK) {
       hold(0, from, to, normal);
       if (!swung) hangLoose(ent, held[0].rope, from, to, true, true, dt);
       else if (web.phase === 'attached' && !web.double) hangLoose(ent, held[0].rope, surging > 0 ? _strandLow : from, to, web.surge >= 0 || surging > 0, false, dt, web.loose);
@@ -7292,16 +7129,16 @@ function updateSpiderManVisuals(ent, dt, active) {
     const S = ent.second, k = S.time - REDIRECT_TIGHT;
     const rope = held[1].rope;
     if (S.gone > 0) {
-      layStrand(webs.strand2, _strandLow, _strandTop, 1, S.firstNormal, 2.2 * Math.sin(Math.PI * Math.min(1, S.gone * 1.2)));
+      layStrand(webs.strand2, _strandLow, _strandTop, STUCK, S.firstNormal, 2.2 * Math.sin(Math.PI * Math.min(1, S.gone * 1.2)), 0, smoothstep01(S.gone * 1.3));
       // (what hung from the one he let go of is drawn up after it: his first, if he goes on by the second)
       if (S.swapped && held[0].rope.count && !rope.count) { held[1].rope = held[0].rope; held[0].rope = rope; }
       const R = held[1].rope;
       if (R.count) { R.freed ||= R.length; moveLoose(R, _strandLow, _webWay.subVectors(_strandTop, _strandLow).normalize(), R.freed * (1 - smoothstep01(S.gone / 0.35)), [], -Infinity, dt); }
     } else {
-      layStrand(webs.strand2, _strandLow, _strandTop, k > 0 && !S.bent ? 1 : 0, S.normal, 0, k > 0 ? 0.16 * Math.exp(-k * 6) * Math.cos(k * 46) : 0);
+      layStrand(webs.strand2, _strandLow, _strandTop, k > 0 ? (S.bent ? 0 : STUCK) : FLYING, S.normal, 0, k > 0 ? 0.16 * Math.exp(-k * 6) * Math.cos(k * 46) : 0);
       if (k > 0 && S.move !== 'turn') hangLoose(ent, rope, _strandLow, _strandTop, true, true, dt);
     }
-    if (S.bent) layStrand(webs.strand3, _strandTop, S.anchor, 1, S.normal);
+    if (S.bent) layStrand(webs.strand3, _strandTop, S.anchor, STUCK, S.normal);
   } else if (surging > 0 && to) {
     layStrand(webs.strand2, _strandLow, _strandTop, 0, web.normal);
   } else if (to && web.phase !== 'none' && ent.armAim.second >= 1) {
@@ -7312,7 +7149,7 @@ function updateSpiderManVisuals(ent, dt, active) {
     const t = webShown(web, web.distance2);
     web.headTip.lerpVectors(from2, web.anchor2, t);
     if (t < 1) web.headTip.y += Math.sin(t * Math.PI) * 1.2;
-    layStrand(webs.strand2, from2, web.headTip, t >= 1 ? 1 : 0, web.normal2, webHang(ent, from2.distanceTo(web.headTip)), -webShake(ent));
+    layStrand(webs.strand2, from2, web.headTip, t >= 1 ? STUCK : FLYING, web.normal2, webHang(ent, from2.distanceTo(web.headTip)), -webShake(ent));
     if (t >= 1) hold(1, from2, web.headTip, web.normal2);
   } else {
     webs.strand2.position.set(0, -500, 0);
@@ -7334,19 +7171,23 @@ function updateSpiderManVisuals(ent, dt, active) {
     F.time += dt;
     const u = Math.min(1, F.time / WEB_LOOSED);
     F.from.addScaledVector(F.speed, dt * (1 - u));
-    _strandTop.lerpVectors(F.from, F.to, 0.97 * u * u);
+    // (back to where its fan opens, as that sinks to the wall)
+    const kept = heldAt(F.to);
+    _strandTop.lerpVectors(F.from, kept ? fallenApex(kept, F.normal, _strandLow) : F.to, 0.97 * u * u);
     const long = Math.min(1, F.from.distanceTo(F.to) / 22); // (a short one, to the floor behind him, hangs less)
-    layStrand(line, _strandTop, F.to, 1, F.normal, 2.2 * long * Math.sin(Math.PI * Math.min(1, u * 0.9)), 0.25 * long * (1 - u) * Math.cos(F.time * 40));
+    layStrand(line, _strandTop, F.to, STUCK, F.normal, 2.2 * long * Math.sin(Math.PI * Math.min(1, u * 0.9)), 0.25 * long * (1 - u) * Math.cos(F.time * 40), smoothstep01(u * 1.3));
     if (F.rope.count) moveLoose(F.rope, _strandTop, _webWay.subVectors(F.to, _strandTop).normalize(), F.length * (1 - smoothstep01(u * 1.1)), [], -Infinity, dt);
     layLoose(loose, F.rope);
   });
 
+  const lines = webs.lines;
   for (const splat of webs.splats) {
     if (!splat.held && splat.life > 0) splat.life = Math.max(0, splat.life - dt / 4);
-    // (the splat of a web whose strand is still on its way isn't there yet)
-    const coming = web.phase !== 'none' && ((splat === web.splat && webShown(web, web.distance) < 1) || (splat === web.splat2 && webShown(web, web.distance2) < 1));
-    splat.mesh.material.opacity = coming ? 0 : Math.min(1, splat.life * 1.5) * 0.92;
-    if (splat.life <= 0) splat.mesh.position.y = -500;
+    // (while a strand still ends there, the fan is that one's)
+    const there = !splat.held && splat.life > 0 && !lines.some((line) => line.position.y > -400 && line.userData.at?.distanceToSquared(splat.at) < 0.04);
+    if (!there) { splat.mesh.position.y = -500; splat.laid = false; continue; }
+    if (!splat.laid) { layLeft(splat.mesh, splat.at, splat.way, splat.normal, _webEye, splat.size); splat.laid = true; }
+    splat.mesh.material.opacity = Math.min(1, splat.life * 1.5);
   }
   webs.group.updateMatrixWorld(true);
 }
