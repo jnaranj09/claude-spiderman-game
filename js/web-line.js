@@ -4,15 +4,15 @@ import * as THREE from 'three/webgpu';
 import { attribute, cameraPosition, cameraProjectionMatrix, length, max, positionLocal, screenSize, modelWorldMatrix, vec4, float } from 'three/tsl';
 
 export const LINE = {
-  thick: 0.0045,   // m: its radius, close up
-  least: 0.95,     // ...and never less than this many of the screen's own pixels, or it would break up into dots far away
-  fan: 5.5,        // m: how far from the wall it opens, at most
-  share: 0.26,     // ...and as a share of the whole web, for short ones
+  thick: 0.0035,   // m: its radius, close up
+  least: 0.75,     // ...and never less than this many of the screen's own pixels, or it would break up into dots far away
+  fan: 2.8,        // m: how far from the wall it opens, at most
+  share: 0.16,     // ...and as a share of the whole web, for short ones
   color: 0xd0dbec  // a little off white: pure white glares against the flat colours
 };
 // What makes it read as web and not as a wire: two finer threads wound close against it, and tiny knots where the silk has bunched up,
 // on it and on them
-const LINES = { pieces: 150, reach: 15, wide: 0.019, turn: 0.42, sides: [1, -1] };
+const LINES = { pieces: 150, reach: 15, wide: 0.015, turn: 0.42, sides: [1, -1] };
 const BUMPS = { count: 80, every: 0.15, big: 1.65 };
 // (their pieces, in the order they're laid)
 const EXTRAS = [LINES.pieces, LINES.pieces, ...Array(BUMPS.count).fill(4)];
