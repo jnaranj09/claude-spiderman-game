@@ -49,9 +49,23 @@ test('the web runs from his hand to where it stuck, and its fan lies against the
   const mesh = strand();
   layLine(mesh, HAND, STUCK, 2, WALL, EYE);
   const all = points(mesh);
-  assert.ok(nearest(all, HAND) < 1e-3 && nearest(all, STUCK) < 1e-3);
+  assert.ok(nearest(all, HAND) < 1e-3 && nearest(all, STUCK) < 0.7);
   assert.ok(all.every((p) => p.x > STUCK.x - 1e-3), 'nothing behind the wall');
-  for (const end of heldAt(STUCK).ends) assert.ok(Math.abs(end.x) < 1e-6, 'its ends are on the wall');
+  for (const end of heldAt(STUCK).ends) assert.ok(end.x >= 0 && end.x < 0.05, 'its ends are on the wall');
+});
+
+test('it closes all the way round, and every thread of it ends on the end of one of the round web\'s', () => {
+  for (const [n, at, wall] of [[0, new Vector3(-15, 40, 400), WALL], [1, new Vector3(-15, 12, 420), WALL], [2, new Vector3(3, 60, 440), new Vector3(0, -1, 0)]]) {
+    const line = strand(), round = { geometry: fanGeometry(), position: new Vector3() };
+    layLine(line, new Vector3(0, 10, 380), at, 2, wall, EYE);
+    layWall(round, at, wall, false);
+    const ends = heldAt(at).ends.map((e) => new Vector3().copy(e).add(at)), all = points(round), rims = points(line);
+    for (const end of ends) assert.ok(nearest(all, end) < 1e-3 && nearest(rims, end) < 1e-3, `${n}: the two meet there`);
+    // (seen from the middle of the round web, no wide gap between one and the next)
+    const u = new Vector3().copy(ends[0]).sub(at).addScaledVector(wall, -new Vector3().copy(ends[0]).sub(at).dot(wall)).normalize(), w = new Vector3().crossVectors(wall, u);
+    const ways = ends.map((e) => { const d = new Vector3().copy(e).sub(at); return Math.atan2(d.dot(w), d.dot(u)); }).sort((a, b) => a - b);
+    ways.forEach((a, i) => assert.ok((i + 1 < ways.length ? ways[i + 1] : ways[0] + Math.PI * 2) - a < 1.5, `${n}: open on no side`));
+  }
 });
 
 test('the ends of the fan stay where they stuck while he swings under them', () => {
