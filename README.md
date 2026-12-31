@@ -496,6 +496,22 @@ node --test tests/*.cjs tests/*.mjs
 synthetic avenue, landing, wall climbing and crawling, wall runs, tap zips, corner whips and turning zips, the slingshot, gliding, rooftop spawning
 and camera clipping.
 
+What only shows over a long time, or for a few frames, is looked for by letting the game play itself (`tools/motion-check`; needs
+Playwright with its Chromium, and Python 3 with NumPy and Pillow, but no server). A made-up player swings him through made-up
+streets by the game's own controls, the same to the frame every time, and any version that's in git can be played, so one is laid
+beside another:
+
+```sh
+node tools/motion-check/play.cjs before.json --version v169     # 6 plays of 100 s; --seeds 12 for more
+node tools/motion-check/play.cjs now.json                       # the files as they are
+python3 tools/motion-check/report.py before.json now.json       # how often his arms go past the joint limits, how smoothly they move
+node tools/motion-check/film.cjs strip.png 1,86.93,5,2 --versions v169,now   # what one of those moments looks like
+node tools/motion-check/boot.cjs phone.png                      # the whole game at phone size: errors, and a picture
+```
+
+The report lists the worst moments with what to film them by (seed,time; then how many pictures, one every how many frames,
+and from which side). The numbers say where to look and the film whether it's really wrong: neither is enough alone.
+
 ## Credits and license
 
 City, renderer and everything except the Spider-Man mode: [mrdoob/slop-newyork](https://github.com/mrdoob/slop-newyork)
