@@ -217,8 +217,9 @@ web, three straight threads joined by curved ones. Two finer threads wind
 close against it and tiny knots of silk sit along them, so that it reads as web and not as a wire; further off than that they
 make it look unattached, and as thick as the line itself they read as a rope. They're only drawn near him. It's as thin as a
 thread up close and never less than about one and a half of the screen's own pixels, or it would break up into dots far away. The ends of
-the fan stay where they stuck while he swings under them, and the strand pulls on the point where it opens. Let go of, the
-fan sinks flat to the wall and stays there a few seconds: it's the same one, so nothing pops.
+the fan stay where they stuck while he swings under them, and the strand pulls on the point where it opens. A small round web
+sits where it struck. Let go of, the fan sinks flat to the wall and joins it, and some of the threads of both snap, so that what
+stays there for a few seconds looks torn, and never twice alike. It's the same fan and the same round web, so nothing pops.
 
 **2. The pivot isn't quite where the web is (the visual trick).** If the pendulum really pivoted on a facade 20 m
 to your side, gravity would swing you sideways into that wall. So the physics pivot is the anchor pulled 95% of

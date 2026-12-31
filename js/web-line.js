@@ -24,6 +24,10 @@ const CROSS = [
   [1, 0.21, 0.27], [1, 0.46, 0.7], [1, 0.57, 0.84], [1, 0.71, 1]
 ];
 const BOW = 0.24;        // how far each bellies out, away from the hand, as a share of its width
+// The small round web where it struck: threads out from the middle, no two as long, and turns of finer ones slung between them
+const ROUND = { threads: 7, least: 0.36, most: 0.66, turns: [0.34, 0.62, 0.86], bend: 4 };
+// How much of the webbing is missing: of the round web while it holds, and of all of it once he has let go
+const GAPS = { held: 0.16, left: 0.36 };
 const RINGS = 72;        // pieces along the strand, for its curve and its wiggle
 const BEND = 8;          // pieces in a curved thread
 
@@ -49,7 +53,7 @@ export function lineMaterial(seen = {}) {
   return mat;
 }
 export const lineGeometry = () => build([RINGS, ...EXTRAS, 1, 1, 1, ...CROSS.map(() => BEND)]);
-export const fanGeometry = () => build([1, 1, 1, ...CROSS.map(() => BEND)]);
+export const fanGeometry = () => build([1, 1, 1, ...CROSS.map(() => BEND), ...Array(ROUND.threads).fill(1), ...Array(ROUND.threads * ROUND.turns.length).fill(ROUND.bend)]);
 
 const _d = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _p = new THREE.Vector3(), _t = new THREE.Vector3();
 const _w = new THREE.Vector3(), _apex = new THREE.Vector3(), _q = new THREE.Vector3(), _r = new THREE.Vector3(), _s = new THREE.Vector3(), _way = new THREE.Vector3();
@@ -89,21 +93,23 @@ export function fanEnds(way, normal, eye, size, ends) {
 }
 
 // The fan, from where the strand opens (`apex`) to the wall: positions from `from`, into `geo` from ring `k` on
-function layFan(geo, k, from, apex, at, ends, normal) {
+// `seed`: once he has let go, which of its curved threads have snapped (0: none), some whole and some only half
+function layFan(geo, k, from, apex, at, ends, normal, seed = 0) {
   const wall = normal.lengthSq() > 0.5;
   _q.subVectors(apex, from); _t.subVectors(at, from);
   const tip = [_t, _r.addVectors(_t, ends[0]), _s.addVectors(_t, ends[1])];
   for (const end of tip) { across(_way.subVectors(end, _q).normalize()); ring(geo, k++, _q); ring(geo, k++, end); }
-  for (const [side, a, b] of CROSS) {
+  for (const [c, [side, a, b]] of CROSS.entries()) {
+    const luck = seed ? any(seed, c + 10) : 1, whole = luck < GAPS.left * 0.6 ? 0 : luck < GAPS.left * 1.3 ? 0.42 : 1;
     const A = _pa.lerpVectors(_q, tip[0], a), B = _pb.lerpVectors(_q, tip[side + 1], b), wide = A.distanceTo(B);
     _mid.addVectors(A, B).multiplyScalar(0.5);
     _belly.subVectors(_mid, _q).normalize().multiplyScalar(wide * BOW * 2).add(_mid);
     for (let i = 0; i <= BEND; i++) {
-      const u = i / BEND, v = 1 - u;
+      const u = i / BEND * whole, v = 1 - u;
       _p.set(0, 0, 0).addScaledVector(A, v * v).addScaledVector(_belly, 2 * u * v).addScaledVector(B, u * u);
       if (wall) { const deep = _p.dot(normal) - _t.dot(normal); if (deep < 0) _p.addScaledVector(normal, -deep); } // (on the wall, not in it)
       across(_way.set(0, 0, 0).addScaledVector(A, -v).addScaledVector(_belly, v - u).addScaledVector(B, u).normalize());
-      ring(geo, k++, _p, 0.85);
+      ring(geo, k++, _p, whole ? 0.85 : 0);
     }
   }
   return k;
@@ -152,15 +158,15 @@ function done(geo, k) {
 }
 
 // Where each web that's holding has its ends, so they stay put on the wall while he swings under them, whichever strand draws it
-const held = Array.from({ length: 8 }, () => ({ at: new THREE.Vector3(0, -999, 0), size: 0, way: new THREE.Vector3(), ends: [new THREE.Vector3(), new THREE.Vector3()] }));
-let next = 0;
+const held = Array.from({ length: 8 }, () => ({ at: new THREE.Vector3(0, -999, 0), size: 0, seed: 0, way: new THREE.Vector3(), ends: [new THREE.Vector3(), new THREE.Vector3()] }));
+let next = 0, webs = 0;
 const _ends = [new THREE.Vector3(), new THREE.Vector3()], _raised = new THREE.Vector3();
 export const heldAt = (at) => held.find((h) => h.at.distanceToSquared(at) < 0.01);
-// (where the strand would open if it lay on the wall)
+// (where the strand would open if it lay on the wall: nearer its ends, as nothing pulls on it any more)
 export function fallenApex(H, normal, out) {
   out.copy(H.way).addScaledVector(normal, -H.way.dot(normal));
   if (out.lengthSq() < 0.02) out.copy(H.ends[0]).negate();
-  return out.normalize().multiplyScalar(-H.size * 0.9).add(H.at).addScaledVector(normal, 0.05);
+  return out.normalize().multiplyScalar(-H.size * 0.62).add(H.at).addScaledVector(normal, 0.05);
 }
 
 // The strand from `from` to `to`. `open`: 0 no fan (a piece between his hands, or the loose end), 1 flying out, 2 on the wall.
@@ -171,14 +177,15 @@ export function layLine(mesh, from, to, open, normal, eye, hang = 0, shake = 0, 
   _d.subVectors(to, from);
   const len = Math.max(_d.length(), 1e-3);
   _d.multiplyScalar(1 / len);
-  let ends = _ends, size = 0;
+  let ends = _ends, size = 0, seed = 0;
   _apex.copy(to);
   if (open) {
     size = Math.min(LINE.fan, len * LINE.share);
     if (open === 2) {
       let H = heldAt(to);
-      if (!H) { H = held[next]; next = (next + 1) % held.length; H.at.copy(to); H.size = size; H.way.copy(_d); fanEnds(_d, normal, eye, size, H.ends); }
+      if (!H) { H = held[next]; next = (next + 1) % held.length; H.at.copy(to); H.seed = ++webs; H.size = size; H.way.copy(_d); fanEnds(_d, normal, eye, size, H.ends); }
       ends = H.ends; size = Math.min(H.size, len * 0.45);
+      if (fall > 0.2) seed = H.seed; // (they snap as it springs back)
       if (fall > 0) { fallenApex(H, normal, _raised); _apex.addScaledVector(_d, -size).lerp(_raised, fall); size = 0; }
     } else fanEnds(_d, normal, eye, size, ends);
     _apex.addScaledVector(_d, -size);
@@ -197,7 +204,7 @@ export function layLine(mesh, from, to, open, normal, eye, hang = 0, shake = 0, 
   };
   for (let i = 0; i <= RINGS; i++) ring(geo, i, point(i / RINGS, _p));
   let k = layExtras(geo, RINGS + 1, to1, _way, eye, (d, out) => point(d / to1, out));
-  if (open) { point(1, _apex).add(from); k = layFan(geo, k, from, _apex, to, ends, normal); }
+  if (open) { point(1, _apex).add(from); k = layFan(geo, k, from, _apex, to, ends, normal, seed); }
   done(geo, k);
 }
 // The strand along any curve: `at(u, out)`, u 0..1
@@ -212,11 +219,44 @@ export function layAlong(mesh, at, len, eye) {
   at(1, _q); _way.subVectors(_q, _raised); if (_way.lengthSq() < 1e-6) _way.set(0, -1, 0);
   done(geo, layExtras(geo, RINGS + 1, len, _way.normalize(), eye, (d, out) => at(d / len, out).sub(_raised)));
 }
-// What's left on the wall: the same fan, sunk flat
-export function layLeft(mesh, at, way, normal, eye, size) {
-  let H = heldAt(at);
-  if (!H) { H = held[next]; next = (next + 1) % held.length; H.at.copy(at); H.size = size; H.way.copy(way); fanEnds(way, normal, eye, size, H.ends); }
+// The round web, flat on the wall round `H.at`: positions from there
+const _ru = new THREE.Vector3(), _rw = new THREE.Vector3();
+function layRound(geo, k, H, normal, gaps) {
+  const { threads, least, most, turns, bend } = ROUND, seed = H.seed;
+  _ru.copy(H.way).addScaledVector(normal, -H.way.dot(normal));
+  if (_ru.lengthSq() < 0.02) _ru.copy(H.ends[0]);
+  _ru.normalize(); _rw.crossVectors(normal, _ru);
+  across(normal);
+  const spoke = (i) => { const n = i % threads; return [(i + 0.55 * (any(seed, n + 30) - 0.5)) / threads * Math.PI * 2, least + (most - least) * (n % 2 ? 0.55 + 0.45 * any(seed, n + 40) : 0.45 * any(seed, n + 40))]; };
+  const spot = (x, y) => _p.set(0, 0, 0).addScaledVector(_ru, x).addScaledVector(_rw, y).addScaledVector(normal, 0.04);
+  for (let i = 0; i < threads; i++) {
+    const [a, r] = spoke(i);
+    ring(geo, k++, spot(0, 0)); ring(geo, k++, spot(Math.cos(a) * r, Math.sin(a) * r), 0.6);
+  }
+  turns.forEach((turn, t) => {
+    for (let i = 0; i < threads; i++) {
+      const [a, ra] = spoke(i), [b, rb] = spoke(i + 1), near = Math.min(ra, rb), out = i + 1 === threads ? Math.PI * 2 : 0;
+      const r0 = Math.min(ra * 0.92, near * turn * (0.95 + 0.2 * any(seed, i + t * 9 + 50))), r1 = Math.min(rb * 0.92, near * turn * (0.95 + 0.2 * any(seed, (i + 1) % threads + t * 9 + 50)));
+      const x0 = Math.cos(a) * r0, y0 = Math.sin(a) * r0, x1 = Math.cos(b) * r1, y1 = Math.sin(b) * r1;
+      const there = any(seed, i + t * 9 + 80) >= gaps ? 0.75 : 0;
+      for (let j = 0; j <= bend; j++) { // (sagging in towards the middle)
+        const u = j / bend, v = 1 - u, m = u * v * 2 * 0.36;
+        ring(geo, k++, spot(x0 * v * v + x1 * u * u + (x0 + x1) * m * 1.15, y0 * v * v + y1 * u * u + (y0 + y1) * m * 1.15), there);
+      }
+    }
+  });
+  return k;
+}
+// What's on the wall besides the strand: the round web while that holds, and once it's `left`, the same fan as well, sunk flat, with
+// some of the threads of both gone
+const FAN_RINGS = 6 + CROSS.length * (BEND + 1);
+export function layWall(mesh, at, normal, left) {
+  const H = heldAt(at), geo = mesh.geometry;
+  if (!H) return false;
   mesh.position.copy(at);
-  layFan(mesh.geometry, 0, at, fallenApex(H, normal, _raised), at, H.ends, normal);
-  done(mesh.geometry);
+  if (left) layFan(geo, 0, at, fallenApex(H, normal, _raised), at, H.ends, normal, H.seed);
+  else { geo.attributes.across.array.fill(0, 0, FAN_RINGS * 9); geo.attributes.position.array.fill(0, 0, FAN_RINGS * 9); }
+  layRound(geo, FAN_RINGS, H, normal, left ? GAPS.left : GAPS.held);
+  done(geo);
+  return true;
 }

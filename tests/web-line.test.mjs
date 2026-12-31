@@ -33,7 +33,7 @@ class BufferGeometry {
   setDrawRange() {}
 }
 const source = readFileSync(new URL('../js/web-line.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
-const { LINE, lineGeometry, layLine, layAlong, heldAt } = new Function('THREE', `${source}\nreturn { LINE, lineGeometry, layLine, layAlong, heldAt };`)({ Vector3, BufferAttribute, BufferGeometry });
+const { LINE, lineGeometry, fanGeometry, layLine, layAlong, layWall, heldAt } = new Function('THREE', `${source}\nreturn { LINE, lineGeometry, fanGeometry, layLine, layAlong, layWall, heldAt };`)({ Vector3, BufferAttribute, BufferGeometry });
 
 const EYE = new Vector3(0, 1.2, -5), strand = () => ({ geometry: lineGeometry(), position: new Vector3() });
 // every point of it, where it is in the world
@@ -79,4 +79,22 @@ test('a piece without a fan ends at its end, whatever was drawn with it before',
   layAlong(mesh, (u, out) => out.set(0, 5 - 4 * u, 0), 4, EYE);
   assert.ok(points(mesh).every((p) => p.y > 1 - 1e-6 && p.y < 5 + 1e-6 && Math.abs(p.x) < 0.04), 'and what is wound round it stays close');
   assert.ok(LINE.thick < 0.006, 'thin');
+});
+
+test('where it struck there is a small round web, and once he lets go the fan lies there with it, both with threads missing', () => {
+  let round = 0, whole = 0, left = 0;
+  const shown = ({ geometry }) => { const a = geometry.attributes.across.array; let n = 0; for (let i = 0; i < a.length; i += 9) if (Math.hypot(a[i], a[i + 1], a[i + 2]) > 0) n++; return n; };
+  for (let i = 0; i < 8; i++) {
+    const at = new Vector3(-15, 40 + i, 200), wall = { geometry: fanGeometry(), position: new Vector3() };
+    layLine(strand(), HAND, at, 2, WALL, EYE);
+    assert.ok(layWall(wall, at, WALL, false));
+    assert.ok(points(wall).every((p) => p.distanceTo(at) < 0.7 && p.x >= at.x - 1e-6), 'small, and on the wall');
+    round += shown(wall);
+    layWall(wall, at, WALL, true);
+    assert.ok(points(wall).every((p) => p.distanceTo(at) < LINE.fan && p.x >= at.x - 1e-3));
+    left += shown(wall); whole += wall.geometry.attributes.across.array.length / 9;
+  }
+  assert.ok(left > round, 'the fan joins it');
+  assert.ok(left < whole * 0.85 && left > whole * 0.5, `some of it is missing, not most: ${left} of ${whole}`);
+  assert.equal(layWall({ geometry: fanGeometry(), position: new Vector3() }, new Vector3(0, 0, -500), WALL, true), false, 'nothing where nothing struck');
 });

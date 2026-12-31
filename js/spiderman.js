@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { LINE, lineMaterial, lineGeometry, fanGeometry, layLine, layAlong, layLeft, heldAt, fallenApex } from './web-line.js';
+import { lineMaterial, lineGeometry, fanGeometry, layLine, layAlong, layWall, heldAt, fallenApex } from './web-line.js';
 import { ISLAND_BOUNDS, streetZ } from './city-config.js';
 import { PersonRig, createSpiderSuitMaterial, createInkOutlineMaterial, setSuitStyle, PERSON_BONES } from './pedestrians.js';
 import { HAND_NAMES, bindHero, changeHeroBody, handShare, heroGeometry, heroJoints, heroSkeleton, layHand, wristOf, writeHeroBones } from './hero-body.js';
@@ -451,7 +451,7 @@ function buildWebs(scene) {
     mesh.frustumCulled = false;
     mesh.renderOrder = 997;
     group.add(mesh);
-    splats.push({ mesh, life: 0, held: false, laid: false, size: 0, at: new THREE.Vector3(), normal: new THREE.Vector3(), way: new THREE.Vector3() });
+    splats.push({ mesh, life: 0, held: false, laid: '', struck: false, at: new THREE.Vector3(), normal: new THREE.Vector3() });
   }
   // The glide's web wings: a membrane from each wrist to the shoulder and hip, and one between the legs
   const wingGeo = new THREE.BufferGeometry();
@@ -2111,19 +2111,17 @@ function alignToGrid(ent, dt) {
   steerVelocity(ent, Math.sign(diff) * Math.min(Math.abs(diff) / (AIR_TURN_RATE * dt), 0.35), dt);
 }
 
-// What a web leaves on a surface: its own fan, lying flat (laid once nothing holds it off the wall any more, see
-// updateSpiderManVisuals); `held` ones stay until let go, the rest fade over a few seconds
+// What's on a surface where a web struck: a small round web, joined by the strand's own fan once that's let go (see
+// updateSpiderManVisuals); `held` ones stay until then, the rest fade over a few seconds
 function stickSplat(ent, position, normal, held) {
   const splat = ent.webs.splats[ent.webs.next];
   ent.webs.next = (ent.webs.next + 1) % SPLATS;
   splat.held = held;
   splat.life = 1;
-  splat.laid = false;
+  splat.laid = '';
+  splat.struck = false;
   splat.at.copy(position);
   splat.normal.copy(normal);
-  splat.way.subVectors(position, ent.position);
-  splat.size = Math.min(LINE.fan, splat.way.length() * LINE.share);
-  splat.way.normalize();
   splat.mesh.position.y = -500;
   return splat;
 }
@@ -7183,10 +7181,12 @@ function updateSpiderManVisuals(ent, dt, active) {
   const lines = webs.lines;
   for (const splat of webs.splats) {
     if (!splat.held && splat.life > 0) splat.life = Math.max(0, splat.life - dt / 4);
-    // (while a strand still ends there, the fan is that one's)
-    const there = !splat.held && splat.life > 0 && !lines.some((line) => line.position.y > -400 && line.userData.at?.distanceToSquared(splat.at) < 0.04);
-    if (!there) { splat.mesh.position.y = -500; splat.laid = false; continue; }
-    if (!splat.laid) { layLeft(splat.mesh, splat.at, splat.way, splat.normal, _webEye, splat.size); splat.laid = true; }
+    // (nothing till its strand has got there; and while one ends there, the fan is that one's)
+    const drawn = lines.some((line) => line.position.y > -400 && line.userData.at?.distanceToSquared(splat.at) < 0.04);
+    splat.struck ||= drawn;
+    if (!splat.struck || splat.life <= 0) { splat.mesh.position.y = -500; splat.laid = ''; continue; }
+    const want = drawn || splat.held ? 'round' : 'left';
+    if (splat.laid !== want && layWall(splat.mesh, splat.at, splat.normal, want === 'left')) splat.laid = want;
     splat.mesh.material.opacity = Math.min(1, splat.life * 1.5);
   }
   webs.group.updateMatrixWorld(true);
