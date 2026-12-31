@@ -2182,7 +2182,7 @@ test('a swing that would take him into the street has him zip up its web, a yank
     assert.equal(s.heard, s.pulls.length, 'each yank is heard');
     for (const pull of s.pulls) {
       // It comes in by bursts: fast as he yanks on it, and hardly at all as he catches it again
-      const fast = Math.max(...pull.map(([, rate]) => rate)), then = pull.filter(([u]) => u > 0.85).map(([, rate]) => rate);
+      const fast = Math.max(...pull.map(([, rate]) => rate)), then = pull.filter(([u]) => u > 0.93).map(([, rate]) => rate);
       assert.ok(fast > 6, `a yank brings it in at ${fast.toFixed(1)} m/s`);
       assert.ok(Math.max(0, ...then) < fast * 0.15, `then it rests (${Math.max(0, ...then).toFixed(1)} m/s)`);
       const got = pull.reduce((sum, [, rate]) => sum + rate / 60, 0);
@@ -2289,6 +2289,36 @@ test('zipping up his web is one move from end to end: his arms take turns, his l
   Object.assign(C, { kneesAt: 1.5, shootAt: 0.1, flyAt: 0.2 });
   const odd = [...spider.surgeWhen()];
   for (let i = 1; i < odd.length; i++) assert.ok(odd[i] > odd[i - 1] && odd[i] <= 2);
+  Object.assign(C, kept);
+});
+
+test('zipping up his web it is his arm that lifts him: it comes in as his fist comes down, never before', () => {
+  const C = spider.HERO_MOVES.surge, kept = { ...C };
+  const check = (why) => {
+    const when = [...spider.surgeWhen()];
+    for (const second of [false, true]) {
+      // (straight arm, fist at his shoulder, fist at his hip)
+      const [straight, folded, down] = (second ? [4, 5, 6] : [1, 2, 3]).map((i) => when[i] - (second ? 1 : 0));
+      const of = `${why}, ${second ? 'second' : 'first'} hand`;
+      assert.equal(spider.surgeIn(0, second), 0, of);
+      assert.equal(spider.surgeIn(Math.max(0, straight), second), 0, `${of}: none while he hangs from a straight arm`);
+      assert.ok(spider.surgeIn(folded, second) < 0.25, `${of}: little before that arm has folded (${spider.surgeIn(folded, second).toFixed(2)})`);
+      assert.ok(spider.surgeIn(down, second) > 0.35, `${of}: with his fist at his hip he is well up it (${spider.surgeIn(down, second).toFixed(2)})`);
+      assert.equal(spider.surgeIn(1, second), 1, of);
+      let last = 0;
+      for (let u = 0; u <= 1.0001; u += 0.01) {
+        const now = spider.surgeIn(Math.min(1, u), second);
+        assert.ok(now >= last - 1e-9 && now - last < 0.06, `${of}: it only comes in, and never all at once (at ${u.toFixed(2)})`);
+        last = now;
+      }
+    }
+  };
+  check('as it is');
+  // It goes by when his poses are, so moving those in the editor moves the lift with them
+  const before = spider.surgeIn(0.5, false);
+  Object.assign(C, { kneesAt: 0.3, shootAt: 0.5, swapAt: 0.74 });
+  check('with the first pull later');
+  assert.ok(spider.surgeIn(0.5, false) < before - 0.1, 'a later pull lifts him later');
   Object.assign(C, kept);
 });
 

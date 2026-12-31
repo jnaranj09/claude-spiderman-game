@@ -234,7 +234,7 @@
 <script type="module">
 import * as THREE from 'three/webgpu';
 import { pass, vec4 } from 'three/tsl';
-import { HERO_MOVES, SURGE_WIND, HERO_MOVES_DEFAULT, setHeroMoves, createSpiderManEntity, updateSpiderManVisuals, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, SLING_DRAW, TRICKS, FLAIL_SHOWN, feelLoad, cadence, GROUND_JUMP, SETTLE_DOWN, SURGE_POSES, surgeWhen } from './js/spiderman.js';
+import { HERO_MOVES, surgeIn, SURGE_WIND, HERO_MOVES_DEFAULT, setHeroMoves, createSpiderManEntity, updateSpiderManVisuals, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, SLING_DRAW, TRICKS, FLAIL_SHOWN, feelLoad, cadence, GROUND_JUMP, SETTLE_DOWN, SURGE_POSES, surgeWhen } from './js/spiderman.js';
 import { LIMITS, copyPose, createLimitsEditor, createMarks, createNudge, limbOf, limbPast, pastOf, readJoints, sayPast, setPose } from './js/joint-limits-editor.js';
 import { LightingSystem } from './js/lighting.js';
 import { createPostProcessing } from './js/post-processing.js';
@@ -1041,7 +1041,7 @@ function wholeSwing(dt) {
       // (as the game has it: from the moment the web catches, down the arc while it's being taken in)
       const C = HERO_MOVES.surge, t = seqT - 0.65, count = 2, wind = C.kneesAt * C.beat / SURGE_WIND, late = wind - C.kneesAt * C.beat;
       const at = t < wind ? t / C.beat * SURGE_WIND : (t - late) / C.beat;
-      Object.assign(ent.web, { surge: at >= 0 && at < count ? at : -1, surgeCount: count, surgeTake: C.each, surgeTail: Math.max(0, at) * C.each, surgeShare: Math.max(0, Math.min(1, t / C.ease, 1 - (t - late - count * C.beat) / C.easeOut)) });
+      Object.assign(ent.web, { surge: at >= 0 && at < count ? at : -1, surgeCount: count, surgeTake: C.each, surgeTail: at <= 0 ? 0 : at >= count ? count * C.each : (Math.floor(at) + surgeIn(at % 1, at >= 1)) * C.each, surgeShare: Math.max(0, Math.min(1, t / C.ease, 1 - (t - late - count * C.beat) / C.easeOut)) });
     }
   }
   if (seqT >= fired && seqT < 2.2) ent.web.shotTime = seqT - fired;
