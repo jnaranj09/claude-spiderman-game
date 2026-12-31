@@ -2331,6 +2331,19 @@ test('zipping up his web is one move: he hangs, his knees come up, his legs shoo
   Object.assign(C, kept);
 });
 
+test('pulling at once, near the street, his knees still come up: his legs are behind his arms in it, and catch up', () => {
+  const C = turning.HERO_MOVES.surge, legs = ['hipL', 'knL', 'hipR', 'knR', 'lean'];
+  const at = (surge, surgeLate) => { const t = Object.fromEntries(turning.HERO_JOINTS.concat('lean').map((joint) => [joint, { x: 0, y: 0, z: 0 }])); turning.surgePose(t, { side: 1, surge, surgeLate }); return t; };
+  // (by the time all of him is in it, `ease` after it began)
+  const late = turning.SURGE_LATE, u = C.kneesAt + C.ease / C.beat, tuck = at(C.kneesAt, 0), hurried = at(u, late), level = at(u, 0);
+  for (const hip of ['hipL', 'hipR']) assert.ok(Math.abs(hurried[hip].x - tuck[hip].x) < 0.35, `${hip} is still up in the tuck (${hurried[hip].x.toFixed(2)}, of ${tuck[hip].x.toFixed(2)})`);
+  for (const joint of ['shL', 'elL', 'shR', 'elR', 'spine']) assert.deepEqual({ ...hurried[joint] }, { ...level[joint] }, `${joint}: his arms pull as early as ever`);
+  // (the poses are quick ones: what's kept to is their own pace)
+  const fastest = (joint, lag) => { let most = 0; for (let k = C.kneesAt; k <= 1; k += 1 / 60 / C.beat) most = Math.max(most, Math.abs(at(k + 1 / 60 / C.beat, lag)[joint].x - at(k, lag)[joint].x)); return most; };
+  for (const joint of legs) assert.ok(fastest(joint, late) < fastest(joint, 0) * 1.7 + 0.02, `${joint} catches up without a jump (${fastest(joint, late).toFixed(2)} a frame, ${fastest(joint, 0).toFixed(2)} unhurried)`);
+  for (const joint of legs) assert.deepEqual({ ...at(0.8, late)[joint] }, { ...at(0.8, 0)[joint] }, `${joint} has caught up`);
+});
+
 test('zipping up his web his arm pulls down across him, his chest turning and bending after it', () => {
   const C = turning.HERO_MOVES.surge;
   const at = (surge, web = 1) => { const t = Object.fromEntries(turning.HERO_JOINTS.concat('lean').map((joint) => [joint, { x: 0, y: 0, z: 0 }])); turning.surgePose(t, { side: web, surge }); return t; };

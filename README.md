@@ -429,6 +429,9 @@ asks for if need be, or there'd be no flying in it; beyond `most` the rest comes
 speed it gave him. Hauled in while he swings on it, it swings him a little faster, and the pull is heard and shakes the web.
 About to scrape the street anyway, it comes in evenly on top. When it's worth doing, how far, how long it takes and the rest
 are `HERO_MOVES.surge`; the poses are `SURGE_POSES`, and all of it is a move in `pose-editor.html`.
+Pulling at once skips the first two poses of it, and low down most zips are hurried ones (15 of 19 in a run of throws), so his
+knees hardly came up in any of them. In a hurried one his legs and lean go through it a little behind his arms
+(`SURGE_LATE`, `surgeLegs`) and have caught up by `SURGE_LEVEL`: the tuck is seen, and the web comes in as early as it did.
 
 **A loose web is a rope** (`js/loose-web.js`). There's as much web as there was when it stuck, so what isn't between the wall
 and his fist any more hangs from his fist (`hangLoose`), on a swing's web as he zips up it, on a zip's and on a second web's
