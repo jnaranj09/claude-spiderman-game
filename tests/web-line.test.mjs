@@ -77,6 +77,6 @@ test('a piece without a fan ends at its end, whatever was drawn with it before',
   const mesh = strand();
   layLine(mesh, HAND, STUCK, 2, WALL, EYE);
   layAlong(mesh, (u, out) => out.set(0, 5 - 4 * u, 0), 4, EYE);
-  assert.ok(points(mesh).every((p) => p.y > 1 - 1e-6 && p.y < 5 + 1e-6 && Math.abs(p.x) < 0.04), 'and what'\''s wound round it stays close');
+  assert.ok(points(mesh).every((p) => p.y > 1 - 1e-6 && p.y < 5 + 1e-6 && Math.abs(p.x) < 0.04), 'and what is wound round it stays close');
   assert.ok(LINE.thick < 0.008, 'thin');
 });
