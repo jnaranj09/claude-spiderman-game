@@ -1,6 +1,6 @@
 // Puts what an editor saved into the game's own tables.
 //
-//   node tools/apply-editor-save.mjs moves|suit|body|add|version <save.json> [--write]
+//   node tools/apply-editor-save.mjs moves|suit|body|web|add|version <save.json> [--write]
 //   node tools/apply-editor-save.mjs drop <id> [--write]      (takes a version out of the game)
 //   node tools/apply-editor-save.mjs keep --write      (keeps him as he is in the game as versions/<id>.json)
 //
@@ -10,6 +10,7 @@
 //   moves -> HERO_MOVES in js/spiderman.js (pose-editor.html)
 //   suit  -> the suit of the version it was made for (suit/<id> in the suit editor's database: { id, style }), the rest of him as
 //            he is in the game; without an id, SUIT_STYLE in js/pedestrians.js (suit-editor.html)
+//   web   -> WEB in js/web-style.js (web/current in web-editor.html's database: { style })
 //   body  -> HERO_SHAPE, HERO_POINTS and HERO_SCULPT in js/hero-shape.js (body-editor.html)
 //   add   -> a body and its own suit in one, a version (versions/<id> in the body editor's database): kept as
 //            versions/<id>.json and listed in HERO_VERSIONS, to be picked in the game
@@ -142,8 +143,21 @@ if (kind === 'drop') {
     }
   }
   if (write) fs.writeFileSync('js/spiderman.js', src.slice(0, start) + table + src.slice(end));
+} else if (kind === 'web') {
+  const table = tableOf('js/web-style.js', 'WEB');
+  let text = table.text;
+  for (const key in doc.style) {
+    const a = doc.style[key], b = table.value[key];
+    if (b === undefined || !Number.isFinite(a)) { console.log('unknown', key); continue; }
+    if (key === 'color' ? Math.round(a) === b : Math.abs(a - b) < 1e-6) continue;
+    const show = (v) => (key === 'color' ? `0x${Math.round(v).toString(16).padStart(6, '0')}` : String(+v.toFixed(5)));
+    console.log(`${key}: ${show(b)} -> ${show(a)}`);
+    text = setNumber(text, key, show(a));
+    n++;
+  }
+  put(table, text);
 } else if (!['suit', 'body', 'version', 'add'].includes(kind)) {
-  throw new Error('moves, suit, body, add, version, drop or keep?');
+  throw new Error('moves, suit, body, web, add, version, drop or keep?');
 }
 if (kind === 'suit' || kind === 'version') {
   const style = doc.style || doc.suit;

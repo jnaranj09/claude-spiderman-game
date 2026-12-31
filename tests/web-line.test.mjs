@@ -31,9 +31,12 @@ class BufferGeometry {
   setAttribute(name, a) { this.attributes[name] = a; }
   setIndex(index) { this.index = { count: index.length, list: index }; }
   setDrawRange() {}
+  dispose() {}
 }
+const webStyle = new Function(readFileSync(new URL('../js/web-style.js', import.meta.url), 'utf8').replace(/^export .*$/m, 'return { WEB, WEB_DEFAULT, setWebStyle };'));
+const { WEB, WEB_DEFAULT, setWebStyle } = webStyle();
 const source = readFileSync(new URL('../js/web-line.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
-const { LINE, lineGeometry, fanGeometry, layLine, layAlong, layWall, heldAt } = new Function('THREE', `${source}\nreturn { LINE, lineGeometry, fanGeometry, layLine, layAlong, layWall, heldAt };`)({ Vector3, BufferAttribute, BufferGeometry });
+const { restyleWebs, looseGeometry, lineGeometry, fanGeometry, layLine, layAlong, layWall, heldAt } = new Function('THREE', 'WEB', 'uniform', `${source}\nreturn { restyleWebs, looseGeometry, lineGeometry, fanGeometry, layLine, layAlong, layWall, heldAt };`)({ Vector3, BufferAttribute, BufferGeometry }, WEB, (value) => ({ value }));
 
 const EYE = new Vector3(0, 1.2, -5), strand = () => ({ geometry: lineGeometry(), position: new Vector3() });
 // every point of it, where it is in the world
@@ -94,7 +97,7 @@ test('a piece without a fan ends at its end, whatever was drawn with it before',
   layLine(mesh, HAND, STUCK, 2, WALL, EYE);
   layAlong(mesh, (u, out) => out.set(0, 5 - 4 * u, 0), 4, EYE);
   assert.ok(points(mesh).every((p) => p.y > 1 - 1e-6 && p.y < 5 + 1e-6 && Math.abs(p.x) < 0.04), 'and what is wound round it stays close');
-  assert.ok(LINE.thick < 0.006, 'thin');
+  assert.ok(WEB.thick < 0.006, 'thin');
 });
 
 test('where it struck there is a small round web, and once he lets go the fan lies there with it, both with threads missing', () => {
@@ -107,10 +110,51 @@ test('where it struck there is a small round web, and once he lets go the fan li
     assert.ok(points(wall).every((p) => p.distanceTo(at) < 0.7 && p.x >= at.x - 1e-6), 'small, and on the wall');
     round += shown(wall);
     layWall(wall, at, WALL, true);
-    assert.ok(points(wall).every((p) => p.distanceTo(at) < LINE.fan && p.x >= at.x - 1e-3));
+    assert.ok(points(wall).every((p) => p.distanceTo(at) < WEB.coneLong && p.x >= at.x - 1e-3));
     left += shown(wall); whole += wall.geometry.attributes.across.array.length / 9;
   }
   assert.ok(left > round, 'the fan joins it');
   assert.ok(left < whole * 0.85 && left > whole * 0.5, `some of it is missing, not most: ${left} of ${whole}`);
   assert.equal(layWall({ geometry: fanGeometry(), position: new Vector3() }, new Vector3(0, 0, -500), WALL, true), false, 'nothing where nothing struck');
+});
+
+test('whatever is set in the web editor, a web that holds takes it on where it is', () => {
+  const mesh = strand(), wall = { geometry: fanGeometry(), position: new Vector3() }, at = new Vector3(-15, 44, 700), hand = new Vector3(0, 12, 680);
+  layLine(mesh, hand, at, 2, WALL, EYE);
+  for (const set of [{ coneThreads: 9, coneRings: 7 }, { coneThreads: 3, coneRings: 1, roundThreads: 12, roundTurns: 1 }, { coneWide: 0.9, roundSize: 1.6, coneUneven: 1.6, roundUneven: 1.6 }, { coneUneven: 0, roundUneven: 0, coneLong: 0.3, detail: 2, knotEvery: 0.05 }]) {
+    setWebStyle({ ...WEB_DEFAULT, ...set }); restyleWebs();
+    layLine(mesh, hand, at, 2, WALL, EYE, 0.5, 0.1);
+    assert.equal(heldAt(at).ends.length, WEB.coneThreads);
+    for (const left of [false, true]) {
+      assert.ok(layWall(wall, at, WALL, left));
+      for (const g of [mesh, wall]) for (const name of ['position', 'across']) assert.ok(g.geometry.attributes[name].array.every(Number.isFinite));
+      assert.ok(points(wall).every((p) => p.x >= at.x - 1e-3 && p.distanceTo(at) < 4));
+    }
+  }
+  setWebStyle(WEB_DEFAULT); restyleWebs();
+});
+
+test('everything there is to set on the web can be set in its editor, and only that', () => {
+  const { WEB_GROUPS, WEB_UNIT, WEB_WEIGHTS } = new Function(readFileSync(new URL('../js/web-settings.js', import.meta.url), 'utf8').replace(/^export .*$/m, 'return { WEB_GROUPS, WEB_UNIT, WEB_WEIGHTS };'))();
+  const rows = WEB_GROUPS.flatMap((g) => g.rows);
+  assert.deepEqual([...rows, ...WEB_GROUPS.flatMap((g) => g.colours || [])].map(([key]) => key).sort(), Object.keys(WEB_DEFAULT).sort());
+  for (const [key, , min, max, , unit] of rows) { assert.ok(WEB_DEFAULT[key] >= min && WEB_DEFAULT[key] <= max, key); assert.equal(typeof WEB_UNIT[unit](WEB_DEFAULT[key]), 'string'); }
+  for (const { set } of WEB_WEIGHTS) for (const key in set) { const row = rows.find((r) => r[0] === key); assert.ok(set[key] >= row[2] && set[key] <= row[3], key); }
+});
+
+test('the end below his hand comes apart into a few thin threads, no two as long, that hardly open', () => {
+  const mesh = { geometry: looseGeometry(), position: new Vector3() };
+  for (const len of [0.1, 0.5, 6]) {
+    layAlong(mesh, (u, out) => out.set(0, 20 - u * len, 0), len, EYE);
+    const g = mesh.geometry, pos = g.attributes.position.array, out = g.attributes.across.array, rings = pos.length / 9, each = 9;
+    const from = rings - WEB.frayThreads * each, ends = [];
+    for (let i = 0; i < WEB.frayThreads; i++) {
+      const o = (from + i * each + each - 1) * 9, root = (from + i * each) * 9;
+      ends.push(-pos[o + 1]);
+      assert.ok(Math.hypot(pos[o], pos[o + 2]) <= WEB.frayWide + 1e-6, 'it hardly opens');
+      assert.ok(Math.hypot(out[o], out[o + 1], out[o + 2]) < Math.hypot(out[root], out[root + 1], out[root + 2]), 'thinner to its tip');
+    }
+    assert.ok(Math.abs(Math.max(...ends) - len) < 1e-3, 'the longest is as long as the web');
+    assert.equal(new Set(ends.map((e) => e.toFixed(4))).size, ends.length, 'no two as long');
+  }
 });

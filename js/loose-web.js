@@ -2,23 +2,21 @@
 // long. Gravity and the air act on every point; his hand only holds the top one. So it hangs, trails behind him and whips by itself
 // instead of turning with the tight part. New web comes in at the top, as he hauls it through his fist.
 import * as THREE from 'three/webgpu';
+import { WEB } from './web-style.js';
 
 const PIECE = 0.24;        // m between two points
 const MOST = 44;           // points: about 10 m of loose web
 const STEP = 1 / 120;      // s
 const ROUNDS = 14;         // how many times a step the lengths are put right
-const FALL = 24;           // m/s2 (the game's own gravity is 30; web is light, so the air holds it up a little)
-const AIR = 1.5;           // 1/s: how much the air slows it
-const SOFT = 0.1;          // how much a point goes towards the middle of its two neighbours: no hard kinks
 
 const _way = new THREE.Vector3(), _at = new THREE.Vector3(), _speed = new THREE.Vector3();
 
 function createLoose() {
   const points = Array.from({ length: MOST }, () => ({ at: new THREE.Vector3(), was: new THREE.Vector3() }));
-  // `on`, `all`, `most`, `freed`: how much web there is and how much of it is loose, kept by whoever holds it (js/spiderman.js)
-  return { points, count: 0, length: 0, top: new THREE.Vector3(), rest: 0, on: false, all: 0, most: 0, freed: 0 };
+  // `on`, `all`, `most`, `tail`, `freed`: how much web there is and how much of it is loose, kept by whoever holds it (js/spiderman.js)
+  return { points, count: 0, length: 0, top: new THREE.Vector3(), rest: 0, air: 0, on: false, all: 0, most: 0, tail: 0, freed: 0 };
 }
-function clearLoose(R) { R.count = 0; R.length = 0; R.rest = 0; R.on = false; R.all = R.most = R.freed = 0; }
+function clearLoose(R) { R.count = 0; R.length = 0; R.rest = 0; R.on = false; R.all = R.most = R.tail = R.freed = 0; }
 
 // `top`: where his hand has it. `up`: the way the tight web runs from there. `length`: how much is loose by now.
 // `body`: [from, to, radius] of what it can't go through, and `floor` how high the street is
@@ -31,7 +29,7 @@ function moveLoose(R, top, up, length, body, floor, dt) {
     R.count = 2; R.length = 0; R.top.copy(top); R.rest = 0;
     for (let i = 0; i < 2; i++) { R.points[i].at.copy(top); R.points[i].was.copy(top); }
   }
-  const steps = Math.max(1, Math.round(dt / STEP)), h = dt / steps, from = _from.copy(R.top), had = R.length, drag = Math.exp(-AIR * h);
+  const steps = Math.max(1, Math.round(dt / STEP)), h = dt / steps, from = _from.copy(R.top), had = R.length, drag = Math.exp(-WEB.air * h);
   _speed.subVectors(top, from).divideScalar(dt);
   // (the web itself stays where it was and he goes up past it, so it starts out without the speed he's going up it at)
   const hauled = Math.max(0, (length - had) / dt);
@@ -52,10 +50,14 @@ function moveLoose(R, top, up, length, body, floor, dt) {
     for (let i = 1; i < R.count; i++) {
       const { at, was } = P[i];
       _way.subVectors(at, was).multiplyScalar(drag);
-      was.copy(at); at.add(_way); at.y -= FALL * h * h;
+      was.copy(at); at.add(_way); at.y -= WEB.weight * h * h;
+      if (WEB.breeze > 0) { // (more of it the further down, where nothing holds it: slow gusts running along it)
+        const w = WEB.breeze * h * h * Math.min(1, i * PIECE / 2), e = i * PIECE;
+        at.x += w * Math.sin(R.air * 1.7 + e * 1.1); at.y += w * 0.4 * Math.sin(R.air * 2.3 + e * 1.7); at.z += w * Math.sin(R.air * 1.3 - e * 0.9 + 2);
+      }
     }
     P[0].at.copy(_at); P[0].was.copy(_at);
-    for (let i = 1; i < R.count - 1; i++) { _way.addVectors(P[i - 1].at, P[i + 1].at).multiplyScalar(0.5).sub(P[i].at); P[i].at.addScaledVector(_way, SOFT); }
+    for (let i = 1; i < R.count - 1; i++) { _way.addVectors(P[i - 1].at, P[i + 1].at).multiplyScalar(0.5).sub(P[i].at); P[i].at.addScaledVector(_way, WEB.soft); }
     for (let k = 0; k < ROUNDS; k++) {
       for (let i = 1; i < R.count; i++) {
         const a = P[i - 1].at, b = P[i].at, most = i === 1 ? R.rest : PIECE;
@@ -69,7 +71,7 @@ function moveLoose(R, top, up, length, body, floor, dt) {
     }
     for (let i = 1; i < R.count; i++) if (P[i].at.y < floor + 0.02) { P[i].at.y = floor + 0.02; P[i].was.lerp(P[i].at, 0.2); }
   }
-  R.length = length; R.top.copy(top);
+  R.length = length; R.top.copy(top); R.air += dt;
 }
 const _from = new THREE.Vector3(), _axis = new THREE.Vector3(), _out = new THREE.Vector3();
 function keepOut(P, count, body) {

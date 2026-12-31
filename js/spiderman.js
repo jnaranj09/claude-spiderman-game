@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu';
-import { lineMaterial, lineGeometry, fanGeometry, layLine, layAlong, layWall, heldAt, fallenApex } from './web-line.js';
+import { lineMaterial, lineGeometry, looseGeometry, fanGeometry, layLine, layAlong, layWall, heldAt, fallenApex } from './web-line.js';
 import { ISLAND_BOUNDS, streetZ } from './city-config.js';
 import { PersonRig, createSpiderSuitMaterial, createInkOutlineMaterial, setSuitStyle, PERSON_BONES } from './pedestrians.js';
 import { HAND_NAMES, bindHero, changeHeroBody, handShare, heroGeometry, heroJoints, heroSkeleton, layHand, wristOf, writeHeroBones } from './hero-body.js';
 import { RAD, turnFrom, keepReach } from './joint-limits.js';
+import { WEB } from './web-style.js';
 import { clearLoose, createLoose, looseAt, moveLoose } from './loose-web.js';
 import { FOOT, BALL, cadence as strideCadence, strideFor, runShare, strideAt, phaseAt, footAt, hipsAt, reach, armsAt, rolled } from './hero-stride.js';
 
@@ -43,7 +44,6 @@ const STICK_STILL = [0.05, 0.3]; // rad: a thumb isn't quite still: less than th
 const STICK_BACK = 0.4;          // rad: coming back towards straight up, how much of a move it takes to be read against the camera as it is now...
 const STICK_FLICK = [4, 12];     // rad/s: ...as it is in no more than a flick, a thumb moving this fast
 const AIR_TURN_RATE = 1.5;       // rad/s while swinging or falling
-const WEB_SPEED = 260;           // m/s: how fast the web travels to its anchor
 const WEB_RANGE = 115;           // m
 const WEB_FLIGHT_MIN = 0.05;     // s: the least the strand is seen to take flying out, once it has left his wrist (see webShown)
 const WEB_AIM_ROUND = 0.9;       // how much longer than the feel's webAim he takes to point at the web, with his arm all the way round from it (see webArms)
@@ -404,9 +404,9 @@ const _boneT = new THREE.Vector3();
 // ---------------------------------------------------------------------------------------------------------------
 
 let _strandMaterial = null;
-function buildStrand() {
+function buildStrand(geometry = lineGeometry()) {
   _strandMaterial ||= lineMaterial();
-  const mesh = new THREE.Mesh(lineGeometry(), _strandMaterial);
+  const mesh = new THREE.Mesh(geometry, _strandMaterial);
   mesh.frustumCulled = false;
   return mesh;
 }
@@ -440,8 +440,8 @@ function buildWebs(scene) {
   strand3.position.set(0, -500, 0);
   group.add(strand3);
   // What hangs loose from the hand that has each of the first two, and the webs he has let go of, with what hung from those
-  const more = () => { const mesh = buildStrand(); mesh.position.set(0, -500, 0); group.add(mesh); return mesh; };
-  const loose = [more(), more()], freed = Array.from({ length: FREED }, () => ({ line: more(), loose: more() }));
+  const more = (loose) => { const mesh = buildStrand(loose ? looseGeometry() : undefined); mesh.position.set(0, -500, 0); group.add(mesh); return mesh; };
+  const loose = [more(true), more(true)], freed = Array.from({ length: FREED }, () => ({ line: more(), loose: more(true) }));
 
   // What a web leaves where it stuck
   const splats = [];
@@ -2513,7 +2513,7 @@ function throwSlingWeb(controllers, ent, i) {
   sling.splats[i] = null;
   findSlingAnchor(controllers, p.x, p.y, p.z, Math.sin(sling.yaw), Math.cos(sling.yaw), i === 0 ? 1 : -1, sling.anchors[i], sling.normals[i]);
   sling.distance[i] = sling.anchors[i].distanceTo(_center.set(p.x, p.y + 1.1, p.z));
-  sling.travelled[i] = -SLING_POINT * WEB_SPEED;
+  sling.travelled[i] = -SLING_POINT * WEB.speed;
   sling.flying[i] = true;
   sling.thrown[i] = sling.yaw;
 }
@@ -2717,7 +2717,7 @@ function updateSpiderMan(controllers, ent, dt) {
   if (web.phase === 'shooting') {
     // (how long he was left between webs, for airTricks)
     if (ent.flown >= 0) { ent.coast += (Math.min(ent.flown, 1.6) - ent.coast) * 0.6; ent.flown = -1; }
-    web.travelled += WEB_SPEED * dt;
+    web.travelled += WEB.speed * dt;
     if (!held) web.phase = 'none';
     else if (web.travelled >= (web.double ? Math.max(web.distance, web.distance2) : web.distance)) {
       if (web.whip) attachWhip(ent);
@@ -3515,7 +3515,7 @@ const evenly = REEL_HASTE * smoothstep01(web.swingTime / REEL_START) * dt / time
     const sling = ent.sling;
     v.set(0, 0, 0);
     for (let i = 0; i < 2; i++) {
-      if (!sling.flying[i] || (sling.travelled[i] += WEB_SPEED * dt) < sling.distance[i]) continue;
+      if (!sling.flying[i] || (sling.travelled[i] += WEB.speed * dt) < sling.distance[i]) continue;
       sling.flying[i] = false;
       if (ent.webs) sling.splats[i] = stickSplat(ent, sling.anchors[i], sling.normals[i], true);
     }
@@ -5821,7 +5821,7 @@ function keepElbows(ent, model, dt) {
 // out, then 1. (Only what's seen: the web itself may have caught already. It starts springy, so in that moment he
 // isn't yet being hauled round by a web that isn't drawn)
 function webShown(web, distance) {
-  return Math.max(0, Math.min(1, (web.shotTime - web.aimTime) / Math.max(WEB_FLIGHT_MIN, distance / WEB_SPEED)));
+  return Math.max(0, Math.min(1, (web.shotTime - web.aimTime) / Math.max(WEB_FLIGHT_MIN, distance / WEB.speed)));
 }
 // His arms and the webs they hold. He points before he shoots: the arm swings up onto the point the web sticks at in the
 // beat before the strand leaves his wrist (a longer beat, the further round it has to come). From then on the web is
@@ -5840,7 +5840,7 @@ function webArms(ent, dt, pelvis) {
   A.zip = zipping ? zip.time : Infinity;
   quatOfAngles(_qChestNow, ent.pose.spine).premultiply(ent.bodyQuat);
   _qChestBack.copy(_qChestNow).invert();
-  const flight = Math.max(WEB_FLIGHT_MIN, web.distance / WEB_SPEED);
+  const flight = Math.max(WEB_FLIGHT_MIN, web.distance / WEB.speed);
   const surge = web.phase === 'attached' && !web.double ? smoothstep01(web.surgeShare) : 0;
   // (somersaulting, his arms go round with him)
   const upright = 1 - smoothstep01((tumbled(ent) - 0.5) / 0.9);
@@ -5933,7 +5933,7 @@ function handsOnWeb(ent, model, dt) {
   const A = ent.armAim, web = ent.web, rig = model.rig;
   const on = web.phase !== 'none';
   const riding = on && web.style === SWING_BOTH_HANDS && !web.double && web.surgeShare < 0.5
-    && web.shotTime > web.aimTime + Math.max(WEB_FLIGHT_MIN, web.distance / WEB_SPEED) - SECOND_HAND_LEAD;
+    && web.shotTime > web.aimTime + Math.max(WEB_FLIGHT_MIN, web.distance / WEB.speed) - SECOND_HAND_LEAD;
   A.second = !on ? 0 : riding ? Math.min(1, A.second + dt / SECOND_HAND) : Math.max(0, A.second - dt / SECOND_HAND);
   const surge = web.phase === 'attached' && !web.double ? smoothstep01(web.surgeShare) : 0;
   const busy = surge > 0 || A.second > 0;
@@ -6333,7 +6333,6 @@ function restoreArms(ent) {
 // - and let go, the load's gone at once: everything that was stretched springs back up into him.
 // ---------------------------------------------------------------------------------------------------------------
 const FREED = 3;                 // how many webs he has let go of are seen at once
-const WEB_LOOSED = 0.4;          // s: how long the web he lets go of is seen springing back
 const WEB_SLACK = 0.05;          // s: from the strand sticking to its pulling tight
 const LOAD_QUICK = 45;           // 1/s: how fast he feels a change of load...
 const LOAD_USED = 2.4;           // ...and gets used to it (what's left is what moves him)
@@ -6641,7 +6640,7 @@ function feelWeb(ent, dt) {
   B.share += (want - B.share) * (1 - Math.exp(-dt * 9));
 }
 function webFlight(web) {
-  return Math.max(WEB_FLIGHT_MIN, (web.double ? Math.max(web.distance, web.distance2) : web.distance) / WEB_SPEED);
+  return Math.max(WEB_FLIGHT_MIN, (web.double ? Math.max(web.distance, web.distance2) : web.distance) / WEB.speed);
 }
 // How much he's still waiting for his web to pull tight (1: it's on its way; 0: it has him)
 function webLoose(ent) {
@@ -6880,23 +6879,22 @@ function webHang(ent, len) {
   const B = ent.body;
   if (B.idle > 0.25) return 0;
   const most = Math.min(1.7, len * 0.035) * HERO_MOVES.body.stretch;
-  return Math.min(1.7, most * (webLoose(ent) + 0.35 * Math.max(0, 1 - B.load.length()) * (B.tight >= 0 ? 1 : 0)));
+  return WEB.sag * Math.min(1.7, most * (webLoose(ent) + 0.35 * Math.max(0, 1 - B.load.length()) * (B.tight >= 0 ? 1 : 0)));
 }
 function webShake(ent) {
   const B = ent.body, since = ent.plucked;
   // (and again, less, at each pull he gives it)
-  const plucked = B.idle > 0.25 || since > 0.8 ? 0 : 0.09 * HERO_MOVES.body.snap * Math.exp(-since * 5) * Math.sin(since * 46);
-  if (B.idle > 0.25 || B.tight < 0 || B.tight > 0.8) return plucked;
-  return plucked + 0.16 * B.snap * HERO_MOVES.body.snap * Math.exp(-B.tight * 6) * Math.cos(B.tight * 46);
+  const plucked = B.idle > 0.25 || since * WEB.wiggleFade > 4.8 ? 0 : 0.56 * WEB.wiggle * HERO_MOVES.body.snap * Math.exp(-since * WEB.wiggleFade * 0.83) * Math.sin(since * WEB.wiggleSpeed);
+  if (B.idle > 0.25 || B.tight < 0 || B.tight * WEB.wiggleFade > 4.8) return plucked;
+  return plucked + WEB.wiggle * B.snap * HERO_MOVES.body.snap * Math.exp(-B.tight * WEB.wiggleFade) * Math.cos(B.tight * WEB.wiggleSpeed);
 }
 
 // What hangs loose from his hand. There's as much web as there was when it stuck: what isn't between the wall and his fist any more
 // hangs from it, as a rope with its own weight (js/loose-web.js). So none comes loose while the fist holds its place on the web, only as
 // it slides through one, or the other takes it further up; and it goes its own way, instead of turning with the tight part as one piece.
-// `coming`: whether it's being hauled in, and not only swung on (a swing drifts in towards its web a little without that). `zip`: see ZIP_LOOSE
-// (a zip hurls him so far along his web that all of it would stream out behind him in one long straight line with it: only this share of
-// it is seen, short enough to hang and curl)
-const ZIP_LOOSE = 0.3, ZIP_LOOSE_MOST = 3; // of what comes in, and m
+// `coming`: whether it's being hauled in, and not only swung on (a swing drifts in towards its web a little without that). `zip`: a zip hurls
+// him so far along his web that all of it would stream out behind him in one long straight line with it: only WEB.looseZip of it is seen,
+// short enough to hang and curl
 const _bodyAt = Array.from({ length: 6 }, () => new THREE.Vector3());
 const _looseBody = [[_bodyAt[0], _bodyAt[1], 0.17], [_bodyAt[2], _bodyAt[3], 0.1], [_bodyAt[4], _bodyAt[5], 0.1]];
 const _webWay = new THREE.Vector3();
@@ -6908,10 +6906,12 @@ function looseBody(ent) { // (his trunk and his legs, that it goes round)
 }
 function hangLoose(ent, rope, low, anchor, coming, zip, dt, set = null) {
   const line = low.distanceTo(anchor);
-  if (!coming && !rope.on) { rope.all = line; return; }
-  if (!rope.on) { rope.on = true; rope.all ||= line; }
-  rope.most = set ?? Math.max(rope.most, zip ? Math.min(ZIP_LOOSE_MOST, (rope.all - line) * ZIP_LOOSE) : rope.all - line);
-  moveLoose(rope, low, _webWay.subVectors(anchor, low).normalize(), rope.most, looseBody(ent), ent.position.y - ent.altitude, dt);
+  // (he never has it by its very end: a little hangs below his fist from the moment it's tight, however he holds it)
+  rope.tail = Math.min(1, rope.tail + dt * 6);
+  if (!coming && !rope.on) rope.all = line;
+  else if (!rope.on) { rope.on = true; rope.all ||= line; }
+  if (rope.on) rope.most = set ?? Math.max(rope.most, zip ? Math.min(WEB.looseZipMost, (rope.all - line) * WEB.looseZip) : (rope.all - line) * WEB.looseSwing);
+  moveLoose(rope, low, _webWay.subVectors(anchor, low).normalize(), rope.most + WEB.tail * smoothstep01(rope.tail), looseBody(ent), ent.position.y - ent.altitude, dt);
 }
 // He lets go of one: it springs back to what it's stuck to, and what hung from his hand is drawn up after it
 function freeWeb(ent, H) {
@@ -7085,7 +7085,7 @@ function updateSpiderManVisuals(ent, dt, active) {
       const hand = model.hands[i];
       brake.tips[i].lerpVectors(hand, brake.anchors[i], out);
       layStrand(i === 0 ? strand : webs.strand2, hand, brake.tips[i], out >= 1 ? STUCK : FLYING, UP);
-      if (out >= 1) hold(i, hand, brake.tips[i], UP);
+      if (out >= 1) { hold(i, hand, brake.tips[i], UP); hangLoose(ent, held[i].rope, hand, brake.tips[i], false, false, dt); }
     }
   } else if (active && sling.phase !== 'none') {
     // The slingshot: a web from each hand to its anchor, flying out, then stuck
@@ -7094,7 +7094,7 @@ function updateSpiderManVisuals(ent, dt, active) {
       if (set) sling.tips[i].copy(sling.anchors[i]);
       else sling.tips[i].lerpVectors(hand, sling.anchors[i], Math.max(0, Math.min(1, sling.travelled[i] / Math.max(1, hand.distanceTo(sling.anchors[i])))));
       layStrand(i === 0 ? strand : webs.strand2, hand, sling.tips[i], set ? STUCK : FLYING, sling.normals[i]);
-      if (set) hold(i, hand, sling.tips[i], sling.normals[i]);
+      if (set) { hold(i, hand, sling.tips[i], sling.normals[i]); hangLoose(ent, held[i].rope, hand, sling.tips[i], false, false, dt); }
     }
   } else if (active && web.phase !== 'none') {
     from = model.hands[web.side > 0 ? 0 : 1];
@@ -7131,11 +7131,11 @@ function updateSpiderManVisuals(ent, dt, active) {
     const swung = web.phase !== 'none', since = zip.anim >= 0 ? zip.anim : zip.time, k = since - ZIP_AIM_TIME - 0.07;
     // (a zip's shakes as he yanks on it, as a swing's does as it catches him)
     layStrand(strand, from, to, fan, normal, swung && surging <= 0 ? webHang(ent, from.distanceTo(to)) : 0,
-      swung ? webShake(ent) : k > 0 ? 0.12 * HERO_MOVES.body.snap * Math.exp(-k * 6) * Math.cos(k * 46) : 0);
+      swung ? webShake(ent) : k > 0 ? 0.75 * WEB.wiggle * HERO_MOVES.body.snap * Math.exp(-k * WEB.wiggleFade) * Math.cos(k * WEB.wiggleSpeed) : 0);
     if (fan === STUCK) {
       hold(0, from, to, normal);
       if (!swung) hangLoose(ent, held[0].rope, from, to, true, true, dt);
-      else if (web.phase === 'attached' && !web.double) hangLoose(ent, held[0].rope, surging > 0 ? _strandLow : from, to, web.surge >= 0 || surging > 0, false, dt, web.loose);
+      else if (web.phase === 'attached') hangLoose(ent, held[0].rope, surging > 0 ? _strandLow : ent.armAim.second >= 1 && !web.double ? model.hands[web.side > 0 ? 1 : 0] : from, to, !web.double && (web.surge >= 0 || surging > 0), false, dt, web.loose);
     }
   } else if (!twin) {
     strand.position.set(0, -500, 0);
@@ -7148,14 +7148,14 @@ function updateSpiderManVisuals(ent, dt, active) {
     const S = ent.second, k = S.time - REDIRECT_TIGHT;
     const rope = held[1].rope;
     if (S.gone > 0) {
-      layStrand(webs.strand2, _strandLow, _strandTop, STUCK, S.firstNormal, 2.2 * Math.sin(Math.PI * Math.min(1, S.gone * 1.2)), 0, smoothstep01(S.gone * 1.3));
+      layStrand(webs.strand2, _strandLow, _strandTop, STUCK, S.firstNormal, WEB.backSag * Math.sin(Math.PI * Math.min(1, S.gone * 1.2)), 0, smoothstep01(S.gone * 1.3));
       // (what hung from the one he let go of is drawn up after it: his first, if he goes on by the second)
       if (S.swapped && held[0].rope.count && !rope.count) { held[1].rope = held[0].rope; held[0].rope = rope; }
       const R = held[1].rope;
       if (R.count) { R.freed ||= R.length; moveLoose(R, _strandLow, _webWay.subVectors(_strandTop, _strandLow).normalize(), R.freed * (1 - smoothstep01(S.gone / 0.35)), [], -Infinity, dt); }
     } else {
-      layStrand(webs.strand2, _strandLow, _strandTop, k > 0 ? (S.bent ? 0 : STUCK) : FLYING, S.normal, 0, k > 0 ? 0.16 * Math.exp(-k * 6) * Math.cos(k * 46) : 0);
-      if (k > 0 && S.move !== 'turn') hangLoose(ent, rope, _strandLow, _strandTop, true, true, dt);
+      layStrand(webs.strand2, _strandLow, _strandTop, k > 0 ? (S.bent ? 0 : STUCK) : FLYING, S.normal, 0, k > 0 ? WEB.wiggle * Math.exp(-k * WEB.wiggleFade) * Math.cos(k * WEB.wiggleSpeed) : 0);
+      if (k > 0) hangLoose(ent, rope, _strandLow, _strandTop, S.move !== 'turn', S.move !== 'turn', dt);
     }
     if (S.bent) layStrand(webs.strand3, _strandTop, S.anchor, STUCK, S.normal);
   } else if (surging > 0 && to) {
@@ -7169,7 +7169,7 @@ function updateSpiderManVisuals(ent, dt, active) {
     web.headTip.lerpVectors(from2, web.anchor2, t);
     if (t < 1) web.headTip.y += Math.sin(t * Math.PI) * 1.2;
     layStrand(webs.strand2, from2, web.headTip, t >= 1 ? STUCK : FLYING, web.normal2, webHang(ent, from2.distanceTo(web.headTip)), -webShake(ent));
-    if (t >= 1) hold(1, from2, web.headTip, web.normal2);
+    if (t >= 1) { hold(1, from2, web.headTip, web.normal2); hangLoose(ent, held[1].rope, from2, web.headTip, false, false, dt); }
   } else {
     webs.strand2.position.set(0, -500, 0);
   }
@@ -7186,22 +7186,22 @@ function updateSpiderManVisuals(ent, dt, active) {
   }
   ent.body.freed.forEach((F, i) => {
     const { line, loose } = webs.freed[i];
-    if (!seen || F.time >= WEB_LOOSED) { F.time = 1; line.position.set(0, -500, 0); loose.position.set(0, -500, 0); return; }
+    if (!seen || F.time >= Math.min(0.95, WEB.backTime)) { F.time = 1; line.position.set(0, -500, 0); loose.position.set(0, -500, 0); return; }
     F.time += dt;
-    const u = Math.min(1, F.time / WEB_LOOSED);
+    const u = Math.min(1, F.time / WEB.backTime);
     F.from.addScaledVector(F.speed, dt * (1 - u));
     // (back to where its fan opens, as that sinks to the wall)
     const kept = heldAt(F.to);
     _strandTop.lerpVectors(F.from, kept ? fallenApex(kept, F.normal, _strandLow) : F.to, 0.97 * u * u);
     const long = Math.min(1, F.from.distanceTo(F.to) / 22); // (a short one, to the floor behind him, hangs less)
-    layStrand(line, _strandTop, F.to, STUCK, F.normal, 2.2 * long * Math.sin(Math.PI * Math.min(1, u * 0.9)), 0.25 * long * (1 - u) * Math.cos(F.time * 40), smoothstep01(u * 1.3));
+    layStrand(line, _strandTop, F.to, STUCK, F.normal, WEB.backSag * long * Math.sin(Math.PI * Math.min(1, u * 0.9)), 0.25 * long * (1 - u) * Math.cos(F.time * 40), smoothstep01(u * 1.3));
     if (F.rope.count) moveLoose(F.rope, _strandTop, _webWay.subVectors(F.to, _strandTop).normalize(), F.length * (1 - smoothstep01(u * 1.1)), [], -Infinity, dt);
     layLoose(loose, F.rope);
   });
 
   const lines = webs.lines;
   for (const splat of webs.splats) {
-    if (!splat.held && splat.life > 0) splat.life = Math.max(0, splat.life - dt / 4);
+    if (!splat.held && splat.life > 0) splat.life = Math.max(0, splat.life - dt / Math.max(0.1, WEB.stays));
     // (nothing till its strand has got there; and while one ends there, the fan is that one's)
     const drawn = lines.some((line) => line.position.y > -400 && line.userData.at?.distanceToSquared(splat.at) < 0.04);
     splat.struck ||= drawn;

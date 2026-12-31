@@ -222,6 +222,11 @@ sits where it struck, and the cone, about half as wide, holds on within it, all 
 apart (`CONE`, `fanEnds`). (Ending each on the end of one of the round web's own looked made by a machine; a flat slice, as it was at
 first, was open on one side and landed beside it.) Its threads are finer than the line, or from a street away it's a white patch. Let go of, the fan sinks flat to the wall and joins it, and some of the threads of both snap, so that what
 stays there for a few seconds looks torn, and never twice alike. It's the same fan and the same round web, so nothing pops.
+Below his fist the web ends too. He never has it by its very end: half a metre hangs from each hand that holds one, on a swing, a zip, the
+slingshot or a brake, and what he hauls in comes on top of that (`hangLoose`). That end comes apart into a few threads, thinner and
+thinner, no two as long, that hardly open (`layAlong`): cut off square, it looked like a rope.
+Every number of all this, how it looks, how it moves and how heavy it is, is in one table (`WEB` in `js/web-style.js`), shaped live in
+`web-editor.html`; `node tools/apply-editor-save.mjs web <save.json> --write` puts a save from there in the game.
 
 **2. The pivot isn't quite where the web is (the visual trick).** If the pendulum really pivoted on a facade 20 m
 to your side, gravity would swing you sideways into that wall. So the physics pivot is the anchor pulled 95% of

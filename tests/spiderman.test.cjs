@@ -42,11 +42,12 @@ const THREE = { Vector3, Quaternion: Rotation, Matrix4: Rotation };
 const ISLAND_BOUNDS = { minX: -5000, maxX: 5000, minZ: -5000, maxZ: 5000, sidewalkHeight: 0 };
 // (how the loose web moves has tests of its own: tests/loose-web.test.mjs)
 const LOOSE = { createLoose: () => ({ count: 0, length: 0 }), clearLoose() {}, moveLoose() {}, looseAt() {} };
+const webStyle = loadModule(readFileSync(join(__dirname, '../js/web-style.js'), 'utf8'), { globals: { Math } });
 const limits = loadModule(readFileSync(join(__dirname, '../js/joint-limits.js'), 'utf8'), { globals: { Math } });
 const stride = loadModule(readFileSync(join(__dirname, '../js/hero-stride.js'), 'utf8'), { globals: { Math } });
 const spider = loadModule(spiderSource, {
   globals: { Math }, // (the tests' own, so that one can settle what's left to chance)
-  imports: { 'three/webgpu': THREE, './city-config.js': { ISLAND_BOUNDS, streetZ: () => 0 }, './pedestrians.js': {}, './hero-stride.js': stride, './joint-limits.js': limits, './web-line.js': {}, './loose-web.js': LOOSE, './hero-body.js': { HAND_NAMES: [], handShare: () => [], heroGeometry: () => {}, heroJoints: () => {}, heroSkeleton: () => {}, writeHeroBones: () => {} } }
+  imports: { 'three/webgpu': THREE, './city-config.js': { ISLAND_BOUNDS, streetZ: () => 0 }, './pedestrians.js': {}, './hero-stride.js': stride, './joint-limits.js': limits, './web-line.js': {}, './web-style.js': webStyle, './loose-web.js': LOOSE, './hero-body.js': { HAND_NAMES: [], handShare: () => [], heroGeometry: () => {}, heroJoints: () => {}, heroSkeleton: () => {}, writeHeroBones: () => {} } }
 });
 
 // The real controller manager's collision code (nearColliders, resolveHorizontalCollision, ground)
@@ -2281,7 +2282,7 @@ const turning = (() => {
   }
   const module = loadModule(spiderSource, {
     globals: { Math },
-    imports: { 'three/webgpu': { Vector3: V, Quaternion: Q, Matrix4: Rotation }, './city-config.js': { ISLAND_BOUNDS, streetZ: () => 0 }, './pedestrians.js': { PERSON_BONES: ARM_RIG }, './hero-stride.js': stride, './joint-limits.js': limits, './web-line.js': {}, './loose-web.js': LOOSE, './hero-body.js': { HAND_NAMES: [], handShare: () => [], heroGeometry: () => {}, heroJoints: () => {}, heroSkeleton: () => {}, writeHeroBones: () => {} } }
+    imports: { 'three/webgpu': { Vector3: V, Quaternion: Q, Matrix4: Rotation }, './city-config.js': { ISLAND_BOUNDS, streetZ: () => 0 }, './pedestrians.js': { PERSON_BONES: ARM_RIG }, './hero-stride.js': stride, './joint-limits.js': limits, './web-line.js': {}, './web-style.js': webStyle, './loose-web.js': LOOSE, './hero-body.js': { HAND_NAMES: [], handShare: () => [], heroGeometry: () => {}, heroJoints: () => {}, heroSkeleton: () => {}, writeHeroBones: () => {} } }
   });
   // (a joint's angles as the turn they are, and how far one is from another, in degrees)
   const turnOf = ([x, y, z]) => new Q().setFromAxisAngle({ x: 0, y: 0, z: 1 }, z).premultiply(new Q().setFromAxisAngle({ x: 0, y: 1, z: 0 }, y)).premultiply(new Q().setFromAxisAngle({ x: 1, y: 0, z: 0 }, x));
@@ -2690,7 +2691,7 @@ const forces = (() => {
   }
   return loadModule(spiderSource, {
     globals: { Math },
-    imports: { 'three/webgpu': { Vector3: V, Quaternion: Q, Matrix4: Rotation }, './city-config.js': { ISLAND_BOUNDS, streetZ: () => 0 }, './pedestrians.js': {}, './hero-stride.js': stride, './joint-limits.js': limits, './web-line.js': {}, './loose-web.js': LOOSE, './hero-body.js': { HAND_NAMES: [], handShare: () => [], heroGeometry: () => {}, heroJoints: () => {}, heroSkeleton: () => {}, writeHeroBones: () => {} } }
+    imports: { 'three/webgpu': { Vector3: V, Quaternion: Q, Matrix4: Rotation }, './city-config.js': { ISLAND_BOUNDS, streetZ: () => 0 }, './pedestrians.js': {}, './hero-stride.js': stride, './joint-limits.js': limits, './web-line.js': {}, './web-style.js': webStyle, './loose-web.js': LOOSE, './hero-body.js': { HAND_NAMES: [], handShare: () => [], heroGeometry: () => {}, heroJoints: () => {}, heroSkeleton: () => {}, writeHeroBones: () => {} } }
   });
 })();
 // Falling free for half a second, then a web overhead that catches him with `pull` g, for `time` s more

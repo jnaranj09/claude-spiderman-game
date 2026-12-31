@@ -21,8 +21,10 @@ class Vector3 {
   lerp(v, k) { return this.set(this.x + (v.x - this.x) * k, this.y + (v.y - this.y) * k, this.z + (v.z - this.z) * k); }
   lerpVectors(a, b, k) { return this.copy(a).lerp(b, k); }
 }
-const source = readFileSync(new URL('../js/loose-web.js', import.meta.url), 'utf8').replace(/^import .*$/m, '').replace(/^export .*$/m, 'return { createLoose, clearLoose, moveLoose, looseAt };');
-const { createLoose, clearLoose, moveLoose, looseAt } = new Function('THREE', source)({ Vector3 });
+const webStyle = new Function(readFileSync(new URL('../js/web-style.js', import.meta.url), 'utf8').replace(/^export .*$/m, 'return { WEB, WEB_DEFAULT, setWebStyle };'));
+const { WEB } = webStyle();
+const source = readFileSync(new URL('../js/loose-web.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/^export .*$/m, 'return { createLoose, clearLoose, moveLoose, looseAt };');
+const { createLoose, clearLoose, moveLoose, looseAt } = new Function('THREE', 'WEB', source)({ Vector3 }, WEB);
 const UP = new Vector3(0, 1, 0), at = new Vector3();
 const run = (rope, seconds, hand, length, { hz = 60, body = [], floor = -Infinity, each } = {}) => {
   for (let i = 1; i <= Math.round(seconds * hz); i++) { const t = i / hz; moveLoose(rope, hand(t), UP, length(t), body, floor, 1 / hz); each?.(t); }
@@ -70,4 +72,25 @@ test('it is drawn up through his hand as it gets shorter, and is gone when clear
   assert.ok(rope.length < 0.01);
   clearLoose(rope);
   assert.equal(rope.count, 0);
+});
+
+test('lighter web falls slower, more air holds it up, and a breeze stirs it: none of it gets any longer', () => {
+  const was = { ...WEB }, hand = new Vector3(0, 30, 0);
+  const fallen = (set) => {
+    Object.assign(WEB, was, set);
+    const rope = createLoose();
+    run(rope, 1, () => hand, (t) => Math.min(3, t * 30));
+    for (let i = 1; i < rope.count; i++) { rope.points[i].at.set(i * 0.24, 30, 0); rope.points[i].was.copy(rope.points[i].at); }
+    run(rope, 0.25, () => hand, () => 3);
+    looseAt(rope, 3, at);
+    return { low: 30 - at.y, long: measured(rope), rope };
+  };
+  const now = fallen({}), light = fallen({ weight: 6 }), thick = fallen({ air: 8 }), heavy = fallen({ weight: 50, air: 0.3 });
+  assert.ok(light.low < now.low * 0.5 && thick.low < now.low * 0.8 && heavy.low > now.low * 1.2, [light, thick, now, heavy].map((f) => f.low.toFixed(2)).join(' '));
+  for (const f of [now, light, thick, heavy]) assert.ok(f.long < 3.3, `${f.long.toFixed(2)} m`);
+  Object.assign(WEB, was, { breeze: 12, weight: 6 });
+  const rope = createLoose(); let far = 0;
+  run(rope, 6, () => hand, () => 3, { each: () => { looseAt(rope, 3, at); far = Math.max(far, Math.hypot(at.x, at.z)); } });
+  assert.ok(far > 0.2 && measured(rope) < 3.3, `stirred ${far.toFixed(2)} m`);
+  Object.assign(WEB, was);
 });
