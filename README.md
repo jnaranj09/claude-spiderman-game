@@ -427,6 +427,11 @@ how many, how long each takes and what of it goes on gathering, flying and catch
 `HERO_MOVES.surge`; the poses are `swingSurgeCaught` to `swingSurgeRide` (`SURGE_POSES`), and all of it is a move in
 `pose-editor.html`.
 
+**Only a mock so far: separate zips.** `climb-mock.html` plays another way up beside that one: on the same held press he
+gains the height first, with zips on webs of their own from one hand and the other, and swings once there's room for the
+arc. It's `RISE` in `js/spiderman.js`, and off in the game. The swing web is always the pressed hand's, so with one zip
+to do it comes from the other hand.
+
 There's also rooftop landings, tricks between webs, a zip that goes from a reaching pose to a hauled-through one (two
 poses with their own timing and a tip of the whole figure, `HERO_MOVES.zip`; no spin), a camera that orbits around him and won't pass
 through buildings, a speed-based field-of-view kick, and a synthesized *thwip*.

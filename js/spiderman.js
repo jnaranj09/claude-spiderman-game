@@ -122,6 +122,14 @@ const ZIP_RISE_UP = 6 * KICK;    // ...and up to this much more for a web aimed 
 const ZIP_AIM_LOW = 0.7;         // how far up (rise per metre ahead) a zip aims from the street...
 const ZIP_AIM_HEIGHT = 30;       // ...levelling out by this height
 const ZIP_CHAIN = 3;             // zips in a row before he has to land, swing or touch a wall
+// Another way up, only looked at so far (climb-mock.html): `on` is false in the game. Where a swing would take him into the
+// street and he'd have to zip up its web (surgeUp), he gains the height first, with zips, each on a web of its own from the
+// other hand, and then swings, all on the one press. A zip every `beat` s, `each` metres up or so and `most` of them, till he's `high` metres up or as much as the swing needs.
+// `pullAt`, `pull`: when in it his arm hauls, and how long for (s; the arm first, then he rises). `push`: what each adds to his
+// speed along the street (m/s), up to `pace`. And how he's seen doing it, as HERO_MOVES.zip has it: his zip's own two poses, and
+// from `flyAt` on (over `flySpan` of it) the flight that ends a zip up a web, its free hand going up to where the next web is
+const RISE = { on: false, beat: 0.5, each: 6.5, most: 6, high: 17, pullAt: 0.13, pull: 0.2, push: 3.5, pace: 22,
+  time: 0.5, kickAt: 0.4, kickSpan: 0.3, flowAt: 0.42, flowSpan: 0.36, flyAt: 0.68, flySpan: 0.3, leanStart: 0.3, leanEnd: 0.12, snap: 24, webUntil: 0.86 };
 const ZIP_BELOW = 8;             // m: how far under his feet a roof, ledge or street light can be for a zip to stick to it
 const ZIP_RANGE = 90;            // m
 const SLING_PAIR = 0.09;          // s: from the ground, the other web button joining within this makes a slingshot
@@ -1022,7 +1030,9 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     },
     // The quick forward web of a tap (drawn for a moment, while it yanks)
     zip: { time: -1, anim: -1, side: 1, last: 0, anchor: new THREE.Vector3(), tip: new THREE.Vector3(), normal: new THREE.Vector3(), cooldown: 0, pull: 0, rise: ZIP_RISE,
-      targetSpeed: 0, chain: 0 },
+      targetSpeed: 0, chain: 0, up: false },
+    // Gaining height with zips before a swing (see RISE): how many are still to come, how many this press has had, and the one he's on
+    rise: { on: false, left: 0, total: 0, time: 0, hand: 1, speed: 0, from: 0, pace: 0, paceFrom: 0, pull: 0, begun: false },
     nextSide: 1,
     webHeld: false,
     webSpent: false, // this press already threw its web
@@ -1531,11 +1541,91 @@ function shootWeb(controllers, ent, request = 0, hand = 0) {
     const centre = canyonCentreOffset(controllers, p.x, cy, p.z, dir.x, dir.z) * 0.6;
     web.pivot.set(anchor.x - latX * PIVOT_PULL + dir.z * centre, anchor.y, anchor.z - latZ * PIVOT_PULL - dir.x * centre);
   }
+  // (or he gains the height for it first: see RISE)
+  if (RISE.on && !web.double && !hand && startRise(controllers, ent)) return;
   // (one that's too long for what's under it he'll be zipping up, one hand at a time: see surgeUp)
   if (web.style === SWING_BOTH_HANDS) {
     web.length = _center.distanceTo(web.pivot);
     if (web.length - clearRopeLength(controllers, web, p, dir.x, dir.z) > HERO_MOVES.surge.minHaul * 0.5) web.style = ent.lastSwingStyle = 'pump';
   }
+}
+
+// Gaining height with zips before the swing whose web he was just about to throw (see RISE). As many as it takes for that
+// web's arc to clear what's under it, and from the hands that leave the last one to the hand that doesn't throw the swing's
+function startRise(controllers, ent) {
+  const web = ent.web, rise = ent.rise, p = ent.position;
+  _center.set(p.x, p.y + 1.0, p.z);
+  web.length = _center.distanceTo(web.pivot);
+  const need = web.length - clearRopeLength(controllers, web, p, web.dirX, web.dirZ);
+  if (!(need >= HERO_MOVES.surge.minHaul)) return false;
+  const gain = Math.max(need, RISE.high - (p.y - groundAt(controllers, p.x, p.z, p.y)));
+  const count = Math.min(RISE.most - rise.total, Math.max(1, Math.round(gain / RISE.each)));
+  if (count < 1) return false;
+  const side = web.side;
+  web.phase = 'none';
+  rise.left = count;
+  rise.hand = count % 2 ? -side : side;
+  // (so much up with each: a little less than its speed at the end of the pull takes him, with his weight on it from there)
+  rise.speed = Math.max(14, Math.min(20, (gain / count + 2.25) / RISE.beat));
+  if (!riseZip(controllers, ent)) { web.phase = 'shooting'; return false; }
+  ent.webSpent = false;
+  return true;
+}
+function riseZip(controllers, ent) {
+  const p = ent.position, v = ent.velocity, zip = ent.zip, rise = ent.rise, dir = travelDirection(ent), cy = p.y + 1.3;
+  // (steeply up and a little ahead, as a short web low down is)
+  const at = findAnchor(controllers, p.x, cy, p.z, dir.x, dir.z, rise.hand, _anchorOut2, cy - 1.3, true);
+  if (!at || at.y < cy + 9) return false;
+  zip.anchor.set(at.x, at.y, at.z);
+  zip.normal.set(at.nx, at.ny, at.nz);
+  if (ent.webs) stickSplat(ent, zip.anchor, _seg.copy(zip.normal), false);
+  zip.time = zip.anim = 0;
+  zip.up = true;
+  zip.pull = 0;
+  zip.side = zip.last = rise.hand;
+  ent.nextSide = rise.hand = -rise.hand;
+  ent.flip = 1;
+  ent.gliding = ent.diving = false;
+  rise.on = true;
+  rise.begun = false;
+  rise.time = 0;
+  rise.left--;
+  rise.total++;
+  if (typeof ent.onWebShot === 'function') ent.onWebShot(zip.anchor.distanceTo(p));
+  return true;
+}
+// Goes on with them. True: that was the last, and it's time for the swing
+function stepRise(controllers, ent, held, dt) {
+  const rise = ent.rise;
+  if (!rise.on) return false;
+  if (!held || ent.state !== 'air') { rise.on = false; return false; }
+  rise.time += dt;
+  if (rise.time < RISE.beat) return false;
+  if (rise.left > 0 && riseZip(controllers, ent)) return false;
+  rise.on = false;
+  return true;
+}
+// The haul of the one he's on: up, and a little along the way he's going. It builds up and eases off, as a pull of an arm does
+function risePull(ent, dir) {
+  const rise = ent.rise, v = ent.velocity;
+  if (!rise.on || rise.time < RISE.pullAt) return;
+  const hs = Math.hypot(v.x, v.z);
+  if (!rise.begun) {
+    rise.begun = true;
+    rise.from = v.y;
+    rise.paceFrom = hs;
+    rise.pace = Math.max(hs, Math.min(RISE.pace, hs + RISE.push));
+    // (longer to stop a fall in)
+    rise.pull = RISE.pull + Math.max(0, Math.min(0.1, (rise.speed - v.y - 18) * 0.005));
+    if (typeof ent.onWebPull === 'function') ent.onWebPull();
+  }
+  const u = (rise.time - RISE.pullAt) / rise.pull;
+  if (u > 1) return;
+  const k = smoothstep01(u);
+  v.y = Math.max(v.y, mix(rise.from, rise.speed, k));
+  const gain = Math.max(0, mix(rise.paceFrom, rise.pace, k) - hs);
+  v.x += dir.x * gain;
+  v.z += dir.z * gain;
 }
 
 function attachWeb(controllers, ent) {
@@ -2390,6 +2480,7 @@ function webZip(controllers, ent, aimYaw = null) {
   // A splat on a wall or roof (a street light just takes the strand round its head)
   if (ent.webs && !target.lamp) stickSplat(ent, zip.anchor, _seg.set(target.nx, target.ny, target.nz), false);
   zip.time = 0;
+  zip.up = false;
   // His hands take turns: a zip is never from the hand the zip before it was from, whichever button was tapped and
   // whatever webs were thrown in between (the pose is one-sided, and the same one twice running reads as a stutter).
   // The first is from the hand tapped, or the one whose turn it is
@@ -2550,6 +2641,7 @@ function wallZip(ent, s, u, ground) {
   zip.normal.set(w.nx, 0, w.nz);
   if (ent.webs) stickSplat(ent, zip.anchor, _seg.set(w.nx, 0, w.nz), false);
   zip.time = 0;
+  zip.up = false;
   zip.side = s > 0.3 ? 1 : s < -0.3 ? -1 : ent.nextSide;
   ent.nextSide = -zip.side;
   zip.cooldown = 0.25;
@@ -2816,7 +2908,7 @@ function updateSpiderMan(controllers, ent, dt) {
   const released = !held && ent.webHeld;
   const tap = released && ent.pressTime < TAP_TIME;
   if (pressed) {
-    ent.pressTime = 0; ent.webSpent = false; ent.wantL = ent.wantR = false;
+    ent.pressTime = 0; ent.webSpent = false; ent.rise.total = 0; ent.wantL = ent.wantR = false;
     // (from the ground a press always jumps first: a tap there is just a jump, and only a tap begun in the air zips)
     ent.pressAir = ent.state === 'air' || ent.state === 'swing' || ent.state === 'whip';
   }
@@ -2840,7 +2932,7 @@ function updateSpiderMan(controllers, ent, dt) {
   if (zip.time >= 0) zip.time = zip.time + dt > 0.35 ? -1 : zip.time + dt;
   // (the zip as he's seen doing it goes on for as long as the moves give it, unless he lands, sticks to a wall or
   // throws a web first)
-  if (zip.anim >= 0) zip.anim = ent.state !== 'air' || (zip.time < 0 && web.phase !== 'none') || zip.anim + dt > HERO_MOVES.zip.time ? -1 : zip.anim + dt;
+  if (zip.anim >= 0) zip.anim = ent.state !== 'air' || (zip.time < 0 && web.phase !== 'none') || zip.anim + dt > zipMoves(ent).time ? -1 : zip.anim + dt;
   ent.crouch = Math.max(0, ent.crouch - dt * 3);
   airTricks(controllers, ent, held, dt);
 
@@ -2982,7 +3074,8 @@ function updateSpiderMan(controllers, ent, dt) {
     ent.flip = 1;
   }
   // In the air a held button fires the swing web (after a moment, so that a tap stays a zip): one per press
-  if (ent.state === 'air' && held && !ent.webSpent && ent.pressTime >= 0.08 && web.phase === 'none' && (!turning.on || turnIn > TURN_SWING)
+  if (stepRise(controllers, ent, held, dt)) ent.webRetry = 0;
+  if (ent.state === 'air' && held && !ent.rise.on && !ent.webSpent && ent.pressTime >= 0.08 && web.phase === 'none' && (!turning.on || turnIn > TURN_SWING)
     && ent.webCooldown <= 0 && ent.webRetry <= 0) {
     // The stick pulled right back: a web to the corner of the block, to whip round it and go back the way he came
     // (into a side street: see planTurn). With no corner in reach, an ordinary swing web
@@ -3158,6 +3251,7 @@ function updateSpiderMan(controllers, ent, dt) {
     }
     const dir = travelDirection(ent);
     const hs = Math.hypot(v.x, v.z);
+    if (ent.state === 'air') risePull(ent, dir);
     if (ent.state === 'air' && zip.pull > 0) {
       // A zip's pull: speed builds along the current line of travel only, with lift against gravity
       const step = Math.min(dt, zip.pull);
@@ -4791,8 +4885,12 @@ function mix(a, b, t) {
 function zipping(ent) {
   return ent.zip.anim >= 0 && ent.state === 'air';
 }
+// (its own timing, or that of one of those that gain him height: see RISE)
+function zipMoves(ent) {
+  return ent.zip.up ? RISE : HERO_MOVES.zip;
+}
 function zipAlong(ent, part) {
-  const Z = HERO_MOVES.zip;
+  const Z = zipMoves(ent);
   const u = Math.min(1, ent.zip.anim / Math.max(Z.time, 0.05));
   return smoothstep01((u - Z[`${part}At`]) / Math.max(Z[`${part}Span`], 0.02) + 0.5);
 }
@@ -4887,6 +4985,7 @@ function targetPose(ent, t) {
     const kick = zipAlong(ent, 'kick'), flow = zipAlong(ent, 'flow');
     addPoseParts(t, P.zip, 1 - kick, 1 - flow, s);
     addPoseParts(t, P.zipPull, kick, flow, s);
+    if (ent.zip.up) overPose(t, P.swingSurgeFly, zipAlong(ent, 'fly'), -s);
   } else if (web.phase !== 'none' || ent.state === 'swing') {
     // One arm up the web; the rest by how he rides this one (web.style), and by where on the arc he is. The poses
     // are mirrored for the hand the web is in
@@ -5073,7 +5172,7 @@ function bodyOrientation(ent, out) {
     // In flight he leans into the way he's going: head first and body stretched out at speed (more so falling,
     // less on the way up, when he tips back a little); zipping, as far as the zip's own settings tip him
     const pitch = Math.max(-0.9, Math.min(0.5, Math.atan2(v.y, Math.max(h, 1)) * 0.55));
-    const lean = zipping(ent) ? mix(HERO_MOVES.zip.leanStart, HERO_MOVES.zip.leanEnd, zipAlong(ent, 'flow'))
+    const lean = zipping(ent) ? mix(zipMoves(ent).leanStart, zipMoves(ent).leanEnd, zipAlong(ent, 'flow'))
       : Math.max(-0.35, Math.min(0.95, AIR_LEAN * Math.min(1, h / 25) - Math.sin(pitch) * 0.8));
     const hop = ent.hop.on ? Math.max(-1, Math.min(1, v.y / GROUND_JUMP)) : 0;
     const ready = mix(ent.hop.on ? mix(mix(0.16, ent.hop.ran ? 0.2 : 0.04, hopOff(hop)), 0.04, hopDown(hop)) : mix(lean, 0.12, readyToLand(ent)), -0.4, readyForWall(ent));
@@ -5966,7 +6065,7 @@ function webShown(web, distance) {
 const _armKeep = [{ x: 0, y: 0, z: 0, el: 0 }, { x: 0, y: 0, z: 0, el: 0 }];
 function webArms(ent, dt, pelvis) {
   const A = ent.armAim, web = ent.web, zip = ent.zip;
-  const zipping = web.phase === 'none' && zip.time >= 0 && zip.time < ZIP_AIM_TIME + 0.07;
+  const zipping = web.phase === 'none' && zip.time >= 0 && zip.time < (zip.up ? RISE.pullAt + 0.07 : ZIP_AIM_TIME + 0.07);
   const fired = web.phase !== 'none' && web.shotTime < A.shot, zipped = zipping && zip.time < A.zip;
   const letGo = web.phase === 'none' && A.shot < Infinity;
   A.shot = web.phase !== 'none' ? web.shotTime : Infinity;
@@ -6438,7 +6537,7 @@ function standFromHips(ent) {
 // second
 function zipWebOut(ent) {
   const zip = ent.zip;
-  if (zip.anim >= 0) return zip.anim >= ZIP_AIM_TIME && zip.anim < HERO_MOVES.zip.time * HERO_MOVES.zip.webUntil;
+  if (zip.anim >= 0) return zip.anim >= ZIP_AIM_TIME && zip.anim < zipMoves(ent).time * zipMoves(ent).webUntil;
   return zip.time >= ZIP_AIM_TIME && zip.time < 0.33;
 }
 
@@ -6701,6 +6800,7 @@ function createBodyForces() {
     sway: vector(), swaySpeed: vector(),
     limbs: Object.fromEntries(Object.keys(LIMBS).map((name) => [name, { off: vector(), speed: vector() }])),
     hinges: Object.fromEntries(Object.keys(HINGES).map((name) => [name, { off: 0, speed: 0 }])),
+    loosedToo: { time: 1, from: vector(), to: vector(), normal: vector(), speed: vector() },
     loosed: { time: 1, from: vector(), to: vector(), normal: vector(), speed: vector() } // the web he has just let go of
   };
 }
@@ -6708,7 +6808,7 @@ function stillBody(B) {
   B.give = B.giveSpeed = B.lean = B.leanSpeed = 0;
   B.giveLegs = 1;
   B.time = B.share = B.pull = B.pullSpeed = B.sink = B.sinkSpeed = B.snap = 0;
-  B.tight = -1; B.idle = B.loosed.time = 1;
+  B.tight = -1; B.idle = B.loosed.time = B.loosedToo.time = 1;
   B.wave.fill(0); B.waveSpeed.fill(0);
   for (const v of [B.pushed, B.sway, B.swaySpeed]) v.set(0, 0, 0);
   B.load.set(0, 1, 0); B.used.set(0, 1, 0);
@@ -7009,6 +7109,14 @@ function webShake(ent) {
   return 0.16 * B.snap * HERO_MOVES.body.snap * Math.exp(-B.tight * 6) * Math.cos(B.tight * 46);
 }
 
+function springBack(L, strand, dt) {
+  L.time += dt;
+  const u = Math.min(1, L.time / WEB_LOOSED);
+  L.from.addScaledVector(L.speed, dt * (1 - u));
+  _strandTop.lerpVectors(L.from, L.to, 0.97 * u * u);
+  layStrand(strand, _strandTop, L.to, 1, L.normal, 2.2 * Math.sin(Math.PI * Math.min(1, u * 0.9)), 0.25 * (1 - u) * Math.cos(L.time * 40));
+}
+
 const TAIL_MOST = 2.6;           // m: the most of the web he's zipped up that's seen hanging below him
 const _tailEnd = new THREE.Vector3();
 const _strandTop = new THREE.Vector3();
@@ -7047,7 +7155,7 @@ function updateSpiderManVisuals(ent, dt, active) {
   // smooth a fast cycle away, the legs barely moving at a full run. So the cycle is followed at its own fixed
   // quickness, whatever the feel is set to)
   const gait = ent.gaitShare || 0;
-  const zipSnap = zipping(ent) ? HERO_MOVES.zip.snap : 0;
+  const zipSnap = zipping(ent) ? zipMoves(ent).snap : 0;
   // (and so are his zips up a web, two a second: thrown out as far and as fast as the rest of him, his elbows and knees too)
   const surgeSnap = swinging && web.phase === 'attached' ? HERO_MOVES.surge.snap * web.surgeShare : 0;
   // (and what has to be there in time to be seen: the shock of a landing taken in his legs, the tuck of a somersault)
@@ -7214,15 +7322,12 @@ function updateSpiderManVisuals(ent, dt, active) {
   if (to) {
     const swung = web.phase !== 'none';
     layStrand(strand, from, to, fray, normal, swung && surging <= 0 ? webHang(ent, from.distanceTo(to)) : 0, swung ? webShake(ent) : 0);
-    if (swung && fray > 0) { const L = ent.body.loosed; L.time = 0; L.from.copy(from); L.to.copy(to); L.normal.copy(normal); L.speed.copy(ent.velocity).multiplyScalar(0.6); }
+    // (let go of with the next already on its way, the last of his zips up springs back beside it)
+    if (ent.body.loosed.up && ent.body.loosed.time > 0) { const B = ent.body; [B.loosed, B.loosedToo] = [B.loosedToo, B.loosed]; B.loosed.up = false; }
+    if ((swung || zip.up) && fray > 0) { const L = ent.body.loosed; L.time = 0; L.from.copy(from); L.to.copy(to); L.normal.copy(normal); L.speed.copy(ent.velocity).multiplyScalar(0.6); L.up = !swung; }
   } else if (!twin && active && ent.body.idle <= 0.25 && ent.body.loosed.time < WEB_LOOSED) {
     // Let go of, the web springs back towards the wall, and hangs as it goes
-    const L = ent.body.loosed;
-    L.time += dt;
-    const u = Math.min(1, L.time / WEB_LOOSED);
-    L.from.addScaledVector(L.speed, dt * (1 - u));
-    _strandTop.lerpVectors(L.from, L.to, 0.97 * u * u);
-    layStrand(strand, _strandTop, L.to, 1, L.normal, 2.2 * Math.sin(Math.PI * Math.min(1, u * 0.9)), 0.25 * (1 - u) * Math.cos(L.time * 40));
+    springBack(ent.body.loosed, strand, dt);
   } else if (!twin) {
     strand.position.set(0, -500, 0);
   }
@@ -7243,6 +7348,8 @@ function updateSpiderManVisuals(ent, dt, active) {
       _tailEnd.subVectors(_strandLow, web.anchor).normalize().multiplyScalar(tail).addScaledVector(ent.velocity, -0.006 * tail).add(_strandLow);
       layStrand(webs.strand3, _strandLow, _tailEnd, 0, web.normal, tail * 0.06);
     }
+  } else if (active && zip.up && !web.double && ent.body.loosedToo.time < WEB_LOOSED) {
+    springBack(ent.body.loosedToo, webs.strand2, dt);
   } else if (to && web.phase !== 'none' && ent.armAim.second >= 1) {
     // (held in both hands, it runs down through the first to the second)
     layStrand(webs.strand2, model.hands[web.side > 0 ? 1 : 0], from, 0, web.normal);
@@ -7271,6 +7378,6 @@ export {
   wallFace,
   cadence, angleDiff, elbowRoll, handLine, turnArm, keepElbows, hardTurn, turnBend, surgeAt, surgeIn, surgePose, surgeWhen, SURGE_POSES, SURGE_WIND,
   HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, GROUND_JUMP, SETTLE_DOWN, changeGait, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, wallZipLift, SLING_DRAW, TRICKS, FLAIL_SHOWN, flailPose, gaitPose, feelLoad, feelWeb, moveBody, supple, passedOn, heldOn, tugRate,
-  createSpiderManEntity, createSpiderManState, changeSpiderMan, updateSpiderMan, updateSpiderManVisuals, resetSpiderMan,
+  createSpiderManEntity, createSpiderManState, changeSpiderMan, updateSpiderMan, updateSpiderManVisuals, RISE, resetSpiderMan,
   perchOnRooftop, clipCameraToBuildings, findAnchor, rayBox, footprintContains
 };

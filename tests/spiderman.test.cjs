@@ -3151,3 +3151,28 @@ test('between two poses that are both fine his elbow never points in for long, a
   const there = way(new Q(), twisted, 1, true, 2.5);
   assert.ok(there.off < 3, `${there.off.toFixed(0)} degrees from the pose as it was made`);
 });
+
+test('the separate zips are only a mock: off in the game; on, one held press zips him up from hand after hand, then swings', () => {
+  assert.equal(spider.RISE.on, false);
+  spider.RISE.on = true;
+  try {
+    for (const hand of ['webLeft', 'webRight']) {
+      const controllers = world(avenue(90)), ent = spiderEntity(0, 0, 0, 0), hands = [];
+      controllers.keys[hand] = true;
+      let swungAt = 0, before = 0, most = 0;
+      for (let i = 0; i < 60 * 4 && !swungAt; i++) {
+        spider.updateSpiderMan(controllers, ent, 1 / 60);
+        if (ent.rise.total > hands.length) hands.push(ent.zip.side);
+        // (no lurch: a zip's haul builds up and eases off)
+        if (ent.rise.on && i > 20) most = Math.max(most, Math.abs(ent.velocity.y - before));
+        before = ent.velocity.y;
+        if (ent.state === 'swing') swungAt = ent.position.y;
+      }
+      const own = hand === 'webLeft' ? 1 : -1;
+      assert.deepEqual(hands, [own, -own], 'one from each hand, the first from the one pressed');
+      assert.ok(swungAt > 14, `well up before he swings: ${swungAt}`);
+      assert.equal(ent.web.side, own, 'the swing from the hand pressed, on the same press');
+      assert.ok(most < 2.5, `${most} m/s in a frame`);
+    }
+  } finally { spider.RISE.on = false; }
+});
