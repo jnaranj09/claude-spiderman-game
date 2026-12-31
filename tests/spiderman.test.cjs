@@ -2344,6 +2344,15 @@ test('pulling at once, near the street, his knees still come up: his legs are be
   for (const joint of legs) assert.deepEqual({ ...at(0.8, late)[joint] }, { ...at(0.8, 0)[joint] }, `${joint} has caught up`);
 });
 
+test('zipping up a web that has not pulled tight yet, nothing of his flying pose is left in him', () => {
+  const on = (surgeShare, phase = 'attached', tight = -1) => turning.stillFlying({ body: { idle: 0, tight }, web: { phase, surgeShare } });
+  assert.ok(on(0) > 0.5, 'riding it he is still flying till it is tight');
+  assert.equal(on(1), 0, 'zipping up it he is all in the zip: its turn and its tuck are as they were set');
+  assert.ok(on(0.5) < on(0.2) && on(0.2) < on(0), 'and goes into it smoothly');
+  assert.ok(on(1, 'shooting') > 0.5, 'not before the web has caught');
+  assert.equal(on(0, 'attached', 0.1), 0);
+});
+
 test('zipping up his web his arm pulls down across him, his chest turning and bending after it', () => {
   const C = turning.HERO_MOVES.surge;
   const at = (surge, web = 1) => { const t = Object.fromEntries(turning.HERO_JOINTS.concat('lean').map((joint) => [joint, { x: 0, y: 0, z: 0 }])); turning.surgePose(t, { side: web, surge }); return t; };

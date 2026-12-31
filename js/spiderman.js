@@ -4799,7 +4799,7 @@ function targetPose(ent, t) {
       mixPose(t, _other, hard);
     }
     // (until the web pulls tight he's still flying: it's the pull that swings him into the pose, all at once)
-    const loose = 0.7 * webLoose(ent);
+    const loose = stillFlying(ent);
     if (loose > 0) {
       for (const name of JOINTS) setPose(_other, name, 0, 0, 0);
       airPose(_other, ent);
@@ -6646,6 +6646,12 @@ function webLoose(ent) {
   return B.tight < 0 ? 1 : Math.max(0, 1 - B.tight / 0.07);
 }
 
+// How much of him is still in his flying pose, on a web that hasn't pulled tight. (Not as he zips up it: he's the one pulling, and what
+// was left of flying in him took most of the tuck and the turn out of its first poses, over before the web was tight)
+function stillFlying(ent) {
+  return 0.7 * webLoose(ent) * (1 - (ent.web.phase === 'attached' ? smoothstep01(ent.web.surgeShare) : 0));
+}
+
 // (the air's unevenness, -1 .. 1, `own` setting one limb apart from another)
 function gust(t, own) {
   return 0.7 * Math.sin(t * 3.7 + own * 5.3) + 0.3 * Math.sin(t * 6.1 + own * 9.7);
@@ -7206,7 +7212,7 @@ function updateSpiderManVisuals(ent, dt, active) {
 export {
   softReach, holdPath, holdSway, holdSpan, handLean,
   wallFace,
-  cadence, angleDiff, elbowRoll, handLine, turnArm, keepElbows, hardTurn, turnBend, surgeAt, surgeIn, surgePose, surgeWhen, SURGE_POSES, SURGE_WIND, SURGE_LATE,
+  cadence, angleDiff, elbowRoll, handLine, turnArm, keepElbows, hardTurn, turnBend, surgeAt, surgeIn, surgePose, surgeWhen, SURGE_POSES, SURGE_WIND, SURGE_LATE, stillFlying,
   HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, GROUND_JUMP, SETTLE_DOWN, changeGait, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, wallZipLift, SLING_DRAW, TRICKS, FLAIL_SHOWN, flailPose, gaitPose, feelLoad, feelWeb, moveBody, supple, passedOn, heldOn, tugRate,
   createSpiderManEntity, createSpiderManState, changeSpiderMan, updateSpiderMan, updateSpiderManVisuals, resetSpiderMan,
   perchOnRooftop, clipCameraToBuildings, findAnchor, rayBox, footprintContains
