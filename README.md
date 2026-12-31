@@ -391,15 +391,17 @@ hangs in line with it, so he leans over sideways to a web stuck to a building of
 the way, as it is; less and his body keeps nearer the line of his arc, his arm going out to the web instead).
 
 A swing whose arc, as thrown, would take him into the street or a roof has its web taken in over the way down. Anyone
-else would climb it hand over hand; he zips up it, one hand at a time: hanging from it by one, he gathers on it with a knee
-up, yanks it down past his hip with that arm while the other punches up ahead of him, and flies on along it in one long
-line till that one catches it and has its turn. They go in twos, so that he ends on the hand he threw the web from; where
+else would climb it hand over hand; he zips up it, one hand at a time: hanging back from it by one with his knees up, he
+folds that elbow as his legs shoot out ahead of him, his fist comes down to his hip as they whip back under him, and then
+the other fist punches up and he flies on along it in one long arched line, heels up behind, till that one catches it and
+has its turn. (First the pull, then the reach, and the legs giving it its force: the timing and the poses are worked out
+by eye from how he's seen doing it on film.) They go in twos, so that he ends on the hand he threw the web from; where
 one fewer would have done, the last is a light one. The web really comes in like that, by bursts (`surgeUp`, `surgeIn`),
 the first yank the biggest, and hauled in while he swings on it it swings him a little faster; what he's
 hauled in hangs on down past him, and each yank is heard. About to scrape the street anyway, it comes in evenly on top.
 When it's worth doing, how many, how long each takes and what of it goes on gathering, flying and catching, and the rest
-are `HERO_MOVES.surge`; the poses are `swingSurgeReach`, `swingSurgeCoil` and `swingSurgeFly`, and all of it is a move in
-`pose-editor.html`.
+are `HERO_MOVES.surge`; the poses are `swingSurgeReach`, `swingSurgeCoil`, `swingSurgeHaul` and `swingSurgeFly`, and all
+of it is a move in `pose-editor.html`.
 
 There's also rooftop landings, tricks between webs, a zip that goes from a reaching pose to a hauled-through one (two
 poses with their own timing and a tip of the whole figure, `HERO_MOVES.zip`; no spin), a camera that orbits around him and won't pass

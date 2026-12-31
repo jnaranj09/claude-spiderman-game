@@ -234,7 +234,7 @@
 <script type="module">
 import * as THREE from 'three/webgpu';
 import { pass, vec4 } from 'three/tsl';
-import { HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, createSpiderManEntity, updateSpiderManVisuals, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, SLING_DRAW, TRICKS, FLAIL_SHOWN, feelLoad, cadence, GROUND_JUMP, SETTLE_DOWN } from './js/spiderman.js';
+import { HERO_MOVES, SURGE_WIND, HERO_MOVES_DEFAULT, setHeroMoves, createSpiderManEntity, updateSpiderManVisuals, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, SLING_DRAW, TRICKS, FLAIL_SHOWN, feelLoad, cadence, GROUND_JUMP, SETTLE_DOWN } from './js/spiderman.js';
 import { LIMITS, copyPose, createLimitsEditor, createMarks, createNudge, limbOf, limbPast, pastOf, readJoints, sayPast, setPose } from './js/joint-limits-editor.js';
 import { LightingSystem } from './js/lighting.js';
 import { createPostProcessing } from './js/post-processing.js';
@@ -405,12 +405,12 @@ const MOVES = [
       note })),
   // (the timeline is two yanks, one led by each hand. Play a whole swing shows it where the game does: down the arc, as the web is
   // taken in)
-  { id: 'surge', label: 'Swing: zipping up the web', poses: ['swingSurgeReach', 'swingSurgeCoil', 'swingSurgeFly'], sided: true, surge: true,
-    get at() { const C = HERO_MOVES.surge; return [0, C.coilAt, (C.flyAt + 1 - C.reach) / 2]; },
+  { id: 'surge', label: 'Swing: zipping up the web', poses: ['swingSurgeReach', 'swingSurgeCoil', 'swingSurgeHaul', 'swingSurgeFly'], sided: true, surge: true,
+    get at() { const C = HERO_MOVES.surge; return [0, C.coilAt, C.haulAt, (C.flyAt + 1 - C.reach) / 2]; },
     time: { label: 'Through the yanks', min: 0, max: 2, loop: true, period: () => 2 * HERO_MOVES.surge.beat,
       fmt: (u) => `${u < 1 ? 'first yank' : 'other hand'} ${Math.round((u % 1) * 100)}%` },
     set: (ent, u, side) => { onWeb('pump')(ent, -0.5, side); Object.assign(ent.web, { surge: u % 2, surgeCount: 2, surgeTake: 2.4, surgeShare: 1, surgeTail: 2.4 }); },
-    note: 'What he does when a swing, as thrown, would take him into the street or a roof: the web has to come in on the way down, so he throws himself up it, one hand at a time, a zip with each and sometimes two. Three poses to each: long under it by one hand, gathered on it, then thrown up it, that arm driven down and the other punched up ahead to catch it. The next one is the other hand’s, the same three mirrored.' },
+    note: 'What he does when a swing, as thrown, would take him into the street or a roof: the web has to come in on the way down, so he throws himself up it, one hand at a time, a zip with each and sometimes two. Four poses to each: long under it by one hand with his knees up; that elbow folding as his legs shoot out ahead; the fist down at his hip, legs whipping back, the other fist cocked by his ear; then thrown up it, that one punched up ahead to catch it and his heels flying up behind. The next one is the other hand’s, the same four mirrored.' },
   { id: 'airReach', label: 'Between webs: reaching', poses: ['airReach', 'airSpread'], at: [-9, 9], sided: true,
     time: { label: 'Rising to falling', min: -9, max: 9, fmt: (u) => (u < -1 ? 'rising' : u > 1 ? 'falling' : 'top') }, set: inAir('reach'), air: 'reach' },
   { id: 'airFloat', label: 'Between webs: float', poses: ['airReach', 'airFloat', 'airSpread'], at: [-9, 0, 9], sided: true,
@@ -479,7 +479,7 @@ const POSE_LABEL = {
   airPush: 'Pushing off', airLand: 'Feet reaching for the ground', airWall: 'Feet up to the wall', airReach: 'Rising: reach', airFloat: 'Top: float', airArrow: 'Arrow', airSpread: 'Falling: spread', diveSwan: 'Swan (slow)', diveDart: 'Dart (fast)',
   redirectWhirl: 'Spinning, drawn in', redirectOpen: 'Thrown open', sideYank: 'Hauled over', sideYankOut: 'Opening out', pullOverAim: 'Both arms up', pullOver: 'Knees up, over it',
   swingTurn: 'Pulled round', redirectAim: 'Throwing it', redirectBoth: 'On both webs', redirectSweep: 'Round on the new one',
-  swingSurgeReach: 'Caught, long under it', swingSurgeCoil: 'Gathered on it', swingSurgeFly: 'Thrown up it',
+  swingSurgeReach: 'Caught, long under it', swingSurgeCoil: 'Pulling, legs out ahead', swingSurgeHaul: 'Fist at his hip', swingSurgeFly: 'Thrown up it',
   crawlUp: 'Climbing & sideways', crawlDown: 'Head first down',
   zip: 'Reaching (start)', zipPull: 'Hauled through (end)', glide: 'Glide',
   trickOff: 'Letting go', trickReach: 'Taking off', trickTuck: 'Tucked', trickStar: 'Flung open', trickArch: 'Arched', trickPencil: 'Straight, twisting', trickOpen: 'Coming out', trickFall: 'Falling, loose', trickKickIn: 'Gathered in', trickKickOut: 'Kick', trickFlailA: 'Moment 1', trickFlailB: 'Moment 2', trickFlailC: 'Moment 3', trickFlailOut: 'Coming out'
@@ -602,7 +602,8 @@ const SURGE_ROWS = [
   ['each', 'Each zip is about', 1, 6, 0.1, 'm'],
   ['least', 'And never less than', 0.5, 5, 0.1, 'm'],
   ['most', 'Zips on one web, at most (they go in twos)', 2, 6, 2, 'x'],
-  ['coilAt', 'He’s all gathered this far through a zip', 5, 60, 1, '%'],
+  ['coilAt', 'Elbow folded, legs out ahead, this far through a zip', 5, 60, 1, '%'],
+  ['haulAt', 'Fist down at his hip by', 10, 80, 1, '%'],
   ['flyAt', 'And thrown up it by', 20, 90, 1, '%'],
   ['reach', 'Of each zip, catching it again takes the last', 10, 70, 1, '%'],
   ['heave', 'Each yank throws him ahead by', 0, 1, 0.01, 'm'],
@@ -1038,8 +1039,9 @@ function wholeSwing(dt) {
     onWeb(web)(ent, -Math.cos((seqT - 0.6) / 1.6 * Math.PI), side); ent.web.swingTime = seqT - 0.6;
     if (move.surge) {
       // (as the game has it: from the moment the web catches, down the arc while it's being taken in)
-      const C = HERO_MOVES.surge, t = seqT - 0.65, count = 2, at = t / C.beat;
-      Object.assign(ent.web, { surge: at >= 0 && at < count ? at : -1, surgeCount: count, surgeTake: C.each, surgeTail: Math.max(0, at) * C.each, surgeShare: Math.max(0, Math.min(1, t / C.ease, 1 - (t - count * C.beat) / C.ease)) });
+      const C = HERO_MOVES.surge, t = seqT - 0.65, count = 2, wind = C.coilAt * C.beat / SURGE_WIND, late = wind - C.coilAt * C.beat;
+      const at = t < wind ? t / C.beat * SURGE_WIND : (t - late) / C.beat;
+      Object.assign(ent.web, { surge: at >= 0 && at < count ? at : -1, surgeCount: count, surgeTake: C.each, surgeTail: Math.max(0, at) * C.each, surgeShare: Math.max(0, Math.min(1, t / C.ease, 1 - (t - late - count * C.beat) / C.ease)) });
     }
   }
   if (seqT >= fired && seqT < 2.2) ent.web.shotTime = seqT - fired;
