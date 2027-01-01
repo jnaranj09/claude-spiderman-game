@@ -4179,17 +4179,21 @@ const HERO_MOVES = {
       hipL: [-1.7, 0, 0.35], knL: [2.2, 0, 0], ftL: [0.5, 0, 0], hipR: [-1.5, 0, -0.3], knR: [2.2, 0, 0], ftR: [0.5, 0, 0] },
     trickKickOut: { spine: [0.05, 0.35, -0.35], neck: [0, -0.2, 0.2], shL: [0.55, 0, 0.7], elL: [-0.4, 0, 0], shR: [-0.9, 0, -0.9], elR: [-1.2, 0, 0],
       hipL: [-0.45, 0, 1.45], knL: [0, 0, 0], ftL: [0.2, 0, 0], hipR: [-1.55, 0, -0.35], knR: [2.35, 0, 0], ftR: [0.6, 0, 0] },
-    // Keeping his balance, crouched in the air: both knees up and wide, hunched forward, arms spread. Three moments of
-    // his arms rolling forwards, each round a small circle about where the first has it, one arm up as the other's down
-    // (see flailPose), from curled up tightest to his knees coming down a little,
-    // his chest turning with his arms and his head staying on where he's going; and, coming out of it, opening on from
-    // there: arms still spread, knees still bent and wide
-    trickFlailA: { spine: [0.5934, -0.4363, 0.05], neck: [-0.3316, 0.4363, -0.1222], shL: [0.2855, 0.4161, 1.7063], elL: [-0.9425, 0, 0], shR: [-2.8233, 3.0076, 1.1913], elR: [-0.5, 0, 0],
-      hipL: [-1.85, 0, 0.55], knL: [2.05, 0, 0], ftL: [0.45, 0, 0], hipR: [-2.2864, 0, -1.0647], knR: [2, 0, 0], ftR: [0.65, 0, 0], lean: [0.2443, -0.1047, 0] },
-    trickFlailB: { spine: [0.2618, -0.1396, 0], neck: [-0.03, -0.04, 0], shL: [0.4636, -0.063, 2.145], elL: [-0.6, 0, 0], shR: [0.2915, -0.2073, -1.3488], elR: [-0.85, 0, 0],
-      hipL: [-1.7104, 0, 0.55], knL: [2.05, 0, 0], ftL: [0.45, 0, 0], hipR: [-2.0246, 0, -0.8378], knR: [2, 0, 0], ftR: [0.65, 0, 0], lean: [0.4712, 0, 0] },
-    trickFlailC: { spine: [0.2793, -0.05, -0.04], neck: [-0.01, 0.04, 0.1047], shL: [0.2853, -0.2206, 1.4347], elL: [-0.65, 0, 0], shR: [0.0284, -0.4948, -2.0608], elR: [-0.8, 0, 0],
-      hipL: [-0.9948, 0, 0.55], knL: [2.05, 0, 0], ftL: [0.45, 0, 0], hipR: [-1.3788, 0, -1.0647], knR: [2, 0, 0], ftR: [0.65, 0, 0], lean: [0.4712, 0, 0] },
+    // Keeping his balance, crouched in the air: both knees wide, shins tucked back under him, rolling his arms forwards like
+    // a swimmer's crawl (see flailPose). Five moments of half a turn of it, from Jose's five pictures: his right arm out high
+    // ahead and his left low behind him; the left one comes up behind him, elbow first, his chest turning that way with it;
+    // goes over, as the right comes down in front of him; and is out high, the right one low. His knees come up as it goes.
+    // The other half is the same with his arms changed over. And, coming out of it, he opens on from there
+    trickRollA: { spine: [0.1, 0.2, 0.02], neck: [-0.1, -0.15, 0], shL: [0.3143, 0.0713, 0.755], elL: [-0.7868, 0, 0], shR: [-0.6387, 0.4577, -1.6524], elR: [-0.287, 0, 0],
+      hipL: [-0.4057, 0.0796, 0.368], knL: [2.0006, 0, 0], ftL: [0.5, 0, 0], hipR: [0.24, -0.2884, -0.1038], knR: [1.8499, 0, 0], ftR: [0.5, 0, 0], lean: [0.3, 0, 0] },
+    trickRollB: { spine: [0.13, 0.5, 0.1], neck: [-0.1, -0.42, -0.08], shL: [0.3408, 0.3071, 1.4284], elL: [-1.2163, 0, 0], shR: [-0.0958, 0.539, -1.7029], elR: [-0.266, 0, 0],
+      hipL: [-0.7095, -0.0248, 0.4764], knL: [2.1751, 0, 0], ftL: [0.5, 0, 0], hipR: [0.0773, -0.3112, -0.1267], knR: [1.9216, 0, 0], ftR: [0.5, 0, 0], lean: [0.3, 0, 0] },
+    trickRollC: { spine: [0.18, 0.52, 0.2], neck: [-0.12, -0.45, -0.15], shL: [0.1246, 0.1114, 1.7065], elL: [-0.7879, 0, 0], shR: [-0.1279, 0.4467, -1.1545], elR: [-1.0812, 0, 0],
+      hipL: [-1.1309, -0.0106, 0.5014], knL: [2.141, 0, 0], ftL: [0.5, 0, 0], hipR: [-0.3014, -0.3506, -0.192], knR: [2.2497, 0, 0], ftR: [0.5, 0, 0], lean: [0.3, 0, 0] },
+    trickRollD: { spine: [0.24, 0.12, 0.15], neck: [-0.2, -0.1, -0.1], shL: [0.0389, -0.1124, 1.9721], elL: [-0.2158, 0, 0], shR: [0.7454, 0.6314, -1.3572], elR: [-0.7133, 0, 0],
+      hipL: [-1.2643, -0.1049, 0.4836], knL: [2.2304, 0, 0], ftL: [0.5, 0, 0], hipR: [-0.9024, -0.3749, -0.4236], knR: [2.5409, 0, 0], ftR: [0.5, 0, 0], lean: [0.34, 0, 0] },
+    trickRollE: { spine: [0.3, -0.05, 0.25], neck: [-0.25, 0.05, -0.12], shL: [-0.4688, -0.2157, 1.8149], elL: [-0.1787, 0, 0], shR: [0.4297, 0.642, -1.3355], elR: [-0.3386, 0, 0],
+      hipL: [-1.2833, -0.1676, 0.4409], knL: [2.2636, 0, 0], ftL: [0.5, 0, 0], hipR: [-1.1222, -0.3639, -0.6691], knR: [2.5516, 0, 0], ftR: [0.5, 0, 0], lean: [0.38, 0, 0] },
     trickFlailOut: { spine: [0.06, 0, 0], neck: [0, 0, 0], shL: [0.08, 0.05, 1.6], elL: [-0.65, 0, 0], shR: [-0.05, -0.1, -1.55], elR: [-0.6, 0, 0],
       hipL: [-0.85, 0, 0.55], knL: [1.8, 0, 0], ftL: [0.5, 0, 0], hipR: [-1.2, 0, -0.85], knR: [1.85, 0, 0], ftR: [0.65, 0, 0], lean: [0.04, 0, 0] },
     // Gliding: arms spread wide and a little forward, stretching the wings to his sides, legs apart and straight
@@ -4554,48 +4558,73 @@ function trickPose(t, ent) {
   into(_shape, keys[i + 1][1]);
   mixPose(t, _shape, smoothstep01((u - keys[i][0]) / (keys[i + 1][0] - keys[i][0])));
 }
-// Falling with nothing to hold on to: crouched in the air, he keeps his balance with his arms, rolling them forwards. He
-// goes round smoothly through three poses, each a moment of all of him, not quite evenly and starting anywhere, so no
-// two falls are quite the same (just once through them, where the editor shows them one by one: no seed)
+// Falling with nothing to hold on to: crouched in the air, he keeps his balance with his arms, rolling them forwards, one
+// up as the other's down. His five poses are moments of half a turn; the other half is their mirror image as far as his
+// arms, chest and head go, so each arm does what the other did. His legs aren't changed over (he'd be pedalling): his
+// knees come up through the five and sink back the way they came. When each pose comes is as far apart as the pictures
+// they're from were taken, 1 being from the first to the last. He goes round starting anywhere and not quite evenly, so no
+// two falls are quite the same (just once through the five, where the editor shows them one by one: no seed)
 const FLAIL_PACE = 0.85; // turns a second
-const FLAIL_POSES = ['trickFlailA', 'trickFlailB', 'trickFlailC'];
-const FLAIL_SHOWN = [0.35, 0.5, 0.65]; // (of the way through the trick: where the editor has each)
-const _flail = FLAIL_POSES.map(() => Object.fromEntries(JOINTS.map((name) => [name, { x: 0, y: 0, z: 0 }])));
+const FLAIL_POSES = ['trickRollA', 'trickRollB', 'trickRollC', 'trickRollD', 'trickRollE'];
+const FLAIL_AT = [0, 0.22, 0.54, 0.87, 1], FLAIL_HALF = 1.2, FLAIL_ROUND = 2 * FLAIL_HALF;
+const FLAIL_SHOWN = FLAIL_AT.map((at) => 0.3 + 0.4 * at); // (of the way through the trick: where the editor has each)
+// [when, which pose, changed over]
+const FLAIL_ARMS = [...FLAIL_AT.map((at, k) => [at, k, 0]), ...FLAIL_AT.map((at, k) => [at + FLAIL_HALF, k, 1])];
+const FLAIL_LEGS = [...FLAIL_AT.map((at, k) => [at, k, 0]), [1.35, 3, 0], [1.7, 2, 0], [2.05, 1, 0]];
+const _flail = [0, 1].map(() => FLAIL_POSES.map(() => Object.fromEntries(JOINTS.map((name) => [name, { x: 0, y: 0, z: 0 }]))));
 const _flailTurn = () => ({ x: 0, y: 0, z: 0, w: 1, set(x, y, z, w) { this.x = x; this.y = y; this.z = z; this.w = w; return this; } });
-const _flailMix = _flailTurn(), _flailQ = FLAIL_POSES.map(_flailTurn);
+const _flailMix = _flailTurn(), _flailQ = _flailTurn();
+const _flailBy = { arms: [0, 1, 2, 3].map(() => ({ pose: null, share: 0 })), legs: [0, 1, 2, 3].map(() => ({ pose: null, share: 0 })) };
+// A smooth curve round through `keys`: the four of them about `at`, and how much of each
+function flailShares(out, keys, at) {
+  const n = keys.length, when = (i) => keys[((i % n) + n) % n][0] + Math.floor(i / n) * FLAIL_ROUND;
+  at -= Math.floor(at / FLAIL_ROUND) * FLAIL_ROUND;
+  let i = n - 1;
+  while (i > 0 && keys[i][0] > at) i--;
+  const a = when(i - 1), b = when(i), c = when(i + 1), d = when(i + 2), h = c - b, x = (at - b) / h, x2 = x * x, x3 = x2 * x;
+  const from = (x3 - 2 * x2 + x) * h / (c - a), to = (x3 - x2) * h / (d - b);
+  const share = [-from, 2 * x3 - 3 * x2 + 1 - to, 3 * x2 - 2 * x3 + from, to];
+  for (let k = 0; k < 4; k++) {
+    const [, pose, over] = keys[(i - 1 + k + n) % n];
+    out[k].pose = _flail[over][pose];
+    out[k].share = share[k];
+  }
+  return out;
+}
 function flailPose(out, ent) {
   const seed = ent.trickSeed, time = ent.flip * ent.trickTime;
-  FLAIL_POSES.forEach((name, k) => {
-    for (const joint of JOINTS) setPose(_flail[k], joint, 0, 0, 0);
-    addPose(_flail[k], HERO_MOVES.poses[name], 1, ent.trickSide);
-  });
-  let round, reach = 1;
-  if (seed === null) round = (ent.flip - FLAIL_SHOWN[0]) / 0.45;
+  for (let over = 0; over < 2; over++) {
+    FLAIL_POSES.forEach((name, k) => {
+      for (const joint of JOINTS) setPose(_flail[over][k], joint, 0, 0, 0);
+      addPose(_flail[over][k], HERO_MOVES.poses[name], 1, over ? -ent.trickSide : ent.trickSide);
+    });
+  }
+  let at;
+  if (seed === null) at = (ent.flip - FLAIL_SHOWN[0]) / 0.4;
   else {
     const chance = (i) => { const v = Math.sin((seed + i * 0.71) * 78.233 + 1.7) * 43758.5453; return v - Math.floor(v); };
-    round = chance(1) + FLAIL_PACE * (0.92 + 0.16 * chance(0)) * time + 0.03 * Math.sin((time * 0.8 + chance(3)) * TURN);
-    reach = 1 + 0.08 * Math.sin((time * 0.6 + chance(5)) * TURN);
+    at = FLAIL_ROUND * (chance(1) + FLAIL_PACE * (0.92 + 0.16 * chance(0)) * time + 0.02 * Math.sin((time * 0.8 + chance(3)) * TURN));
   }
-  const share = [0, 1, 2].map((k) => (1 + 2 * reach * Math.cos((round - k / 3) * TURN)) / 3);
+  const arms = flailShares(_flailBy.arms, FLAIL_ARMS, at), legs = flailShares(_flailBy.legs, FLAIL_LEGS, at);
   for (const joint of JOINTS) {
     const j = out[joint];
     if (joint === 'shL' || joint === 'shR') {
-      // (a shoulder's angles can say the same turn in quite different numbers, so the turns themselves are mixed)
+      // (a shoulder's angles can say the same turn in quite different numbers, so the turns themselves are mixed, each
+      // the short way from the one before: right round, they come back as the same turn the other way about)
       const q = _flailMix.set(0, 0, 0, 0);
-      let first = null;
-      for (let k = 0; k < 3; k++) {
-        const a = quatOfAngles(_flailQ[k], _flail[k][joint]);
-        first ||= a;
-        const w = share[k] * (a.x * first.x + a.y * first.y + a.z * first.z + a.w * first.w < 0 ? -1 : 1);
-        q.set(q.x + a.x * w, q.y + a.y * w, q.z + a.z * w, q.w + a.w * w);
+      let px = 0, py = 0, pz = 0, pw = 0;
+      for (const { pose, share } of arms) {
+        const a = quatOfAngles(_flailQ, pose[joint]), way = a.x * px + a.y * py + a.z * pz + a.w * pw < 0 ? -1 : 1;
+        px = a.x * way; py = a.y * way; pz = a.z * way; pw = a.w * way;
+        q.set(q.x + px * share, q.y + py * share, q.z + pz * share, q.w + pw * share);
       }
       const size = 1 / Math.hypot(q.x, q.y, q.z, q.w);
       anglesOfQuat(j, q.set(q.x * size, q.y * size, q.z * size, q.w * size));
       continue;
     }
-    for (let k = 0; k < 3; k++) {
-      const from = _flail[k][joint];
-      j.x += from.x * share[k]; j.y += from.y * share[k]; j.z += from.z * share[k];
+    for (const { pose, share } of joint === 'lean' || isLegJoint(joint) ? legs : arms) {
+      const from = pose[joint];
+      j.x += from.x * share; j.y += from.y * share; j.z += from.z * share;
     }
   }
   // (a knee or an elbow only bends the one way)
@@ -7232,7 +7261,7 @@ export {
   softReach, holdPath, holdSway, holdSpan, handLean,
   wallFace,
   cadence, angleDiff, elbowRoll, handLine, turnArm, keepElbows, hardTurn, turnBend, surgeAt, surgeIn, surgePose, surgeWhen, SURGE_POSES, SURGE_WIND, SURGE_LATE, stillFlying,
-  HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, GROUND_JUMP, SETTLE_DOWN, changeGait, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, wallZipLift, SLING_DRAW, TRICKS, FLAIL_SHOWN, flailPose, gaitPose, feelLoad, feelWeb, moveBody, supple, passedOn, heldOn, tugRate,
+  HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, GROUND_JUMP, SETTLE_DOWN, changeGait, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, wallZipLift, SLING_DRAW, TRICKS, FLAIL_POSES, FLAIL_SHOWN, flailPose, gaitPose, feelLoad, feelWeb, moveBody, supple, passedOn, heldOn, tugRate,
   createSpiderManEntity, createSpiderManState, changeSpiderMan, updateSpiderMan, updateSpiderManVisuals, resetSpiderMan,
   perchOnRooftop, clipCameraToBuildings, findAnchor, rayBox, footprintContains
 };

@@ -2506,7 +2506,7 @@ test('after a trick he goes without for a flight or two, longer before the same 
   }
 });
 
-test('caught with nothing to hold on to, he rolls his arms forwards round where the first pose has them, and opens out from there', () => {
+test('caught with nothing to hold on to, he rolls his arms forwards, each doing what the other did half a turn before', () => {
   const at = (ent) => {
     const out = Object.fromEntries(spider.HERO_JOINTS.map((name) => [name, { x: 0, y: 0, z: 0 }]));
     spider.flailPose(out, { trickSide: 1, trickTime: spider.TRICKS.flail.time, ...ent });
@@ -2518,29 +2518,38 @@ test('caught with nothing to hold on to, he rolls his arms forwards round where 
     return [u[0], u[1] * Math.cos(x) - u[2] * Math.sin(x), u[1] * Math.sin(x) + u[2] * Math.cos(x)];
   };
   const angle = (a, b) => Math.acos(Math.min(1, a.reduce((sum, v, i) => sum + v * b[i], 0)));
-  // (the editor's three are the poses themselves)
+  const names = spider.FLAIL_POSES, P = spider.HERO_MOVES.poses;
+  // (the editor's five are the poses themselves)
+  assert.equal(names.length, 5);
   assert.equal(spider.TRICKS.flail.pose.at(-1)[1], 'trickFlailOut');
   spider.FLAIL_SHOWN.forEach((flip, k) => {
-    const pose = spider.HERO_MOVES.poses[['trickFlailA', 'trickFlailB', 'trickFlailC'][k]], out = at({ flip, trickSeed: null });
+    const pose = P[names[k]], out = at({ flip, trickSeed: null });
+    assert.ok(flip > 0.22 && flip < 0.78, 'while he is rolling them');
     for (const name of ['shL', 'shR']) {
       const [x, y, z] = pose[name];
       assert.ok(angle(arm(out[name]), arm({ x, y, z })) < 0.01, `${name} in pose ${k}`);
     }
-    for (const name of ['lean', 'hipL', 'hipR', 'elL']) assert.ok(Math.abs(out[name].x - pose[name][0]) < 1e-6, name);
+    for (const name of ['lean', 'hipL', 'hipR', 'elL', 'spine']) assert.ok(Math.abs(out[name].x - pose[name][0]) < 1e-6, name);
   });
   for (const trickSeed of [0.12, 0.45, 0.83]) {
+    // (longer than he ever does it, to have whole turns of it)
     const outs = [];
-    for (let flip = 0.1; flip < 0.95; flip += 0.01) outs.push(at({ flip, trickSeed }));
+    for (let flip = 0; flip < 3; flip += 0.01) outs.push(at({ flip, trickSeed }));
+    const ways = { shL: outs.map((out) => arm(out.shL)), shR: outs.map((out) => arm(out.shR)) };
     for (const name of ['shL', 'shR']) {
-      const arms = outs.map((out) => arm(out[name])), first = spider.HERO_MOVES.poses.trickFlailA[name];
-      const off = arms.map((a) => angle(a, arm({ x: first[0], y: first[1], z: first[2] })));
-      assert.ok(Math.max(...off) > 0.5 && Math.max(...off) < 1.1, `${name} up to ${Math.max(...off)} away`);
-      assert.ok(Math.min(...off) < 0.12, `${name} comes by the first pose`);
-      for (let i = 1; i < arms.length; i++) assert.ok(angle(arms[i], arms[i - 1]) < 0.12, `${name} never jumps`);
+      const arms = ways[name], flip = ([x, y, z]) => [-x, y, z];
+      for (let i = 1; i < arms.length; i++) assert.ok(angle(arms[i], arms[i - 1]) < 0.2, `${name} never jumps`);
+      for (const pose of names) {
+        const [[x, y, z], [x2, y2, z2]] = [P[pose][name], P[pose][name === 'shL' ? 'shR' : 'shL']];
+        for (const to of [arm({ x, y, z }), flip(arm({ x: x2, y: y2, z: z2 }))]) assert.ok(Math.min(...arms.map((a) => angle(a, to))) < 0.15, `${name} comes by ${pose} and the other arm's`);
+      }
+      // forwards: up behind him, down in front
+      const ahead = (rising) => { const zs = arms.slice(1).map((a, i) => [a[1] - arms[i][1], a[2]]).filter(([dy]) => (rising ? dy > 0.02 : dy < -0.02)).map(([, z]) => z); return zs.reduce((sum, z) => sum + z, 0) / zs.length; };
+      assert.ok(ahead(false) > ahead(true) + 0.3, `${name} rolls forwards`);
     }
-    // (the rest of him stays about where the three poses have it)
+    // (the rest of him stays about where the poses have it)
     for (const name of ['lean', 'hipL', 'hipR', 'knL', 'knR']) {
-      const xs = outs.map((out) => out[name].x), set = ['A', 'B', 'C'].map((k) => spider.HERO_MOVES.poses[`trickFlail${k}`][name][0]);
+      const xs = outs.map((out) => out[name].x), set = names.map((pose) => P[pose][name][0]);
       const slack = 0.02 + 0.3 * (Math.max(...set) - Math.min(...set));
       assert.ok(Math.max(...xs) < Math.max(...set) + slack && Math.min(...xs) > Math.min(...set) - slack, `${name} stays`);
     }
@@ -2548,22 +2557,20 @@ test('caught with nothing to hold on to, he rolls his arms forwards round where 
 });
 
 test('every joint of the arm-rolling poses is his to set, the lean from the hips and the turn of his whole body too', () => {
-  const poses = ['trickFlailA', 'trickFlailB', 'trickFlailC'].map((name) => spider.HERO_MOVES.poses[name]);
-  const shown = (trickSeed) => {
+  const poses = spider.FLAIL_POSES.map((name) => spider.HERO_MOVES.poses[name]);
+  const shown = () => {
     const out = Object.fromEntries(spider.HERO_JOINTS.map((name) => [name, { x: 0, y: 0, z: 0 }]));
-    spider.flailPose(out, { trickSeed, trickSide: 1, flip: 0.5, trickTime: spider.TRICKS.flail.time });
+    spider.flailPose(out, { trickSeed: null, trickSide: 1, flip: 0.5, trickTime: spider.TRICKS.flail.time });
     return out;
   };
-  for (const seed of [null, 0.45]) {
-    for (const joint of spider.HERO_JOINTS) {
-      const before = shown(seed), kept = poses.map((pose) => pose[joint]);
-      poses.forEach((pose, k) => { pose[joint] = kept[k].map((v) => v + 0.3); });
-      const after = shown(seed);
-      poses.forEach((pose, k) => { pose[joint] = kept[k]; });
-      if (joint.startsWith('sh')) { assert.ok(Math.abs(after[joint].x - before[joint].x) > 0.1, joint); continue; }
-      for (const axis of ['y', 'z']) assert.ok(Math.abs(after[joint][axis] - before[joint][axis] - 0.3) < 1e-6, `${joint} ${axis}`);
-      if (!/^(el|kn)/.test(joint)) assert.ok(Math.abs(after[joint].x - before[joint].x - 0.3) < 1e-6, `${joint} x`);
-    }
+  for (const joint of spider.HERO_JOINTS) {
+    const before = shown(), kept = poses.map((pose) => pose[joint]);
+    poses.forEach((pose, k) => { pose[joint] = kept[k].map((v) => v + 0.3); });
+    const after = shown();
+    poses.forEach((pose, k) => { pose[joint] = kept[k]; });
+    if (joint.startsWith('sh')) { assert.ok(['x', 'y', 'z'].some((axis) => Math.abs(after[joint][axis] - before[joint][axis]) > 0.1), joint); continue; }
+    for (const axis of ['y', 'z']) assert.ok(Math.abs(after[joint][axis] - before[joint][axis] - 0.3) < 1e-6, `${joint} ${axis}`);
+    if (!/^(el|kn)/.test(joint)) assert.ok(Math.abs(after[joint].x - before[joint].x - 0.3) < 1e-6, `${joint} x`);
   }
 });
 
