@@ -4184,7 +4184,7 @@ const HERO_MOVES = {
       hipL: [-0.4887, 0.0524, 0.6458], knL: [1.9373, 0, 0], ftL: [0.6, 0, 0], hipR: [-0.1047, -0.3316, -0.4887], knR: [0.9, 0, 0], ftR: [0.6, 0, 0], lean: [0.2269, 0, 0] },
     // ...and what the zip ends in, the web hauled in past his hip: that arm drawn back along his side, the other
     // thrown forward, chest through and legs trailing
-    zipPull: { spine: [0.8552, -0.35, -0.3491], neck: [-1.0647, -0.0175, 0.384], shL: [-0.7679, 0, -0.0698], elL: [-0.0175, 0, 0], shR: [0.1222, 0.1745, -1.2043], elR: [-0.5411, 0, 0],
+    zipPull: { spine: [0.8552, -0.35, -0.3491], neck: [-1.0647, -0.0175, 0.384], shL: [-0.7679, 0, 0.3142], elL: [-0.0175, 0, 0], shR: [0.1222, 0.1745, -1.2043], elR: [-0.5411, 0, 0],
       hipL: [-2.618, 0, 1.4137], knL: [1.9548, 0, 0], ftL: [0.7, 0, 0], hipR: [-2.1118, 0, -0.6807], knR: [2.2166, 0, 0], ftR: [0.7, 0, 0], lean: [0.1396, 0, 0] },
     // The shapes of the tricks between webs (see TRICKS). Letting go of a web, which they all go through: the web hand
     // still up where it was, the other coming up to it, his hips and long legs swung on ahead of him
@@ -4305,8 +4305,9 @@ const HERO_MOVES = {
   // along the zip, 0 its start and 1 its end; kickSpan, flowSpan: over how much of it), and the whole figure tips
   // forward from leanStart to leanEnd (rad; 1.57 would be flat out) with his arms, chest and head. `snap` is how
   // fast his joints follow through it (1/s), whatever the feel's own is, and webUntil how far through the zip he
-  // lets the web go (the strand is seen until then)
-  zip: { time: 0.8, kickAt: 0.3, kickSpan: 0.3, flowAt: 0.4, flowSpan: 0.5, leanStart: 0.7156, leanEnd: 0.2269, snap: 17, webUntil: 0.69 },
+  // lets the web go (the strand is seen until then). `bend` is how far the elbow of the arm he pulls with is bent halfway from the
+  // one pose to the other (rad; 0: a straight arm, see bendZipArm)
+  zip: { time: 0.8, kickAt: 0.3, kickSpan: 0.3, flowAt: 0.4, flowSpan: 0.5, leanStart: 0.7156, leanEnd: 0.2269, snap: 17, webUntil: 0.69, bend: 0.1833 },
   // The feel of it: how fast his joints follow their poses (1/s; on a web, gentler for his arms, chest and head and
   // quicker for his legs, so that a kick stays a kick) and how much they overshoot and settle (damping 1: none), how
   // hard he leans into turns in the air, how far his head leads a turn, and how long he points his arm at the stick
@@ -4730,6 +4731,15 @@ function zipAlong(ent, part) {
   const u = Math.min(1, ent.zip.anim / Math.max(Z.time, 0.05));
   return smoothstep01((u - Z[`${part}At`]) / Math.max(Z[`${part}Span`], 0.02) + 0.5);
 }
+// The elbow of the arm he pulls with, in between the two: bent by HERO_MOVES.zip.bend halfway from the one to the other, and as
+// they have it at either end. Set to less than they'd have it there by themselves, it's that much straighter from as soon as the web's
+// caught: with none, his arm's straight all through the pull
+const ZIP_STRAIGHT = 0.12;       // s: by when it is
+function bendZipArm(t, side, flow, time) {
+  const P = HERO_MOVES.poses, el = t[side > 0 ? 'elL' : 'elR'], bend = HERO_MOVES.zip.bend, own = -(P.zip.elL[0] + P.zipPull.elL[0]) / 2;
+  if (bend > own) el.x -= (bend - own) * Math.sin(Math.PI * flow) ** 2;
+  else if (own > 0) el.x *= 1 - (1 - Math.max(0, bend) / own) * smoothstep01(time / ZIP_STRAIGHT) * (1 - smoothstep01(2 * flow - 1));
+}
 
 function targetPose(ent, t) {
   // (going into a trick: the pose he has been making for till now, which is where it begins)
@@ -4821,6 +4831,7 @@ function targetPose(ent, t) {
     const kick = zipAlong(ent, 'kick'), flow = zipAlong(ent, 'flow');
     addPoseParts(t, P.zip, 1 - kick, 1 - flow, s);
     addPoseParts(t, P.zipPull, kick, flow, s);
+    bendZipArm(t, s, flow, ent.zip.anim);
   } else if (web.phase !== 'none' || ent.state === 'swing') {
     // One arm up the web; the rest by how he rides this one (web.style), and by where on the arc he is. The poses
     // are mirrored for the hand the web is in
@@ -7116,6 +7127,8 @@ function updateSpiderManVisuals(ent, dt, active) {
       speed.y += ((want.y - cur.y) * stiff * stiff - speed.y * damp) * h;
       speed.z += ((want.z - cur.z) * stiff * stiff - speed.z * damp) * h;
       cur.x += speed.x * h; cur.y += speed.y * h; cur.z += speed.z * h;
+      // (straightening again after the pull of a zip, an elbow stops at straight: it doesn't swing on through and bend backwards)
+      if (zipSnap && (name === 'elL' || name === 'elR') && cur.x > 0) { cur.x = 0; speed.x = Math.min(0, speed.x); }
     }
   }
 
@@ -7345,7 +7358,7 @@ function updateSpiderManVisuals(ent, dt, active) {
 export {
   softReach, holdPath, holdSway, holdSpan, handLean,
   wallFace,
-  cadence, angleDiff, elbowRoll, handLine, turnArm, keepElbows, hardTurn, turnBend, surgeAt, surgeIn, surgePose, surgeWhen, SURGE_POSES, SURGE_WIND, SURGE_LATE, stillFlying,
+  cadence, angleDiff, elbowRoll, handLine, turnArm, keepElbows, hardTurn, turnBend, surgeAt, surgeIn, surgePose, surgeWhen, SURGE_POSES, SURGE_WIND, SURGE_LATE, bendZipArm, stillFlying,
   HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, GROUND_JUMP, SETTLE_DOWN, changeGait, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, wallZipLift, SLING_DRAW, TRICKS, FLAIL_POSES, FLAIL_SHOWN, flailPose, gaitPose, feelLoad, feelWeb, moveBody, supple, passedOn, heldOn, tugRate,
   createSpiderManEntity, createSpiderManState, changeSpiderMan, updateSpiderMan, updateSpiderManVisuals, resetSpiderMan,
   perchOnRooftop, clipCameraToBuildings, findAnchor, rayBox, footprintContains

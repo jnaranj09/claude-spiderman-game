@@ -480,7 +480,8 @@ with what hung from it drawn up after it (`freeWeb`). No physics library: only t
 dozen points while there's something loose, and nothing otherwise.
 
 There's also rooftop landings, tricks between webs, a zip that goes from a reaching pose to a hauled-through one (two
-poses with their own timing and a tip of the whole figure, `HERO_MOVES.zip`; no spin), a camera that orbits around him and won't pass
+poses with their own timing and a tip of the whole figure, `HERO_MOVES.zip`; no spin; how far the elbow of the arm he pulls with bends on the way from the one to the other is
+`zip.bend`, 0 for an arm that stays straight, as the two poses say nothing of what's between them), a camera that orbits around him and won't pass
 through buildings, a speed-based field-of-view kick, and a synthesized *thwip*.
 
 Add `?debug` to the URL to expose the simulation as `window.spiderDebug` (the play tests use it).

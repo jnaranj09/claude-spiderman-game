@@ -2117,6 +2117,28 @@ test('a zip is seen through for as long as the moves give it, with no spin, and 
   assert.equal(spider.HERO_MOVES.zip.time, before.zip.time);
 });
 
+test('the arm he zips with bends as far as it is set to, halfway through the pull, and not at all set to none', () => {
+  const Z = turning.HERO_MOVES.zip, P = turning.HERO_MOVES.poses, kept = Z.bend, deg = 180 / Math.PI;
+  // (what the two poses would have it at by themselves, by how far he is from the one to the other)
+  const arm = (bend, flow, time = 0.3, side = 1) => {
+    Z.bend = bend;
+    const t = { elL: { x: 0 }, elR: { x: 0 } }, own = side > 0 ? t.elL : t.elR;
+    own.x = P.zip.elL[0] * (1 - flow) + P.zipPull.elL[0] * flow;
+    turning.bendZipArm(t, side, flow, time);
+    assert.equal((side > 0 ? t.elR : t.elL).x, 0, 'the other arm is left alone');
+    return -own.x * deg;
+  };
+  const near = (a, b, why) => assert.ok(Math.abs(a - b) < 0.1, `${why}: ${a.toFixed(1)}, not ${b.toFixed(1)}`);
+  for (const side of [1, -1]) {
+    for (const bend of [30, 60, 110]) near(arm(bend / deg, 0.5, 0.3, side), bend, 'halfway');
+    for (const flow of [0, 0.25, 0.5]) near(arm(0, flow, 0.3, side), 0, 'straight');
+    near(arm(1.5, 0, 0.3, side), -P.zip.elL[0] * deg, 'reaching, as its pose has it');
+    near(arm(0, 0, 0, side), -P.zip.elL[0] * deg, 'and so set straight, as he fires');
+    near(arm(1.5, 1, 0.3, side), -P.zipPull.elL[0] * deg, 'hauled through, as its pose has it');
+  }
+  Z.bend = kept;
+});
+
 test('two zips are never from the same hand, whichever button is tapped and whatever is thrown in between', () => {
   const controllers = world(avenue(140));
   const ent = spiderEntity(0, 60, 0);
