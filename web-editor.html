@@ -321,7 +321,7 @@ const spot = { at: new THREE.Vector3(15, 26, 6), normal: new THREE.Vector3(-1, 0
 function begin() {
   time = 0;
   const hand = play === 'hand';
-  ent.mesh.visible = ent.webs.group.visible = !hand; own.group.visible = hand;
+  ent.model.mesh.visible = ent.model.outline.visible = ent.webs.group.visible = !hand; own.group.visible = hand;
   if (hand) { own.start(); return; }
   const P = PLAYS[play];
   resetSpiderMan(ent);

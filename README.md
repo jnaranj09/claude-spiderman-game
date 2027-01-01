@@ -215,8 +215,11 @@ normal, so the white strand ends exactly on the wall.
 **The web is one thin line** (`js/web-line.js`), drawn after a picture: near the wall it opens into a cone of spider
 web, straight threads joined all the way round by curved ones. Two finer threads wind
 close against it and tiny knots of silk sit along them, so that it reads as web and not as a wire; further off than that they
-make it look unattached, and as thick as the line itself they read as a rope. They're only drawn near him. It's as thin as a
-thread up close and never less than a share of a screen pixel far away (`WEB.far`; under about 0.5, its finest threads start to break up into dots). The ends of
+make it look unattached, and as thick as the line itself they read as a rope. They're only drawn near him. The further off it is,
+the thinner it's drawn: how wide it is on the screen is set at 5, 15, 35 and 70 m (`at5` to `at70`, `webWidth`) and goes over evenly
+between them, never wider further off. (With one least width for everything, as it was, the whole web came out about equally wide, and
+as all else gets smaller with distance it seemed to get thicker.) What's finer than a pixel is drawn a pixel wide and that much fainter instead, or it
+would break up into dots. The ends of
 the fan stay where they stuck while he swings under them, and the strand pulls on the point where it opens. A small round web
 sits where it struck, and the cone, about half as wide, holds on within it, all the way round but unevenly, no two of its threads as far out or as far
 apart (`CONE`, `fanEnds`). (Ending each on the end of one of the round web's own looked made by a machine; a flat slice, as it was at

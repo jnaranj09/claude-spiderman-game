@@ -408,6 +408,7 @@ function buildStrand(geometry = lineGeometry()) {
   _strandMaterial ||= lineMaterial();
   const mesh = new THREE.Mesh(geometry, _strandMaterial);
   mesh.frustumCulled = false;
+  mesh.renderOrder = 997; // (seen through, as thin as it is far off: drawn over what's behind it)
   return mesh;
 }
 

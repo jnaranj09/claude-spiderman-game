@@ -33,12 +33,12 @@ class BufferGeometry {
   setDrawRange() {}
   dispose() {}
 }
-const webStyle = new Function(readFileSync(new URL('../js/web-style.js', import.meta.url), 'utf8').replace(/^export .*$/m, 'return { WEB, WEB_DEFAULT, setWebStyle };'));
-const { WEB, WEB_DEFAULT, setWebStyle } = webStyle();
+const webStyle = new Function(readFileSync(new URL('../js/web-style.js', import.meta.url), 'utf8').replace(/^export .*$/m, 'return { CLOSER, WEB, WEB_DEFAULT, WEB_STEPS, setWebStyle, webSteps, webWidth };'));
+const { WEB, WEB_DEFAULT, setWebStyle, webSteps, webWidth } = webStyle();
 // (the rules hold for any web; the numbers here are for this one, whatever's been set in the web editor since)
 for (const S of [WEB, WEB_DEFAULT]) Object.assign(S, { coneLong: 2.8, coneWide: 0.24, roundSize: 0.51, frayLong: 0.24, tail: 0.5, knotBig: 1.65, knotEvery: 0.15, woundTurn: 0.42, woundWide: 0.015, detail: 15 });
 const source = readFileSync(new URL('../js/web-line.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
-const { restyleWebs, looseGeometry, lineGeometry, fanGeometry, layLine, layAlong, layWall, heldAt } = new Function('THREE', 'WEB', 'uniform', `${source}\nreturn { restyleWebs, looseGeometry, lineGeometry, fanGeometry, layLine, layAlong, layWall, heldAt };`)({ Vector3, BufferAttribute, BufferGeometry }, WEB, (value) => ({ value }));
+const { restyleWebs, looseGeometry, lineGeometry, fanGeometry, layLine, layAlong, layWall, heldAt } = new Function('THREE', 'WEB', 'webSteps', 'uniform', `${source}\nreturn { restyleWebs, looseGeometry, lineGeometry, fanGeometry, layLine, layAlong, layWall, heldAt };`)({ Vector3, BufferAttribute, BufferGeometry }, WEB, webSteps, (value) => ({ value, onRenderUpdate() { return this; } }));
 
 const EYE = new Vector3(0, 1.2, -5), strand = () => ({ geometry: lineGeometry(), position: new Vector3() });
 // every point of it, where it is in the world
@@ -99,7 +99,6 @@ test('a piece without a fan ends at its end, whatever was drawn with it before',
   layLine(mesh, HAND, STUCK, 2, WALL, EYE);
   layAlong(mesh, (u, out) => out.set(0, 5 - 4 * u, 0), 4, EYE);
   assert.ok(points(mesh).every((p) => p.y > 1 - 1e-6 && p.y < 5 + 1e-6 && Math.abs(p.x) < 0.04), 'and what is wound round it stays close');
-  assert.ok(WEB.thick < 0.006, 'thin');
 });
 
 test('where it struck there is a small round web, and once he lets go the fan lies there with it, both with threads missing', () => {
@@ -175,4 +174,15 @@ test('pulling on it, his fist keeps its place on the web: what is on it near his
   assert.equal(after.length, before.length);
   before.forEach((d, i) => assert.ok(Math.abs(d - after[i]) < 0.01, `${d.toFixed(3)} ${after[i].toFixed(3)}`));
   assert.ok(slid.length !== before.length || slid.some((d, i) => Math.abs(d - before[i]) > 0.02), '(and it would have, counted from the wall)');
+});
+
+test('the further off it is seen, the thinner it is drawn, whatever is set', () => {
+  for (const set of [{}, { at5: 0.5, at15: 2, at35: 0.3, at70: 1.5 }, { at5: 4, at15: 0.1, at35: 3, at70: 2 }]) {
+    setWebStyle({ ...WEB_DEFAULT, ...set });
+    let was = Infinity;
+    for (let d = 0.5; d < 300; d *= 1.05) { const w = webWidth(d); assert.ok(w > 0 && w <= was + 1e-9, `${d.toFixed(1)} m: ${w}`); was = w; }
+  }
+  setWebStyle(WEB_DEFAULT);
+  for (const [d, key] of [[5, 'at5'], [15, 'at15'], [35, 'at35'], [70, 'at70'], [200, 'at70']]) assert.ok(Math.abs(webWidth(d) - WEB[key]) < 1e-9, key);
+  assert.ok(webWidth(7) > 2 * webWidth(45), 'and plainly so: beside him against where it holds on');
 });

@@ -3,8 +3,11 @@
 const WEB = {
   // The line
   color: 0xc9c9c9,   // a light grey: pure white glares against the flat colours
-  thick: 0.0035,     // m: its radius, close up
-  far: 0.5,          // ...and never less than this many of the screen's own pixels, or its finest threads break up into dots far away
+  // How wide it's drawn, in the screen's own points, at each of WEB_STEPS from whoever's looking: thinner the further off, always
+  at5: 1.5,          // 5 m: beside him
+  at15: 1,           // 15 m
+  at35: 0.6,         // 35 m: about where it holds on to a wall
+  at70: 0.35,        // 70 m, and on from there
   woundWide: 0.01,  // m: how far the two finer threads wound round it stray from it
   woundTurn: 0.9,   // m: ...how long half a turn of them is
   woundThick: 0.4,   // ...and how thick they are, of the line
@@ -52,6 +55,19 @@ const WEB = {
   stays: 4           // s: how long that's still there
 };
 const WEB_DEFAULT = { ...WEB };
+// How far off each of those widths is for, in metres; between two of them it goes over evenly. None is ever wider than the one before, whatever
+// is set: a web that's wider further off looks wrong. (A width that stayed the same did, too: all else gets smaller, so it seemed to get thicker.)
+const WEB_STEPS = [5, 15, 35, 70], CLOSER = 4; // (nearer than the first it grows as anything does that comes closer, up to so many times)
+function webSteps() {
+  let most = Infinity;
+  return [WEB.at5, WEB.at15, WEB.at35, WEB.at70].map((w) => (most = Math.min(most, Math.max(0, w))));
+}
+function webWidth(metres) {
+  const W = webSteps(), part = (a, b) => Math.max(0, Math.min(1, Math.log(metres / a) / Math.log(b / a)));
+  let w = W[0] * Math.max(1, Math.min(CLOSER, WEB_STEPS[0] / metres));
+  for (let i = 1; i < W.length; i++) w += (W[i] - w) * part(WEB_STEPS[i - 1], WEB_STEPS[i]);
+  return w;
+}
 const WHOLE = ['frayThreads', 'coneThreads', 'coneRings', 'roundThreads', 'roundTurns'];
 // Takes a saved set (web-editor.html): any part of it; what it leaves out stays as it is
 function setWebStyle(saved) {
@@ -59,4 +75,4 @@ function setWebStyle(saved) {
   return WEB;
 }
 
-export { WEB, WEB_DEFAULT, setWebStyle };
+export { CLOSER, WEB, WEB_DEFAULT, WEB_STEPS, setWebStyle, webSteps, webWidth };

@@ -17,15 +17,17 @@ const WEB_GROUPS = [
     ['backSag', 'Hangs as it springs back', 0, 6, 0.1, 'metres']
   ], note: 'How fast it shoots out changes the game a little too: a slower web catches him later.' },
   { id: 'line', title: 'The line', colours: [['color', 'Colour']], rows: [
-    ['thick', 'Thickness, close up', 0.001, 0.02, 0.0005, 'mm'],
-    ['far', 'Thickness, far away', 0.3, 2.5, 0.05, 'pixels'],
+    ['at5', 'Thickness at 5 m', 0.2, 5, 0.05, 'pixels'],
+    ['at15', '...at 15 m', 0.1, 4, 0.05, 'pixels'],
+    ['at35', '...at 35 m', 0.1, 3, 0.05, 'pixels'],
+    ['at70', '...at 70 m and on', 0.05, 2, 0.05, 'pixels'],
     ['woundWide', 'Wound threads, how loose', 0, 0.06, 0.001, 'cm'],
     ['woundTurn', 'Length of a turn', 0.1, 2, 0.02, 'metres'],
     ['woundThick', 'Wound threads, thickness', 0, 1.2, 0.05, 'percent'],
     ['knotBig', 'Knots, size', 1, 5, 0.05, 'percent'],
     ['knotEvery', 'Knots, apart', 0.05, 0.6, 0.01, 'cm'],
     ['detail', 'Detail seen up to', 2, 40, 1, 'metres']
-  ] },
+  ], note: 'Distances are from the camera. 5 m is about beside him, 35 m about where a web sticks. It never gets thicker further away: a step set thicker than the one before it stays as thin as that one.' },
   { id: 'end', title: 'End at his hand', rows: [
     ['tail', 'Hangs from his hand', 0, 2.5, 0.05, 'metres'],
     ['frayLong', 'Frayed part', 0.03, 1, 0.01, 'cm'],
@@ -59,8 +61,8 @@ const say = (n, d) => n.toFixed(d);
 const WEB_UNIT = {
   plain: (v) => say(v, 1), count: (v) => `${Math.round(v)}`, percent: (v) => `${Math.round(v * 100)}%`,
   weight: (v) => `${Math.round(v / 30 * 100)}%`, speed: (v) => `${Math.round(v)} m/s`,
-  metres: (v) => `${say(v, v < 1 ? 2 : 1)} m`, across: (v) => `${say(v * 2, 2)} m`, cm: (v) => `${say(v * 100, v < 0.1 ? 1 : 0)} cm`, mm: (v) => `${say(v * 2000, 0)} mm`,
-  pixels: (v) => `${say(v * 2, 1)} px`, seconds: (v) => `${say(v, 2)} s`, beats: (v) => `${say(v / Math.PI / 2, 1)}/s`, dies: (v) => `${say(3 / v, 2)} s`,
+  metres: (v) => `${say(v, v < 1 ? 2 : 1)} m`, across: (v) => `${say(v * 2, 2)} m`, cm: (v) => `${say(v * 100, v < 0.1 ? 1 : 0)} cm`,
+  pixels: (v) => `${say(v, 2)} px`, seconds: (v) => `${say(v, 2)} s`, beats: (v) => `${say(v / Math.PI / 2, 1)}/s`, dies: (v) => `${say(3 / v, 2)} s`,
   ofWeb: (v) => `${Math.round(v * 100)}%`
 };
 // How heavy it is, in one touch

@@ -1,13 +1,13 @@
 // The web line: one thin strand that opens, just before the wall, into a cone of spider web: straight threads all the way round, joined by
 // curved ones. It holds on to the wall within the small round web there, each thread where it happened to stick: no true circle.
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, cameraProjectionMatrix, length, max, positionLocal, screenSize, modelWorldMatrix, vec4, uniform } from 'three/tsl';
-import { WEB } from './web-style.js';
+import { attribute, cameraPosition, cameraProjectionMatrix, clamp, float, length, log, materialOpacity, max, mix, modelWorldMatrix, positionLocal, screenSize, step, uniform, varying, vec4 } from 'three/tsl';
+import { CLOSER, WEB, WEB_STEPS, webSteps } from './web-style.js';
 
 // What makes it read as web and not as a wire: two finer threads wound close against it, and tiny knots where the silk has bunched up,
 // on it and on them
 const LINES = { pieces: 150, sides: [1, -1] };
-const KNOTS = 80;
+const KNOTS = 80, KNOT_LONG = 0.0035; // (m: about as long as they're thick, close up)
 // (their pieces, in the order they're laid)
 const EXTRAS = [LINES.pieces, LINES.pieces, ...Array(KNOTS).fill(4)];
 // The curved threads that go round the cone: how far along it, from where the strand opens to the wall. The last closes it, just off
@@ -37,18 +37,27 @@ function build(threads) {
   geo.setIndex(index);
   return geo;
 }
-const uThick = uniform(WEB.thick), uFar = uniform(WEB.far), mats = [];
+const mats = [], uSteps = webSteps().map((w) => uniform(w));
+const uRatio = uniform(1).onRenderUpdate(({ renderer }) => renderer.getPixelRatio());
+const LEAST = 1;         // of the screen's pixels: drawn any finer it breaks up into dots...
+const SIDES = 1.6;       // (how wide such a three-sided line is seen, of how far its corners are from its middle)
+// How wide it is, from how far off it's seen (webWidth in js/web-style.js, in the shader). What's finer than a pixel is drawn a pixel wide, and that
+// much fainter: a thread half as wide, and no dots
 export function lineMaterial(seen = {}) {
-  const mat = new THREE.MeshBasicNodeMaterial({ color: WEB.color, side: THREE.DoubleSide, ...seen });
-  const far = length(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz.sub(cameraPosition));
+  const mat = new THREE.MeshBasicNodeMaterial({ color: WEB.color, transparent: true, depthWrite: false, side: THREE.FrontSide, ...seen });
+  const far = max(length(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz.sub(cameraPosition)), 0.01), across = attribute('across', 'vec3'), share = length(across);
+  let wide = uSteps[0].mul(clamp(float(WEB_STEPS[0]).div(far), 1, CLOSER));
+  for (let i = 1; i < WEB_STEPS.length; i++) wide = mix(wide, uSteps[i], clamp(log(far.div(WEB_STEPS[i - 1])).div(Math.log(WEB_STEPS[i] / WEB_STEPS[i - 1])), 0, 1));
+  const pixels = wide.mul(uRatio).mul(share), drawn = max(pixels, LEAST);
   const pixel = far.mul(2).div(cameraProjectionMatrix.element(1).element(1).mul(screenSize.y));
-  mat.positionNode = positionLocal.add(attribute('across', 'vec3').mul(max(uThick, pixel.mul(uFar))));
+  mat.positionNode = positionLocal.add(across.div(max(share, 1e-4)).mul(drawn.mul(pixel).div(SIDES)).mul(step(1e-3, share)));
+  mat.opacityNode = varying(pixels.div(drawn)).mul(materialOpacity);
   mats.push(mat);
   return mat;
 }
 // WEB has been changed (web-editor.html): on every web there is, and on those that hold on to a wall by now
 export function restyleWebs() {
-  uThick.value = WEB.thick; uFar.value = WEB.far;
+  webSteps().forEach((w, i) => { uSteps[i].value = w; });
   for (const mat of mats) mat.color.set(WEB.color);
   for (const H of held) if (H.at.y > -900) holdOn(H);
 }
@@ -164,7 +173,7 @@ function layExtras(geo, k, len, way, eye, at, grip = len) {
     const i = first - j, d = grip - (i + 0.8 * any(i, 1)) * WEB.knotEvery;
     if (d < 0.05 || d > len - 0.05) { none(5); continue; }
     // (no two alike, a little to one side or the other; about as long as they're thick)
-    const size = fade(d, last * 0.55, last), big = 1 + (WEB.knotBig * (0.6 + 0.4 * any(i, 3)) - 1) * size, long = WEB.thick * big * (0.7 + 0.8 * any(i, 5));
+    const size = fade(d, last * 0.55, last), big = 1 + (WEB.knotBig * (0.6 + 0.4 * any(i, 3)) - 1) * size, long = KNOT_LONG * big * (0.7 + 0.8 * any(i, 5));
     const off = (any(i, 2) - 0.5) * WEB.woundWide * size * 1.3;
     for (let n = 0; n < 5; n++) ring(geo, k++, at(Math.max(0, Math.min(len, d + (n - 2) * long)), _ea).addScaledVector(_eside, off), big * [0.3, 0.85, 1, 0.75, 0.25][n]);
   }
