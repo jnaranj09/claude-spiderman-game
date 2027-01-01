@@ -54,7 +54,9 @@ const WALL_CAM_OVER = 0.09;      // rad: how far above him it aims (it looks dow
 // roadway, and turned towards his side. He stays where he was in the view
 const STREET_CAM_MIDDLE = 0.5;     // how far from the middle of the roadway it can be before it does, a share of half its width
 const STREET_CAM_EASE = 2;         // m: how gently that comes in, from there on
-const STREET_CAM_TURN = 0.2;       // rad: the furthest round it goes, by a wall. Much more, and on a phone held upright the street ahead is out of view
+const STREET_CAM_TURN = 0.2;       // rad: the furthest round it goes, by a wall, before the share of it below. Much more, and on a phone held upright the street ahead is out of view
+const STREET_CAM_NARROW = [9, 0.87]; // (a side street: how wide its roadway is, m, and the share of that turn it makes there...
+const STREET_CAM_WIDE = [20, 0.7];   // ...and a wide avenue, where it makes less of it; in between, in between)
 const STREET_CAM_REACH = 12;       // m: how far past the kerb he can be and still be going along that street
 const STREET_CAM_RATE = 0.9;       // 1/s: how slowly it goes round, and back: about as it pans round after him in a zigzag (SWING_CAM_PAN)
 
@@ -740,7 +742,9 @@ class CameraSystem {
           const over = past - STREET_CAM_EASE * (1 - Math.exp(-past / STREET_CAM_EASE));
           const aside = (backX * onZ - backZ * onX) / far, to = Math.max(-1, Math.min(1, aside - Math.sign(off) * over / far));
           const turn = Math.asin(aside) - Math.asin(to);
-          want = STREET_CAM_TURN * Math.tanh(turn / STREET_CAM_TURN) * level * level * (3 - 2 * level);
+          const [narrow, most] = STREET_CAM_NARROW, [wide, least] = STREET_CAM_WIDE;
+          const share = most + (least - most) * Math.max(0, Math.min(1, (line.road.w - narrow) / (wide - narrow)));
+          want = STREET_CAM_TURN * Math.tanh(turn / STREET_CAM_TURN) * share * level * level * (3 - 2 * level);
         }
       }
     }
