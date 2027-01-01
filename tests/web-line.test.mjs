@@ -36,7 +36,7 @@ class BufferGeometry {
 const webStyle = new Function(readFileSync(new URL('../js/web-style.js', import.meta.url), 'utf8').replace(/^export .*$/m, 'return { WEB, WEB_DEFAULT, setWebStyle };'));
 const { WEB, WEB_DEFAULT, setWebStyle } = webStyle();
 // (the rules hold for any web; the numbers here are for this one, whatever's been set in the web editor since)
-for (const S of [WEB, WEB_DEFAULT]) Object.assign(S, { coneLong: 2.8, coneWide: 0.24, roundSize: 0.51, frayLong: 0.24, tail: 0.5 });
+for (const S of [WEB, WEB_DEFAULT]) Object.assign(S, { coneLong: 2.8, coneWide: 0.24, roundSize: 0.51, frayLong: 0.24, tail: 0.5, knotBig: 1.65, knotEvery: 0.15, woundTurn: 0.42, woundWide: 0.015, detail: 15 });
 const source = readFileSync(new URL('../js/web-line.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
 const { restyleWebs, looseGeometry, lineGeometry, fanGeometry, layLine, layAlong, layWall, heldAt } = new Function('THREE', 'WEB', 'uniform', `${source}\nreturn { restyleWebs, looseGeometry, lineGeometry, fanGeometry, layLine, layAlong, layWall, heldAt };`)({ Vector3, BufferAttribute, BufferGeometry }, WEB, (value) => ({ value }));
 

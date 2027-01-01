@@ -216,7 +216,7 @@ normal, so the white strand ends exactly on the wall.
 web, straight threads joined all the way round by curved ones. Two finer threads wind
 close against it and tiny knots of silk sit along them, so that it reads as web and not as a wire; further off than that they
 make it look unattached, and as thick as the line itself they read as a rope. They're only drawn near him. It's as thin as a
-thread up close and never less than about one and a half of the screen's own pixels, or it would break up into dots far away. The ends of
+thread up close and never less than a share of a screen pixel far away (`WEB.far`; under about 0.5, its finest threads start to break up into dots). The ends of
 the fan stay where they stuck while he swings under them, and the strand pulls on the point where it opens. A small round web
 sits where it struck, and the cone, about half as wide, holds on within it, all the way round but unevenly, no two of its threads as far out or as far
 apart (`CONE`, `fanEnds`). (Ending each on the end of one of the round web's own looked made by a machine; a flat slice, as it was at
