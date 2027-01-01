@@ -145,9 +145,10 @@ if (kind === 'drop') {
   if (write) fs.writeFileSync('js/spiderman.js', src.slice(0, start) + table + src.slice(end));
 } else if (kind === 'web') {
   const table = tableOf('js/web-style.js', 'WEB');
+  const { withSteps } = await import('../js/web-style.js'), style = withSteps(doc.style); // (one from when there were fewer distances)
   let text = table.text;
-  for (const key in doc.style) {
-    const a = doc.style[key], b = table.value[key];
+  for (const key in style) {
+    const a = style[key], b = table.value[key];
     if (b === undefined || !Number.isFinite(a)) { console.log('unknown', key); continue; }
     if (key === 'color' ? Math.round(a) === b : Math.abs(a - b) < 1e-6) continue;
     const show = (v) => (key === 'color' ? `0x${Math.round(v).toString(16).padStart(6, '0')}` : String(+v.toFixed(5)));
@@ -156,6 +157,8 @@ if (kind === 'drop') {
     n++;
   }
   put(table, text);
+  // (which save that was, so that the editor knows it's in the game)
+  if (write && doc.savedAt) fs.writeFileSync(table.path, fs.readFileSync(table.path, 'utf8').replace(/(const WEB_SAVED = ')[^']*/, `$1${new Date(doc.savedAt).toISOString()}`));
 } else if (!['suit', 'body', 'version', 'add'].includes(kind)) {
   throw new Error('moves, suit, body, web, add, version, drop or keep?');
 }

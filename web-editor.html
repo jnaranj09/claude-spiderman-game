@@ -87,9 +87,9 @@
   .row label.changed::after { content: " •"; color: var(--suit-red-ink); }
   .stage .hint { position: absolute; left: 10px; bottom: 8px; right: 10px; margin: 0; font-size: 12px; color: #fff; text-shadow: 0 1px 3px #000; pointer-events: none; }
   .row label.here { color: var(--lens); }
-  .away { position: absolute; left: 8px; top: 8px; display: grid; gap: 5px; justify-items: start; }
-  .away div { display: flex; gap: 4px; }
-  .away button { min-width: 42px; height: 38px; padding: 0 6px; justify-content: center; font-size: 12.5px; background: color-mix(in srgb, var(--panel-2) 80%, transparent); }
+  .away { position: absolute; left: 8px; right: 54px; top: 8px; display: grid; gap: 5px; justify-items: start; }
+  .away div { display: flex; gap: 4px; width: 100%; } /* (they share what there is beside + and −, on a narrow phone) */
+  .away button { flex: 0 1 46px; min-width: 0; height: 38px; padding: 0; justify-content: center; font-size: 12.5px; background: color-mix(in srgb, var(--panel-2) 80%, transparent); }
   .away button.here { background: color-mix(in srgb, var(--suit-red) 60%, var(--panel-2)); border-color: var(--suit-red-ink); }
   .away output { font: 500 12.5px/1.3 var(--mono); color: #fff; background: color-mix(in srgb, var(--night) 72%, transparent); border-radius: 6px; padding: 3px 7px; font-variant-numeric: tabular-nums; }
   .zoom { position: absolute; right: 8px; top: 8px; display: grid; gap: 6px; }
@@ -188,7 +188,7 @@
 <script type="module">
 import * as THREE from 'three/webgpu';
 import { pass, vec4 } from 'three/tsl';
-import { WEB, WEB_DEFAULT, WEB_STEPS, setWebStyle, webWidth } from './js/web-style.js';
+import { WEB, WEB_DEFAULT, WEB_STEPS, savedWeb, setWebStyle, webWidth } from './js/web-style.js';
 import { WEB_GROUPS as GROUPS, WEB_UNIT as UNIT, WEB_WEIGHTS as WEIGHTS } from './js/web-settings.js';
 import { fallenApex, fanGeometry, heldAt, layAlong, layLine, layWall, lineGeometry, lineMaterial, looseGeometry, restyleWebs } from './js/web-line.js';
 import { clearLoose, createLoose, looseAt, moveLoose } from './js/loose-web.js';
@@ -206,18 +206,11 @@ const press = (sel, attr, value) => all(sel, (b) => b.setAttribute('aria-pressed
 const game = WEB_DEFAULT, KEYS = Object.keys(game), ROWS = GROUPS.flatMap((g) => g.rows), COLOURS = GROUPS.flatMap((g) => g.colours || []);
 let style = { ...game }, saved = null, touched = false;
 const same = (a, b, keys = KEYS) => keys.every((k) => Math.abs(a[k] - b[k]) < 1e-6);
-const known = (s) => Object.fromEntries(KEYS.filter((k) => Number.isFinite(s?.[k])).map((k) => [k, s[k]]));
 const DRAFT = 'spidey-web-draft';
 function saveDraft() {
   try { if (same(style, saved || game)) localStorage.removeItem(DRAFT); else localStorage.setItem(DRAFT, JSON.stringify({ style, over: game, at: Date.now() })); } catch (e) { /* storage off */ }
 }
 function loadDraft() { try { const d = JSON.parse(localStorage.getItem(DRAFT) || 'null'); return d && d.style ? d : null; } catch (e) { return null; } }
-// (what was changed then, on the game as it is now: what wasn't touched follows the game)
-function onGame(kept) {
-  const was = known(kept.over), is = known(kept.style), out = { ...game };
-  for (const k in is) if (!(k in was) || Math.abs(is[k] - was[k]) > 1e-6) out[k] = is[k];
-  return out;
-}
 
 // ---- Settings -------------------------------------------------------------------------------------------------------
 function buildControls() {
@@ -480,7 +473,7 @@ function wireView() {
   $('shake').addEventListener('click', () => { run(); own.shaking = 0.9; own.sticks = 0; });
   $('letgo').addEventListener('click', () => { run(); own.letGo(); });
   $('hangs').addEventListener('input', () => { own.hangs = +$('hangs').value; $('hangsOut').textContent = `${own.hangs.toFixed(1)} m`; });
-  $('steps').innerHTML = WEB_STEPS.map((m, i) => `<button data-step="${m}">${m} m${i === WEB_STEPS.length - 1 ? '+' : ''}</button>`).join('');
+  $('steps').innerHTML = WEB_STEPS.map((m, i) => `<button data-step="${m}" aria-label="${m} metres">${m}${i ? '' : ' m'}${i === WEB_STEPS.length - 1 ? '+' : ''}</button>`).join('');
   all('[data-step]', (b) => b.addEventListener('click', () => go(+b.dataset.step)));
   $('nearer').addEventListener('click', () => zoom(0.75)); $('further').addEventListener('click', () => zoom(1 / 0.75));
   all('[data-time]', (b) => b.addEventListener('click', () => {
@@ -525,7 +518,7 @@ async function connectStore(draft) {
   try {
     const doc = await db.doc(DOC).get(), it = doc.exists === false ? null : doc.data();
     if (it && it.style) {
-      saved = onGame(it);
+      saved = savedWeb(it);
       if (!touched && !(draft && draft.at > (Date.parse(it.savedAt || '') || 0))) { style = { ...saved }; showValues(); apply(); status(same(saved, game) ? 'The web as it is in the game' : 'Opened the web you saved last', 'ok'); }
     }
   } catch (e) { status('Couldn’t load your saved web. Open this page again', 'warn'); return; } // (and nothing's saved over what it couldn't read)
@@ -550,7 +543,7 @@ function wireKeep() {
 // ---- Start --------------------------------------------------------------------------------------------------------------
 async function start() {
   const draft = loadDraft();
-  if (draft) style = onGame(draft);
+  if (draft) style = savedWeb(draft);
   buildControls(); showValues(); wireControls(); wireView(); wireKeep();
   try {
     buildStreet(); own.build();

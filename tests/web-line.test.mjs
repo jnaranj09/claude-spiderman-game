@@ -33,10 +33,11 @@ class BufferGeometry {
   setDrawRange() {}
   dispose() {}
 }
-const webStyle = new Function(readFileSync(new URL('../js/web-style.js', import.meta.url), 'utf8').replace(/^export .*$/m, 'return { CLOSER, WEB, WEB_DEFAULT, WEB_STEPS, setWebStyle, webSteps, webWidth };'));
-const { WEB, WEB_DEFAULT, setWebStyle, webSteps, webWidth } = webStyle();
+const webStyle = new Function(readFileSync(new URL('../js/web-style.js', import.meta.url), 'utf8').replace(/^export .*$/m, 'return { CLOSER, WEB, WEB_DEFAULT, WEB_SAVED, WEB_STEPS, savedWeb, setWebStyle, webSteps, webWidth, withSteps };'));
+const { WEB, WEB_DEFAULT, WEB_SAVED, WEB_STEPS, savedWeb, setWebStyle, webSteps, webWidth, withSteps } = webStyle();
+const GAME = { ...WEB }; // (as it is in the game)
 // (the rules hold for any web; the numbers here are for this one, whatever's been set in the web editor since)
-for (const S of [WEB, WEB_DEFAULT]) Object.assign(S, { at5: 1.5, at15: 1, at35: 0.6, at70: 0.35, coneLong: 2.8, coneWide: 0.24, roundSize: 0.51, frayLong: 0.24, tail: 0.5, knotBig: 1.65, knotEvery: 0.15, woundTurn: 0.42, woundWide: 0.015, detail: 15 });
+for (const S of [WEB, WEB_DEFAULT]) Object.assign(S, { at5: 1.5, at10: 1.2, at15: 1, at25: 0.75, at35: 0.6, at50: 0.45, at70: 0.35, coneLong: 2.8, coneWide: 0.24, roundSize: 0.51, frayLong: 0.24, tail: 0.5, knotBig: 1.65, knotEvery: 0.15, woundTurn: 0.42, woundWide: 0.015, detail: 15 });
 const source = readFileSync(new URL('../js/web-line.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
 const { restyleWebs, looseGeometry, lineGeometry, fanGeometry, layLine, layAlong, layWall, heldAt } = new Function('THREE', 'WEB', 'webSteps', 'uniform', `${source}\nreturn { restyleWebs, looseGeometry, lineGeometry, fanGeometry, layLine, layAlong, layWall, heldAt };`)({ Vector3, BufferAttribute, BufferGeometry }, WEB, webSteps, (value) => ({ value, onRenderUpdate() { return this; } }));
 
@@ -182,10 +183,10 @@ test('the further off it is seen, the thinner it is drawn, whatever is set', () 
     let was = Infinity;
     for (let d = 0.5; d < 300; d *= 1.05) { const w = webWidth(d); assert.ok(w > 0 && w <= was + 1e-9, `${d.toFixed(1)} m: ${w}`); was = w; }
   }
-  setWebStyle({ ...WEB_DEFAULT, at35: 0.1 });
+  setWebStyle({ ...WEB_DEFAULT, at35: 0.1, at50: 0.1 });
   assert.ok(Math.abs(webWidth(200) - 0.1) < 1e-9, 'set wider at 70 m than at 35: held to that');
   setWebStyle(WEB_DEFAULT);
-  for (const [d, key] of [[5, 'at5'], [15, 'at15'], [35, 'at35'], [70, 'at70'], [200, 'at70']]) assert.ok(Math.abs(webWidth(d) - WEB[key]) < 1e-9, key);
+  for (const [d, key] of [...WEB_STEPS.map((m) => [m, `at${m}`]), [200, 'at70']]) assert.ok(Math.abs(webWidth(d) - WEB[key]) < 1e-9, key);
   assert.ok(webWidth(7) > 2 * webWidth(45), 'and plainly so: beside him against where it holds on');
 });
 
@@ -231,4 +232,24 @@ test('what is on the web goes all the way round it: from no side is it a flat sh
   const R = 5, len = R * Math.PI / 2, loose = { geometry: looseGeometry(), position: new Vector3() };
   layAlong(loose, (u, out) => out.set(R - R * Math.cos(u * Math.PI / 2), 40 - R * Math.sin(u * Math.PI / 2), 0), len, EYE);
   check(loose, (p) => { const a = Math.atan2(40 - p.y, R - p.x); return { at: new Vector3(R - R * Math.cos(a), 40 - R * Math.sin(a), 0), way: new Vector3(Math.sin(a), -Math.cos(a), 0) }; }, 'loose');
+});
+
+test('the web in the game thins out little by little: nowhere does it lose much of its width at once', () => {
+  setWebStyle(GAME);
+  // (going a quarter further off)
+  for (let d = 5; d < 120; d *= 1.02) assert.ok(webWidth(d) - webWidth(d * 1.25) < 0.15 * webWidth(5), `${d.toFixed(0)} m: ${webWidth(d).toFixed(2)} to ${webWidth(d * 1.25).toFixed(2)}`);
+  setWebStyle(WEB_DEFAULT);
+});
+
+test('a web kept with the four steps there were opens looking as it did; one that is in the game already follows the game', () => {
+  const four = (at5, at15, at35, at70) => ({ at5, at15, at35, at70, weight: 9 }), over = four(1.5, 1, 0.6, 0.35), later = new Date(Date.parse(WEB_SAVED) + 1000).toISOString();
+  const style = four(0.75, 0.7, 0.1, 0.35), open = savedWeb({ style, over, savedAt: later });
+  const old = (d) => { const S = [5, 15, 35], W = [0.75, 0.7, 0.1]; let w = W[0]; for (let i = 1; i < 3; i++) w += (W[i] - w) * Math.max(0, Math.min(1, Math.log(d / S[i - 1]) / Math.log(S[i] / S[i - 1]))); return w; };
+  setWebStyle(open);
+  for (let d = 5; d < 120; d *= 1.1) assert.ok(Math.abs(webWidth(d) - old(d)) < 1e-9, `${d.toFixed(0)} m`);
+  setWebStyle(WEB_DEFAULT);
+  assert.deepEqual(savedWeb({ style, over, savedAt: WEB_SAVED }), WEB_DEFAULT, 'in the game already');
+  assert.deepEqual(savedWeb({ style: { ...over, weight: 20 }, over, savedAt: later }), { ...WEB_DEFAULT, weight: 20 }, 'only what was changed in it');
+  assert.deepEqual(savedWeb({ style: { ...WEB_DEFAULT, at25: 0.7 }, over: WEB_DEFAULT, savedAt: later }), { ...WEB_DEFAULT, at25: 0.7 }, 'one with the steps there are now');
+  assert.deepEqual(withSteps(WEB_DEFAULT), WEB_DEFAULT);
 });
