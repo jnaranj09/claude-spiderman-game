@@ -12,6 +12,7 @@ import { cityUniforms } from './js/tsl-materials.js';
 const $ = (id) => document.getElementById(id);
 const asked = new URLSearchParams(location.search); // (for the test: ?webgl)
 let beside = false, original = false; // (original: the move as it was captured, above the new one)
+const RUN = Boolean(globalThis.RUNNING); // (the other mock: he runs off the roof instead of standing at its edge)
 let perched = false;              // he starts standing at the edge, or perched on it
 const LAP = 1600;                 // m of street, then it starts over
 const SKY = 0x8fc7ea;
@@ -95,7 +96,8 @@ function player(steps, element) {
   const scene = new THREE.Scene(), under = street(scene), sun = new THREE.DirectionalLight(0xffffff, 3);
   scene.add(sun, sun.target);
   const manager = Object.assign(Object.create(ThirdPersonControllerManager.prototype), {
-    colliders: blocks, _colliderCells: null, activeMode: 'spider', cameraYaw: 0, getGroundHeight: () => 0,
+    colliders: blocks.map((b) => ({ ...b })), _colliderCells: null, // (each his own: what's near is marked on them)
+    activeMode: 'spider', cameraYaw: 0, getGroundHeight: () => 0,
     keys: { forward: 0, backward: 0, left: 0, right: 0, up: false, down: false, webLeft: false, webRight: false, glide: false }
   });
   manager.bindKeyboard();
@@ -109,18 +111,19 @@ function player(steps, element) {
     for (const splat of ent.webs.splats) splat.life = 0;
     for (const F of ent.body.freed) F.time = 1;
     ent.heading = 0; ent.courseX = 0; ent.courseZ = 1; ent.nextSide = 1; ent.webSpent = true; ent.webHeld = false; ent.lastSwingStyle = 'pump';
-    ent.position.set(0, ROOF, perched ? -0.35 : -0.42);
+    ent.position.set(0, ROOF, RUN ? -38 : perched ? -0.35 : -0.42);
     if (perched) Object.assign(ent.perch, { on: true, going: false, x: 0, z: -0.35, heading: 0 });
     for (const key of ['forward', 'backward', 'left', 'right', 'webLeft', 'webRight']) manager.keys[key] = 0;
     manager.cameraYaw = 0;
     for (let i = 0; i < 60; i++) { manager.stepSpiderMan(1 / 60); updateSpiderManVisuals(ent, 1 / 60, true); }
-    Object.assign(ent.edge, { yaw: 0, outX: 0, outZ: 1, edge: 0, y: ROOF, view: true, lift: 0 }); ent.edge.at.set(0, ROOF, -EDGE.toes);
+    Object.assign(ent.edge, { yaw: 0, outX: 0, outZ: 1, edge: 0, y: ROOF, view: !RUN, lift: 0 }); ent.edge.at.set(0, ROOF, -EDGE.toes);
     P.time = 0;
     camera.resetForTeleport?.(); camera.setCameraPreset('swing', true);
   };
   const target = new THREE.Vector3();
   P.step = (dt, elapsed) => {
-    EDGE.on = P.steps;
+    EDGE.on = P.steps || RUN; EDGE.running = P.steps && RUN;
+    if (RUN && ent.state === 'ground' && manager.keys.forward > 0.5) ent.running = true;
     manager.stepSpiderMan(dt);
     updateSpiderManVisuals(ent, Math.min(dt, 0.25), true);
     P.time += dt;
@@ -178,17 +181,18 @@ function shift(P, by) {
 // --- The same thumb for both: he holds R at the edge till he's well up the far side of the swing, lets go, and as he comes down
 // again holds L ------------------------------------------------------------------------------
 const PRESS = 0.9; // s: when he presses
-const SHOW = 7.5; // s, then again from the start
+const PRESS_AT = 8; // m: how far from the edge, at a run
+const SHOW = RUN ? 10 : 7.5; // s, then again from the start
 function thumb(P) {
   const { ent, manager: { keys } } = P;
   let hand = first, on = false, since = 0, swings = 0;
   return (dt) => {
     since += dt;
-    keys.forward = ent.state === 'ground' ? 0 : 1;
+    keys.forward = ent.state === 'ground' && !RUN ? 0 : 1;
     if (on) {
       const done = ent.state === 'swing' && ent.web.arc > 0.55 && ent.velocity.y > 0;
       if (done || since > 5) { on = false; since = 0; }
-    } else if (P.time > PRESS && since > 0.25 && (swings === 0 || ent.velocity.y < -4)) { on = true; since = 0; if (swings++) hand = -hand; }
+    } else if ((RUN ? swings > 0 || ent.position.z > -PRESS_AT : P.time > PRESS) && since > 0.25 && (swings === 0 || ent.velocity.y < -4)) { on = true; since = 0; if (swings++) hand = -hand; }
     keys.webLeft = on && hand > 0; keys.webRight = on && hand < 0;
   };
 }
@@ -246,7 +250,7 @@ function again() { shown = 0; for (const P of pair) P.reset(); for (let i = 0; i
 
 const tag = [$('h-now'), $('h-new')], held = [$('b-now'), $('b-new')];
 function readout() {
-  if (playing) { $('h-mine').textContent = mine.ent.state === 'ground' && mine.ent.edge.time < 0 ? 'Hold L or R' : `${Math.round(mine.ent.position.y)} m up`; return; }
+  if (playing) { $('h-mine').textContent = mine.ent.state === 'ground' && mine.ent.edge.time < 0 ? RUN ? 'Run at the edge, hold L or R' : 'Hold L or R' : `${Math.round(mine.ent.position.y)} m up`; return; }
   $('n-now').textContent = original ? 'Your original' : 'Now: jumps';
   pair.forEach((P, i) => {
     const { webLeft, webRight } = P.manager.keys;
