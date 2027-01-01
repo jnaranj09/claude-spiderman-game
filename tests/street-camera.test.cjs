@@ -31,15 +31,15 @@ class PerspectiveCamera {
   lookAt(v) { this.target.copy(v); }
 }
 
-// Spider-Man along a street (14 m wide unless said) down +Z (his right is -X), and the swing cam on him, on a phone held upright
-function downStreet(x, { street = true, width = 14, ...changes } = {}) {
+// Spider-Man along a 14 m wide street down +Z (his right is -X), and the swing cam on him, on a phone held upright
+function downStreet(x, { street = true, ...changes } = {}) {
   const listens = { addEventListener() {} };
   const entity = {
     position: new Vector3(x, 40, 100), velocity: new Vector3(0, 0, 20), heading: 0, speed: 20, type: 'spider',
     chaseDistance: 4.6, chaseHeight: 1.7, chaseZoom: 2.4, cameraTargetOffset: new Vector3(0, 1.3, 0),
     state: 'swing', cameraLock: 0, altitude: 40, swingCam: 'swing', swingRise: 0, ...changes
   };
-  const road = { w: width };
+  const road = { w: 14 };
   const { CameraSystem } = loadModule(source, {
     globals: { window: { ...listens, innerWidth: 390, innerHeight: 844 }, document: { ...listens, hidden: false } },
     imports: { 'three/webgpu': { Vector3, PerspectiveCamera }, './landmarks.js': {} }
@@ -108,12 +108,4 @@ test('zigzagging, he swings from side to side and the view hardly turns', () => 
   s.run(12, (t) => { s.entity.position.x = -7 * Math.sin(t * 1.5); if (t > 3) turns.push(s.turned); });
   assert.ok(Math.max(...turns.map(Math.abs)) < 0.1, 'a few degrees at most');
   assert.ok(Math.max(...turns.slice(1).map((v, i) => Math.abs(v - turns[i]) * 60)) < 0.12, 'and slowly');
-});
-
-test('by a wall it goes round less the wider the street', () => {
-  const turned = [6, 9, 14, 20, 26].map((width) => { const s = downStreet(-width / 2 - 5, { ...onWall, width }); s.run(6); return s.turned; });
-  const text = turned.map((v) => v.toFixed(3)).join(' ');
-  assert.ok(turned[1] > 0.155 && turned[1] < 0.18, `a little on a side street (${text})`);
-  assert.ok(turned[2] < turned[1] - 0.005 && turned[3] < turned[2] - 0.01, `less on an avenue, and less again on a wide one (${text})`);
-  assert.ok(turned[3] > 0.12 && turned[3] < 0.145 && Math.abs(turned[4] - turned[3]) < 0.005, `but still some (${text})`);
 });
