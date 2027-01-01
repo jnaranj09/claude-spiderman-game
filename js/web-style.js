@@ -2,14 +2,14 @@
 // called there, and how far it goes: js/web-settings.js), and put here by `node tools/apply-editor-save.mjs web <save.json> --write`
 const WEB = {
   // The line
-  color: 0xc9c9c9,   // a light grey: pure white glares against the flat colours
+  color: 0xd9d9d9,   // a light grey: pure white glares against the flat colours
   // How wide it's drawn, in the screen's own points, at each of WEB_STEPS from whoever's looking: thinner the further off, always
-  at5: 1.5,          // 5 m: beside him
-  at15: 1,           // 15 m
-  at35: 0.6,         // 35 m: about where it holds on to a wall
+  at5: 0.75,          // 5 m: beside him
+  at15: 0.7,           // 15 m
+  at35: 0.1,         // 35 m: about where it holds on to a wall
   at70: 0.35,        // 70 m, and on from there
-  woundWide: 0.01,  // m: how far the two finer threads wound round it stray from it
-  woundTurn: 0.9,   // m: ...how long half a turn of them is
+  woundWide: 0.02,  // m: how far the two finer threads wound round it stray from it
+  woundTurn: 0.48,   // m: ...how long half a turn of them is
   woundThick: 0.4,   // ...and how thick they are, of the line
   knotBig: 1.3,     // the tiny knots of silk on it: how thick, of the line
   knotEvery: 0.05,   // m: ...and how far apart
