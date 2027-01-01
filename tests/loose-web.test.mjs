@@ -23,6 +23,8 @@ class Vector3 {
 }
 const webStyle = new Function(readFileSync(new URL('../js/web-style.js', import.meta.url), 'utf8').replace(/^export .*$/m, 'return { WEB, WEB_DEFAULT, setWebStyle };'));
 const { WEB } = webStyle();
+// (the rules hold for any web; the numbers here are for this one, whatever's been set in the web editor since)
+Object.assign(WEB, { weight: 24, air: 1.5, breeze: 0, soft: 0.1 });
 const source = readFileSync(new URL('../js/loose-web.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/^export .*$/m, 'return { createLoose, clearLoose, moveLoose, looseAt };');
 const { createLoose, clearLoose, moveLoose, looseAt } = new Function('THREE', 'WEB', source)({ Vector3 }, WEB);
 const UP = new Vector3(0, 1, 0), at = new Vector3();

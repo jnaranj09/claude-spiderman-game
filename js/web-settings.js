@@ -4,10 +4,7 @@ const WEB_GROUPS = [
     ['weight', 'Weight', 0, 60, 0.5, 'weight'],
     ['air', 'Air resistance', 0, 10, 0.1, 'plain'],
     ['breeze', 'Moved by the air', 0, 30, 0.5, 'plain'],
-    ['soft', 'Stiffness', 0, 0.45, 0.01, 'percent'],
-    ['looseSwing', 'Loose web, swinging', 0, 1, 0.05, 'percent'],
-    ['looseZip', 'Loose web, zipping', 0, 1, 0.05, 'percent'],
-    ['looseZipMost', 'At most, zipping', 0, 10, 0.25, 'metres']
+    ['soft', 'Stiffness', 0, 0.45, 0.01, 'percent']
   ], note: 'The loose web that hangs from his hand. Weight is how hard it falls: 100% falls as fast as he does, 0% floats. Light silk is little weight with a lot of air resistance; a heavy rope is the other way round.' },
   { id: 'tight', title: 'Tight web', rows: [
     ['speed', 'How fast it shoots out', 60, 600, 10, 'speed'],

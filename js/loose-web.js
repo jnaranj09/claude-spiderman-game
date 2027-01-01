@@ -13,10 +13,10 @@ const _way = new THREE.Vector3(), _at = new THREE.Vector3(), _speed = new THREE.
 
 function createLoose() {
   const points = Array.from({ length: MOST }, () => ({ at: new THREE.Vector3(), was: new THREE.Vector3() }));
-  // `on`, `all`, `most`, `tail`, `freed`: how much web there is and how much of it is loose, kept by whoever holds it (js/spiderman.js)
-  return { points, count: 0, length: 0, top: new THREE.Vector3(), rest: 0, air: 0, on: false, all: 0, most: 0, tail: 0, freed: 0 };
+  // `tail`, `more`, `side`, `freed`: how much of it hangs and why, kept by whoever holds it (js/spiderman.js)
+  return { points, count: 0, length: 0, top: new THREE.Vector3(), rest: 0, air: 0, tail: 0, more: 0, gap: 0, side: 0, freed: 0 };
 }
-function clearLoose(R) { R.count = 0; R.length = 0; R.rest = 0; R.on = false; R.all = R.most = R.tail = R.freed = 0; }
+function clearLoose(R) { R.count = 0; R.length = 0; R.rest = 0; R.tail = R.more = R.gap = R.side = R.freed = 0; }
 
 // `top`: where his hand has it. `up`: the way the tight web runs from there. `length`: how much is loose by now.
 // `body`: [from, to, radius] of what it can't go through, and `floor` how high the street is

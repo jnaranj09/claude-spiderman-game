@@ -21,23 +21,20 @@ const WEB = {
   backTime: 0.4,     // s: let go of, how long it takes to spring back
   backSag: 2.2,      // m: ...and how much it hangs as it goes
   // The loose web below his hand (js/loose-web.js)
-  weight: 24,        // m/s2: how hard it falls (the game's own gravity is 30; web is light)
-  air: 1.5,          // 1/s: how much the air slows it
-  soft: 0.1,         // how much it's kept from bending sharply
-  breeze: 0,         // m/s2: how much the air stirs it
-  looseSwing: 1,     // how much of the web he hauls in on a swing is seen hanging
-  looseZip: 0.3,     // ...and on a zip (that hurls him so far along it that all of it would stream out in one straight line)
-  looseZipMost: 3,   // m: ...at most
+  weight: 4,        // m/s2: how hard it falls (the game's own gravity is 30; web is light)
+  air: 5,          // 1/s: how much the air slows it
+  soft: 0.06,         // how much it's kept from bending sharply
+  breeze: 9,         // m/s2: how much the air stirs it
   // Its end, below his hand: he never holds the web by its very end, and that's a few weak threads come loose from each other
-  tail: 0.5,         // m: how much hangs from his hand when nothing has been hauled in
-  frayLong: 0.24,    // m: how much of its end has come apart
+  tail: 0.3,         // m: how much hangs from his hand when nothing has been hauled in
+  frayLong: 0.71,    // m: how much of its end has come apart
   frayWide: 0.02,    // m: ...how far apart, at most: it hardly opens
   frayThick: 0.5,    // ...how thick its threads are, of the line
   frayThreads: 5,
   // The cone it opens into just before the wall
-  coneLong: 2.8,     // m: how far from the wall it opens, at most
+  coneLong: 1.5,     // m: how far from the wall it opens, at most
   coneShare: 0.16,   // ...and as a share of the whole web, for short ones
-  coneWide: 0.24,    // m: how far out its threads hold on (about half of the round web: as wide, the two run into one)
+  coneWide: 0.3,    // m: how far out its threads hold on (about half of the round web: as wide, the two run into one)
   coneUneven: 1,     // ...and how unevenly
   coneThreads: 5,
   coneRings: 4,      // the curved threads that go round it
@@ -45,7 +42,7 @@ const WEB = {
   coneThick: 0.7,    // how thick its threads are, of the line: any more, and from a street away it's a white patch
   ringThick: 0.5,
   // The small round web where it struck
-  roundSize: 0.51,   // m: its radius
+  roundSize: 0.58,   // m: its radius
   roundUneven: 1,
   roundThreads: 7,
   roundTurns: 3,

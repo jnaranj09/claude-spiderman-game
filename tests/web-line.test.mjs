@@ -35,6 +35,8 @@ class BufferGeometry {
 }
 const webStyle = new Function(readFileSync(new URL('../js/web-style.js', import.meta.url), 'utf8').replace(/^export .*$/m, 'return { WEB, WEB_DEFAULT, setWebStyle };'));
 const { WEB, WEB_DEFAULT, setWebStyle } = webStyle();
+// (the rules hold for any web; the numbers here are for this one, whatever's been set in the web editor since)
+for (const S of [WEB, WEB_DEFAULT]) Object.assign(S, { coneLong: 2.8, coneWide: 0.24, roundSize: 0.51, frayLong: 0.24, tail: 0.5 });
 const source = readFileSync(new URL('../js/web-line.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
 const { restyleWebs, looseGeometry, lineGeometry, fanGeometry, layLine, layAlong, layWall, heldAt } = new Function('THREE', 'WEB', 'uniform', `${source}\nreturn { restyleWebs, looseGeometry, lineGeometry, fanGeometry, layLine, layAlong, layWall, heldAt };`)({ Vector3, BufferAttribute, BufferGeometry }, WEB, (value) => ({ value }));
 
@@ -157,4 +159,20 @@ test('the end below his hand comes apart into a few thin threads, no two as long
     assert.ok(Math.abs(Math.max(...ends) - len) < 1e-3, 'the longest is as long as the web');
     assert.equal(new Set(ends.map((e) => e.toFixed(4))).size, ends.length, 'no two as long');
   }
+});
+
+test('pulling on it, his fist keeps its place on the web: what is on it near his hand stays there as the web springs shorter', () => {
+  const at = new Vector3(-15, 60, 900), way = new Vector3(0.3, -0.9, -0.4).normalize(), mesh = strand();
+  // (the knots, after the line and its two wound threads: how far each that's seen is from his hand)
+  const knots = (len, grip) => {
+    const hand = new Vector3().copy(at).addScaledVector(way, len); layLine(mesh, hand, at, 2, WALL, EYE, 0, 0, 0, grip);
+    const pos = mesh.geometry.attributes.position.array, out = mesh.geometry.attributes.across.array, got = [];
+    for (let j = 0; j < 80; j++) { const o = (73 + 302 + j * 5 + 2) * 9; if (Math.hypot(out[o], out[o + 1], out[o + 2]) > 1.05) got.push(Math.hypot(pos[o], pos[o + 1], pos[o + 2])); }
+    return got.filter((d) => d < 3).sort((a, b) => a - b);
+  };
+  const before = knots(30, 30), after = knots(21.37, 30), slid = knots(21.37);
+  assert.ok(before.length > 8);
+  assert.equal(after.length, before.length);
+  before.forEach((d, i) => assert.ok(Math.abs(d - after[i]) < 0.01, `${d.toFixed(3)} ${after[i].toFixed(3)}`));
+  assert.ok(slid.length !== before.length || slid.some((d, i) => Math.abs(d - before[i]) > 0.02), '(and it would have, counted from the wall)');
 });

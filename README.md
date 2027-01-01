@@ -222,8 +222,8 @@ sits where it struck, and the cone, about half as wide, holds on within it, all 
 apart (`CONE`, `fanEnds`). (Ending each on the end of one of the round web's own looked made by a machine; a flat slice, as it was at
 first, was open on one side and landed beside it.) Its threads are finer than the line, or from a street away it's a white patch. Let go of, the fan sinks flat to the wall and joins it, and some of the threads of both snap, so that what
 stays there for a few seconds looks torn, and never twice alike. It's the same fan and the same round web, so nothing pops.
-Below his fist the web ends too. He never has it by its very end: half a metre hangs from each hand that holds one, on a swing, a zip, the
-slingshot or a brake, and what he hauls in comes on top of that (`hangLoose`). That end comes apart into a few threads, thinner and
+Below his fist the web ends too. He never has it by its very end: a little hangs from each hand that holds one, on a swing, a zip, the
+slingshot or a brake (`hangLoose`, `WEB.tail`). That end comes apart into a few threads, thinner and
 thinner, no two as long, that hardly open (`layAlong`): cut off square, it looked like a rope.
 Every number of all this, how it looks, how it moves and how heavy it is, is in one table (`WEB` in `js/web-style.js`), shaped live in
 `web-editor.html`; `node tools/apply-editor-save.mjs web <save.json> --write` puts a save from there in the game.
@@ -423,7 +423,7 @@ the way, as it is; less and his body keeps nearer the line of his arc, his arm g
 A swing whose arc, as thrown, would take him into the street or a roof has its web taken in over the way down. Anyone
 else would climb it hand over hand; he zips up it, with one pull. He hangs from it by one hand as his knees come up; that
 elbow folds as his legs shoot out ahead of him; its fist comes down across him to the other hip, his chest turning and
-bending a little after it; and he flies on up along the web, thrown, the web sliding through that fist, until the other
+bending a little after it; and he flies on up along the web, thrown, that fist still where it was on the web, until the other
 hand catches it further up. That's the hand he rides the rest of the swing by, and the next web is from the free one. (It
 was two pulls, one with each hand. However hard he pulled, he nearly stopped as they changed over, and that's what reads as
 climbing. What makes it a zip is the flying: most of the web comes in after the pull is over.) His joints go on through the
@@ -446,13 +446,15 @@ flattened its tuck and any turn of his whole body set in `pose-editor.html`. The
 played the other way round, being the other hand's, but for the turn of his whole body: that goes on the way it was (`surgeFrom`),
 or he'd be whipped round by twice as much as his hands change.
 
-**A loose web is a rope** (`js/loose-web.js`). There's as much web as there was when it stuck, so what isn't between the wall
-and his fist any more hangs from his fist (`hangLoose`), on a swing's web as he zips up it, on a zip's and on a second web's
-as he hauls himself along. It's a row of points with weight, no further apart than the web between them is long, that his hand
-holds only the top one of: so it hangs, trails and curls by itself, round his body and never through the street. (It used to
-be laid as a straight piece on the tight part's line, and the two turned together like a tube.) A web comes in at the top as
-it slides through his fist, and starts out standing still, as he goes up past it. A zip goes so far that all of its web would
-stream out behind him in one straight line, a tube again, so only a share of it is seen (`ZIP_LOOSE`). Whatever web he lets go
+**His fist keeps its place on the web.** However he pulls, on a zip, zipping up a swing's web or hauling himself along a second one, the hand
+has one spot on the web and the web springs shorter above it, as elastic does. (It used to run down through his fist, and all that came through
+hung below him: metres of it by the end.) So the knots and turns on it are counted from his fist while he has it (`gripOf`, `grip` in `layLine`),
+as those near him sliding by would look like it running through his hand. When his other hand takes it further up, what was between the two hangs for a
+moment and draws up (`hangLoose`, `LOOSE_BACK`).
+
+**A loose web is a rope** (`js/loose-web.js`): that, and the end that always hangs below his fist. It's a row of points with weight, no further
+apart than the web between them is long, that his hand holds only the top one of: so it hangs, trails and curls by itself, round his body and never
+through the street. (It used to be laid as a straight piece on the tight part's line, and the two turned together like a tube.) Whatever web he lets go
 of, a swing's, a zip's, both of a double or a slingshot, or the two that brake a landing, springs back to what it's stuck to
 with what hung from it drawn up after it (`freeWeb`). No physics library: only this one thing needs simulating, and it's a few
 dozen points while there's something loose, and nothing otherwise.
