@@ -199,3 +199,34 @@ test('the knots and the wound threads are on all of the web as far as they are s
   }
   setWebStyle(WEB_DEFAULT); restyleWebs();
 });
+
+test('what is on the web goes all the way round it: from no side is it a flat sheet seen on its edge, tight or hanging in a bend', () => {
+  const turn = (v, axis, a) => { const c = new Vector3().crossVectors(axis, v); return new Vector3().copy(v).multiplyScalar(Math.cos(a)).addScaledVector(c, Math.sin(a)); };
+  const check = (mesh, middle, name) => {
+    const pos = mesh.geometry.attributes.position.array, base = mesh.position, off = { wound: [], knots: [] };
+    const add = (list, ring, share) => {
+      const o = ring * 9, p = new Vector3(pos[o] + base.x, pos[o + 1] + base.y, pos[o + 2] + base.z), { at, way } = middle(p);
+      p.sub(at).addScaledVector(way, -p.dot(way));
+      // (measured across it, turned back to where it runs straight)
+      const side = Math.abs(way.y) < 0.9 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0);
+      side.addScaledVector(way, -side.dot(way)).normalize();
+      list.push([p.dot(side), p.dot(new Vector3().crossVectors(way, side))]);
+    };
+    for (let i = 20; i < 130; i++) { add(off.wound, 73 + i); add(off.wound, 73 + 151 + i); }
+    const out = mesh.geometry.attributes.across.array;
+    for (let j = 0; j < 30; j++) { const r = 73 + 302 + j * 5 + 2; if (Math.hypot(out[r * 9], out[r * 9 + 1], out[r * 9 + 2]) > 0) add(off.knots, r); }
+    for (const [what, list] of Object.entries(off)) {
+      const wide = []; // (seen from each side: how wide they spread there)
+      for (let a = 0; a < Math.PI; a += Math.PI / 12) wide.push(Math.sqrt(list.reduce((s, [x, y]) => s + (x * Math.cos(a) + y * Math.sin(a)) ** 2, 0) / list.length));
+      assert.ok(Math.min(...wide) > 0.45 * Math.max(...wide), `${name}, ${what}: ${wide.map((w) => (w * 1000).toFixed(1)).join(' ')} mm`);
+      assert.ok(Math.max(...wide) < WEB.woundWide, `${name}, ${what}: close to it`);
+    }
+  };
+  const mesh = strand(), way = new Vector3(0.3, 0.9, 0.4).normalize(), to = new Vector3().copy(HAND).addScaledVector(way, 30);
+  layLine(mesh, HAND, to, 0, WALL, EYE);
+  check(mesh, (p) => ({ way, at: new Vector3().copy(HAND).addScaledVector(way, new Vector3().copy(p).sub(HAND).dot(way)) }), 'tight');
+  // (a quarter of a circle, from straight down to level)
+  const R = 5, len = R * Math.PI / 2, loose = { geometry: looseGeometry(), position: new Vector3() };
+  layAlong(loose, (u, out) => out.set(R - R * Math.cos(u * Math.PI / 2), 40 - R * Math.sin(u * Math.PI / 2), 0), len, EYE);
+  check(loose, (p) => { const a = Math.atan2(40 - p.y, R - p.x); return { at: new Vector3(R - R * Math.cos(a), 40 - R * Math.sin(a), 0), way: new Vector3(Math.sin(a), -Math.cos(a), 0) }; }, 'loose');
+});

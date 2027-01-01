@@ -149,16 +149,27 @@ function layFan(geo, k, from, apex, at, ends, normal, seed, torn = false) {
 }
 const _pa = new THREE.Vector3(), _pb = new THREE.Vector3(), _mid = new THREE.Vector3(), _belly = new THREE.Vector3();
 
+// They go round it, as threads do that are wound on something: laid to either side of it only, they were a flat sheet, and from the edge of
+// that there was nothing of them to see.
 // The extras along a strand `len` long: `at(d, out)`, d metres up from his hand. They're counted from the wall end, so that they stay
 // on the web, or, held by him, from where his fist has it: that's one place on it, however much shorter it springs above him
 // (`grip`: how far that is from the wall end, as it was when he took hold); and only near him, where they can be seen
 const _ea = new THREE.Vector3(), _eside = new THREE.Vector3(), _eway = new THREE.Vector3(), _ep = new THREE.Vector3();
 const fade = (d, from, to) => { const u = Math.max(0, Math.min(1, (d - from) / (to - from))); return 1 - u * u * (3 - 2 * u); };
-function layExtras(geo, k, len, way, eye, at, grip = len, count = knots()) {
+// `heading(d, out)`: which way it runs there, for one that bends (the loose web): what's round it turns with it
+const _eup = new THREE.Vector3(), _eo = new THREE.Vector3(), _eh = new THREE.Vector3(), _eb = new THREE.Vector3();
+const turned = (o, way, to) => o.addScaledVector(_eb.addVectors(way, to), -o.dot(to) / Math.max(0.05, 1 + way.dot(to)));
+function layExtras(geo, k, len, way, eye, at, grip = len, count = knots(), heading = null) {
   _eway.copy(way);
   _eside.crossVectors(way, eye);
   if (_eside.lengthSq() < 0.01) _eside.set(1, 0, 0).cross(way);
-  _eside.normalize();
+  _eside.normalize(); _eup.crossVectors(_eway, _eside);
+  // (`far` out from it, `angle` of the way round)
+  const round = (d, far, angle) => {
+    _eo.copy(_eside).multiplyScalar(Math.sin(angle) * far).addScaledVector(_eup, Math.cos(angle) * far);
+    return heading ? turned(_eo, _eway, _eh) : _eo;
+  };
+  const turnTo = (d) => { if (heading) across(heading(d, _eh)); };
   across(_eway);
   at(0, _ep);
   const none = (count) => { for (let i = 0; i < count; i++) ring(geo, k++, _ep, 0); };
@@ -166,8 +177,9 @@ function layExtras(geo, k, len, way, eye, at, grip = len, count = knots()) {
     const reach = Math.min(len, WEB.detail);
     for (let i = 0; i <= LINES.pieces; i++) {
       const d = reach * (i / LINES.pieces) ** 1.5, wide = WEB.woundWide * fade(d, WEB.detail * 0.85, WEB.detail) * Math.min(1, d / 0.3) * Math.min(1, (len - d) / 0.3);
-      const e = grip - d, swing = which * Math.sin((e + 0.18 * Math.sin(e * 1.3)) / WEB.woundTurn * Math.PI) * (0.78 + 0.22 * Math.sin(e * 2.1 + which));
-      at(d, _ea).addScaledVector(_eside, swing * wide);
+      const e = grip - d, angle = (e + 0.18 * Math.sin(e * 1.3)) / WEB.woundTurn * Math.PI;
+      turnTo(d);
+      at(d, _ea).add(round(d, which * wide * (0.78 + 0.22 * Math.sin(e * 2.1 + which)), angle));
       ring(geo, k++, _ea, WEB.woundThick);
     }
   });
@@ -175,10 +187,11 @@ function layExtras(geo, k, len, way, eye, at, grip = len, count = knots()) {
   for (let j = 0; j < count; j++) {
     const i = first - j, d = grip - (i + 0.8 * any(i, 1)) * WEB.knotEvery;
     if (d < 0.05 || d > len - 0.05) { none(5); continue; }
-    // (no two alike, a little to one side or the other; about as long as they're thick)
+    // (no two alike, a little to one side or another; about as long as they're thick)
     const size = fade(d, last * 0.85, last), big = 1 + (WEB.knotBig * (0.6 + 0.4 * any(i, 3)) - 1) * size, long = KNOT_LONG * big * (0.7 + 0.8 * any(i, 5));
-    const off = (any(i, 2) - 0.5) * WEB.woundWide * size * 1.3;
-    for (let n = 0; n < 5; n++) ring(geo, k++, at(Math.max(0, Math.min(len, d + (n - 2) * long)), _ea).addScaledVector(_eside, off), big * [0.3, 0.85, 1, 0.75, 0.25][n]);
+    turnTo(d);
+    const off = round(d, any(i, 2) * 0.65 * WEB.woundWide * size, any(i, 7) * Math.PI * 2);
+    for (let n = 0; n < 5; n++) ring(geo, k++, at(Math.max(0, Math.min(len, d + (n - 2) * long)), _ea).add(off), big * [0.3, 0.85, 1, 0.75, 0.25][n]);
   }
   return k;
 }
@@ -259,13 +272,20 @@ export function layAlong(mesh, at, len, eye) {
   }
   at(1, _q); _way.subVectors(_q, _raised); if (_way.lengthSq() < 1e-6) _way.set(0, -1, 0);
   _way.normalize();
-  let k = layExtras(geo, RINGS + 1, len * whole, _way, eye, (d, out) => at(d / len, out).sub(_raised), undefined, knots(LOOSE));
-  _pa.crossVectors(_way, _eside).normalize(); _pb.copy(_eside);
+  const heading = (d, out) => { // (metres from his hand)
+    at(Math.min(1, d / len + 0.01), out); at(Math.max(0, d / len - 0.01), _r); out.sub(_r);
+    return out.lengthSq() < 1e-12 ? out.copy(_way) : out.normalize();
+  };
+  let k = layExtras(geo, RINGS + 1, len * whole, _way, eye, (d, out) => at(d / len, out).sub(_raised), undefined, knots(LOOSE), heading);
+  _pa.copy(_eup); _pb.copy(_eside);
   for (let i = 0; i < WEB.frayThreads; i++) {
     const a = (i + 0.7 * any(i, 21)) / WEB.frayThreads * Math.PI * 2, long = i ? 0.45 + 0.5 * any(i, 22) : 1, wide = WEB.frayWide * (0.45 + 0.55 * any(i, 23)) * Math.min(1, fray / 0.2); // (a very short end opens less)
     const curl = (any(i, 24) - 0.5) * 5, spot = (u, out) => {
       const w = wide * u ** 1.4, b = a + curl * u * u; // (each its own way, and curling a little)
-      return at(Math.min(1, whole + (1 - whole) * long * u), out).sub(_raised).addScaledVector(_pa, Math.cos(b) * w).addScaledVector(_pb, Math.sin(b) * w);
+      const to = Math.min(1, whole + (1 - whole) * long * u);
+      _eo.copy(_pa).multiplyScalar(Math.cos(b) * w).addScaledVector(_pb, Math.sin(b) * w);
+      turned(_eo, _way, heading(to * len, _eh));
+      return at(to, out).sub(_raised).add(_eo);
     };
     for (let j = 0; j <= FRAY; j++) {
       const u = j / FRAY;
