@@ -7,6 +7,7 @@ import { RAD, turnFrom, keepReach } from './joint-limits.js';
 import { WEB } from './web-style.js';
 import { clearLoose, createLoose, looseAt, moveLoose } from './loose-web.js';
 import { FOOT, BALL, cadence as strideCadence, strideFor, runShare, strideAt, phaseAt, footAt, hipsAt, reach, armsAt, rolled } from './hero-stride.js';
+import { CHANNELS as IDLE_CHANNELS, JOINTS as IDLE_JOINTS, HIPS as IDLE_HIPS, FEET as IDLE_FEET, createIdle, stepIdle, stopIdle } from './hero-idle.js';
 
 // js/spiderman.js
 // Spider-Man: his own skinned body (hero-body.js) in a procedurally painted suit, posed by forward kinematics, and an
@@ -997,6 +998,7 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     // smoothly, each in its own time (see easeHips, and cameras.js)
     jolt: new THREE.Vector3(),
     cameraJolt: new THREE.Vector3(),
+    still: createIdle(), // (what he does standing about, see hero-idle.js)
     alive: createAlive(), // (his back, hips and head, see SUPPLE)
     body: createBodyForces(), // (and what the swing's pull does to him: see moveBody)
     hips: { state: 'ground', at: new THREE.Vector3(), off: new THREE.Vector3(), speed: new THREE.Vector3() },
@@ -1070,6 +1072,7 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
       midZ: 0,
       vx: 0,
       vz: 0,
+      out: [0, 0],  // rad: how far each is turned out, standing about
       each: [0, 1].map(() => ({ x: 0, z: 0, fromX: 0, fromZ: 0, t: -1, off: new THREE.Vector3() }))
     },
     // Gliding on the web wings under his arms: on, how far the wings are out (for the look), the bank of a turn and
@@ -1139,6 +1142,7 @@ function resetSpiderMan(ent) {
   ent.hips.state = '';
   ent.landIn = ent.wallIn = ent.pushed = Infinity;
   ent.pushLag = ent.pushBelow = 0;
+  stopIdle(ent.still);
   stillBody(ent.body);
 }
 
@@ -3916,10 +3920,43 @@ function gaitPose(t, ent, speed, lean, standing = true) {
     t.elL.x -= 0.03 * breath * idle; t.elR.x -= 0.03 * breath * idle;
     t.spine.x -= 0.015 * breath * idle;
   }
+  // (and once he's stopped, what he does standing about takes over from the stand. He's posed upright in it: what tips him is in it already)
+  const about = standing && ent.still ? ent.still.share * (1 - c) : 0;
+  if (about > 0) {
+    idleJoints(ent.still.now, _idlePose);
+    for (const name in _idlePose) { const j = t[name], a = _idlePose[name]; j.x += (a.x - j.x) * about; j.y += (a.y - j.y) * about; j.z += (a.z - j.z) * about; }
+    ent.gaitPitch *= 1 - about;
+  }
   // How much he bobs up and down running on a wall (see plantFeet; on the ground his stride says how high his hips are): none
   // of it glides him level, all of it follows his feet exactly
   ent.footBob = 1 - move + G.walkBounce * walk + G.runBounce * run;
   ent.gaitShare = move;
+}
+// His joints out of hero-idle.js's numbers
+const _idlePose = Object.fromEntries(IDLE_JOINTS.map(([name]) => [name, { x: 0, y: 0, z: 0 }]));
+const _idleWas = Object.fromEntries(IDLE_JOINTS.map(([name]) => [name, { x: 0, y: 0, z: 0 }])), _idleBefore = new Float64Array(IDLE_CHANNELS);
+function idleJoints(from, out) {
+  for (const [name, at, count] of IDLE_JOINTS) { const j = out[name]; j.x = from[at]; if (count > 1) { j.y = from[at + 1]; j.z = from[at + 2]; } }
+  return out;
+}
+// Nothing else to do: stopped, on his feet, no web in hand. (Landed to a stop, once he may move his feet)
+function standsAbout(ent) {
+  return standsStill(ent) && !(ent.settle.time >= 0 && ent.settle.time < SETTLE_HOLD) && ent.web.phase === 'none' && ent.sling.phase === 'none' && !zipping(ent) && ent.crouch < 0.05;
+}
+// Its own movement is gone along with, not followed a beat behind (as with his stride): what's eased is only how he gets into it, and
+// from one of them to the next
+function goAlongIdle(ent, along) {
+  const I = ent.still, w = ent.state === 'ground' ? I.share * (1 - along) : 0;
+  if (w <= 0) return;
+  for (let n = 0; n < IDLE_CHANNELS; n++) _idleBefore[n] = I.now[n] - I.moved[n];
+  idleJoints(I.now, _idlePose); idleJoints(_idleBefore, _idleWas);
+  for (const name in _idlePose) {
+    const cur = ent.pose[name], now = _idlePose[name], was = _idleWas[name];
+    if (name === 'shL' || name === 'shR') {
+      quatOfAngles(_qArmAim, was).invert().premultiply(quatOfAngles(_qArmPose, now));
+      anglesOfQuat(cur, _qArmNow.identity().slerp(_qArmAim, w).multiply(quatOfAngles(_qArmPose, cur)));
+    } else { cur.x += (now.x - was.x) * w; cur.y += (now.y - was.y) * w; cur.z += (now.z - was.z) * w; }
+  }
 }
 // What the walk and run cycle on its own (without poses.stand) leaves him at a standstill, uncrouched, at his usual
 // lean: the pose the stand is laid over (see gaitPose). Worked out once: at no pace none of the gait's numbers
@@ -5225,6 +5262,7 @@ function placeStride(ent, model, dt) {
   // (leaning over into a turn, or back against stopping, his feet are out the other way from under him)
   _stepUp.set(0, 1, 0).applyQuaternion(ent.bodyQuat);
   const out = -(_stepUp.x * fz - _stepUp.z * fx) * 0.85, on = -(_stepUp.x * fx + _stepUp.z * fz - Math.sin(ent.gaitPitch + ent.body.lean)) * 0.85 - Math.sin(ent.body.lean) * 0.4;
+  const held = STRIDE_HELD + 0.35 * ent.still.share; // (he may have had a leg right out as he stood about: it's drawn in, not put there at once)
   for (let i = 0; i < 2; i++) {
     const f = R.feet[i], u = strideAt(ent.runPhase, i);
     if (i === 0) R.turned = R.was ? Math.min(1, R.turned + dt * 9) : 0;
@@ -5238,13 +5276,14 @@ function placeStride(ent, model, dt) {
       if (f.off.length() > 1.2) f.off.set(0, 0, 0); // (put somewhere else altogether)
       f.down = false;
     }
-    f.off.y *= Math.exp(-dt * (f.off.y < 0 && !_step.down ? 40 : ent.groundTime < 0.12 && ent.stride.quick > 1.1 ? 50 : 16));
+    // (a leg that was up as he stood about is put down, not dropped)
+    f.off.y *= Math.exp(-dt * (ent.still.share > 0 && f.off.y > 0.03 ? 7 : f.off.y < 0 && !_step.down ? 40 : ent.groundTime < 0.12 && ent.stride.quick > 1.1 ? 50 : 16));
     let rise = 0;
     if (live && _step.down) {
       if (!f.down) { f.down = true; f.x = x + fx * _step.flat + f.off.x; f.z = z + fz * _step.flat + f.off.z; }
       f.off.x = f.x - x - fx * _step.flat; f.off.z = f.z - z - fz * _step.flat;
       const far = Math.hypot(f.off.x, f.off.z);
-      if (far > STRIDE_HELD) { const k = STRIDE_HELD / far; f.off.x *= k; f.off.z *= k; f.x = x + fx * _step.flat + f.off.x; f.z = z + fz * _step.flat + f.off.z; }
+      if (far > held) { const k = held / far; f.off.x *= k; f.off.z *= k; f.x = x + fx * _step.flat + f.off.x; f.z = z + fz * _step.flat + f.off.z; }
       f.yaw = ent.heading + Math.max(-0.7, Math.min(0.7, angleDiff(f.yaw, ent.heading)));
     } else if (live) {
       f.down = false;
@@ -5280,26 +5319,33 @@ function takeStride(ent, dt) {
   R.look += (turning - R.look) * (1 - Math.exp(-dt * 9));
 }
 // His hips go with his legs: round with the one that's swinging forward, down a little on that side, and over onto the
-// foot that's down. His chest and his legs are turned back by as much, so only his hips are seen to
+// foot that's down. His chest and his legs are turned back by as much, so only his hips are seen to. (And standing about, as
+// that has them)
 const _strideHips = { x: 0, y: 0, z: 0 }, _strideTurn = new THREE.Quaternion(), _strideBack = new THREE.Quaternion(), _strideKeep = new THREE.Quaternion();
 const _strideJoints = { spine: { x: 0, y: 0, z: 0 }, hipL: { x: 0, y: 0, z: 0 }, hipR: { x: 0, y: 0, z: 0 } };
 function strideHips(ent, pelvis) {
-  const on = ent.stride.on;
-  if (on <= 0) return false;
+  const on = ent.stride.on, about = ent.still.share, idle = ent.still.now;
+  if (on <= 0 && about <= 0) return false;
   const S = strideOf(ent, Math.hypot(ent.velocity.x, ent.velocity.z)), turn = armsAt(S, ent.runPhase), over = Math.cos(turn);
   // (jogging they're quiet: it's his legs that do the work)
   _strideHips.y = -mix(0.08, mix(0.09, 0.17, S.fast), S.run) * Math.sin(turn) * on;
   _strideHips.z = -mix(0.042, mix(0.032, 0.075, S.fast), S.run) * over * on;
   _strideKeep.copy(ent.bodyQuat);
-  _strideBack.copy(quatOfAngles(_strideTurn, _strideHips)).invert();
+  quatOfAngles(_strideTurn, _strideHips);
+  if (about > 0) {
+    _strideHips.x = idle[IDLE_HIPS] * about; _strideHips.y = idle[IDLE_HIPS + 1] * about; _strideHips.z = idle[IDLE_HIPS + 2] * about;
+    _strideTurn.multiply(quatOfAngles(_strideBack, _strideHips));
+    _strideHips.x = 0;
+  }
+  _strideBack.copy(_strideTurn).invert();
   ent.bodyQuat.multiply(_strideTurn);
   for (const name in _strideJoints) {
     const j = ent.pose[name], k = _strideJoints[name];
     k.x = j.x; k.y = j.y; k.z = j.z;
     anglesOfQuat(j, quatOfAngles(_legTurn, j).premultiply(_strideBack));
   }
-  const sway = -mix(0.016, mix(0.004, 0.012, S.fast), S.run) * over * on;
-  pelvis.x += Math.cos(ent.heading) * sway; pelvis.z -= Math.sin(ent.heading) * sway;
+  const sway = -mix(0.016, mix(0.004, 0.012, S.fast), S.run) * over * on + idle[IDLE_HIPS + 3] * about, ahead = idle[IDLE_HIPS + 4] * about;
+  pelvis.x += Math.cos(ent.heading) * sway + Math.sin(ent.heading) * ahead; pelvis.z += Math.cos(ent.heading) * ahead - Math.sin(ent.heading) * sway;
   return true;
 }
 function restoreHips(ent) {
@@ -5357,7 +5403,7 @@ const _legA = new THREE.Vector3();
 const _legB = new THREE.Vector3();
 const _legAxis = new THREE.Vector3();
 const _legTurn = new THREE.Quaternion();
-const _ankles = [new THREE.Vector3(), new THREE.Vector3()];
+const _ankles = [new THREE.Vector3(), new THREE.Vector3()], _posed = [new THREE.Vector3(), new THREE.Vector3()];
 const _qFoot = new THREE.Quaternion();
 function readBone(rig, bone, q, at) {
   const a = rig.pose, o = bone * 8;
@@ -5404,6 +5450,8 @@ function moveFoot(rig, i, off, foot = null, toes = null, share = 1) {
 // stance one after the other
 const STAND_STEP = { time: 0.2, lift: 0.05, at: 0.045, turned: 0.5 };
 const SLING_STEP = { time: SLING_STEP_TIME, lift: SLING_STEP_LIFT, at: SLING_STEP_AT, turned: Infinity };
+const IDLE_LIFTED = 0.008;       // m: a foot this far up is in the air
+const _idleUp = [0, 0];
 function standsStill(ent) {
   return ent.state === 'ground' && ent.body.idle <= 0.25 && (ent.settle.time >= 0 || Math.hypot(ent.velocity.x, ent.velocity.z) < 0.05) && !ent.perch.on && !ent.perch.going && ent.brake.time < 0 && ent.landing < 0;
 }
@@ -5423,6 +5471,13 @@ function stepFeet(ent, model, dt) {
   // Where the pose has his feet
   for (let i = 0; i < 2; i++) readBone(rig, PERSON_BONES[LEG_BONES[i][2]], _legQ[0], _ankles[i]);
   const p = ent.position;
+  // (standing about, where that has them: see below)
+  const I = ent.still, about = still ? I.share : 0, sin = Math.sin(ent.heading), cos = Math.cos(ent.heading);
+  for (let i = 0; i < 2; i++) {
+    const a = _ankles[i], at = IDLE_FEET[i];
+    _posed[i].copy(a);
+    a.x = mix(a.x, p.x + cos * I.now[at] + sin * I.now[at + 1], about); a.z = mix(a.z, p.z + cos * I.now[at + 1] - sin * I.now[at], about);
+  }
   const midX = (_ankles[0].x + _ankles[1].x) * 0.5, midZ = (_ankles[0].z + _ankles[1].z) * 0.5;
   if (!F.placed) {
     F.placed = true;
@@ -5434,7 +5489,25 @@ function stepFeet(ent, model, dt) {
       f.x = from.x; f.z = from.z; f.t = -1; f.yaw = still && was.set ? was.yaw : ent.heading; f.pitch = still ? was.pitch : 0; f.toes = still ? was.toes : 0; f.high = still && was.set ? Math.max(0, was.at.y - p.y - rolled(f.pitch, _step).y) : 0;
     }
     F.midX = midX; F.midZ = midZ;
+    F.out[0] = F.out[1] = 0;
   }
+  // Standing about, a foot goes along with its own movement there, and how far off it was stays as it was while it's on the floor:
+  // it's made up in the air, or by a step of its own if it's too far
+  const up = _idleUp;
+  for (let i = 0; i < 2; i++) {
+    const f = F.each[i], at = IDLE_FEET[i], home = _ankles[i], out = I.now[at + 3] * about;
+    up[i] = I.now[at + 2] * about;
+    if (!still) { F.out[i] = 0; continue; }
+    f.yaw -= out - F.out[i] - I.moved[at + 3] * about;
+    F.out[i] = out;
+    if (f.t >= 0 || about <= 0) continue;
+    f.x += (cos * I.moved[at] + sin * I.moved[at + 1]) * about; f.z += (cos * I.moved[at + 1] - sin * I.moved[at]) * about;
+    if (up[i] > IDLE_LIFTED) {
+      const k = 1 - Math.exp(-dt * 7);
+      f.x += (home.x - f.x) * k; f.z += (home.z - f.z) * k; f.yaw -= angleDiff(f.yaw, ent.heading) * k;
+    }
+  }
+  const lifted = up[0] > IDLE_LIFTED || up[1] > IDLE_LIFTED;
   // ...and how fast that's moving over the floor: with him, less what leaning back puts his feet further ahead of him
   // (evened out a little, so a foot on its way doesn't change its mind)
   const even = 1 - Math.exp(-dt * 14);
@@ -5449,7 +5522,7 @@ function stepFeet(ent, model, dt) {
     F.since += dt;
     const far = F.each.map((f, i) => Math.max(Math.hypot(f.x - _ankles[i].x, f.z - _ankles[i].z), still ? Math.abs(angleDiff(f.yaw, ent.heading)) * step.at / step.turned : 0));
     const next = far[0] > far[1] ? 0 : 1;
-    if (F.since > SLING_STEP_GAP && far[next] > step.at && !(ent.settle.time >= 0 && ent.settle.time < SETTLE_HOLD)) {
+    if (F.since > SLING_STEP_GAP && far[next] > step.at && !lifted && !(ent.settle.time >= 0 && ent.settle.time < SETTLE_HOLD)) {
       const f = F.each[next];
       f.t = 0; f.fromX = f.x; f.fromZ = f.z; f.fromYaw = f.yaw;
     }
@@ -5481,7 +5554,11 @@ function stepFeet(ent, model, dt) {
       f.yaw = ent.heading + Math.max(-0.9, Math.min(0.9, angleDiff(f.yaw, ent.heading)));
     } else f.yaw = ent.heading;
     // (and each flat on the floor, where the pose might have one a little off it)
-    f.off.set(f.x - home.x, p.y + lift - footLow(rig, i, 0, 1, 0), f.z - home.z);
+    f.off.set(f.x - _posed[i].x, p.y + lift - footLow(rig, i, 0, 1, 0), f.z - _posed[i].z);
+    if (about > 0) {
+      const pitch = I.now[IDLE_FEET[i] + 4];
+      f.off.y = mix(f.off.y, p.y + lift + I.now[IDLE_FEET[i] + 2] + rolled(pitch, _step).y - _posed[i].y, about);
+    }
   }
   // A long step takes his hips down with it, as far as the leg needs to reach the foot with its knee still a little bent
   let sink = 0;
@@ -5504,9 +5581,15 @@ function stepFeet(ent, model, dt) {
     readBone(rig, PERSON_BONES[LEG_BONES[i][3]], _stepToes, _legA);
     _legTurn.setFromAxisAngle(_legAxis.set(0, 1, 0), angleDiff(f.yaw, ent.heading));
     _stepQ.premultiply(_legTurn); _stepToes.premultiply(_legTurn);
+    if (about > 0) {
+      // (turned as it's turned there, whatever the leg over it does)
+      const at = IDLE_FEET[i], yaw = f.yaw + I.now[at + 3];
+      _stepQ.slerp(_legTurn.setFromAxisAngle(_legAxis, yaw).multiply(_qFoot.setFromAxisAngle(_legB.set(1, 0, 0), I.now[at + 4])), about);
+      _stepToes.slerp(_legTurn.setFromAxisAngle(_legAxis, yaw).multiply(_qFoot.setFromAxisAngle(_legB, I.now[at + 5])), about);
+    }
     _legAxis.set(1, 0, 0);
     moveFoot(rig, i, f.off, _stepQ.multiply(_legTurn.setFromAxisAngle(_legAxis, f.pitch)), _stepToes.multiply(_legTurn.setFromAxisAngle(_legAxis, f.toes)));
-    ent.stride.feet[i].yaw = f.yaw;
+    ent.stride.feet[i].yaw = f.yaw + F.out[i];
   }
 }
 
@@ -6973,6 +7056,7 @@ function updateSpiderManVisuals(ent, dt, active) {
   ent.bank += (bankWant - ent.bank) * (1 - Math.exp(-dt * 5));
 
   feelWeb(ent, dt);
+  stepIdle(ent.still, dt, standsAbout(ent));
   targetPose(ent, _target);
   // Each joint follows its target like a damped spring: quick, with a little overshoot and settle (follow-through),
   // rather than easing in ever more slowly. Gentler on a web, where he flows from one attitude to the next
@@ -7013,6 +7097,7 @@ function updateSpiderManVisuals(ent, dt, active) {
     was.x = want.x; was.y = want.y; was.z = want.z;
   }
   ent.stride.lastShare = gait;
+  goAlongIdle(ent, along);
   for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 60) {
     const h = Math.min(left, 1 / 60);
     for (const name of JOINTS) {

@@ -422,7 +422,14 @@ as a swan dive and draws in to a dart at speed; hanging from one hand hitches th
 and his head turns first towards where the stick points; a drop of 5 m or more with little pace lands on a knee and a
 fist; and standing, he's at ease rather than to attention (the `stand` pose, its own move in the moves editor: it's laid
 over what the walk leaves him at a standstill, so he fades out of it over his first steps, and sways and breathes on
-top of it). He points before he shoots: his web arm is turned onto
+top of it). That pose is only the moment he comes to a stop in, though: **left alone** (`js/hero-idle.js`), he goes straight on,
+over a third of a second, into standing with his weight on one leg, looking about, and comes back to that between two others that take
+turns: shifting his feet, and shaking his legs out. They're motion-captured (three Mixamo idles Jose picked, put on his joints by
+`tools/build-hero-idle.mjs`; the files themselves aren't here, as Mixamo's may be used in a game but not handed on). Two of them are long, so they're
+played in halves, cut where both his feet are down, and no round of it is over 10 s (`ROUNDS`); he looks at his watch in
+the second half of the first. Each foot goes where the capture has it, but one that's on the floor stays there as one idle gives way to the next, and
+gets to its new place by a step of its own or the next time it's lifted (`stepFeet`): only blended, both would skate. His stride, a jump or a web takes
+over at once, a raised leg being put down from where it was. He points before he shoots: his web arm is turned onto
 the stick point in a beat (`feel.webAim`) before the strand is seen to leave his wrist, and held on it while his body
 turns to the web's line. The beat is only in what's drawn: the swing itself starts when it always did, so a longer
 beat costs no responsiveness (the web starts springy, so he isn't hauled round by a strand that isn't there yet). The arm
@@ -550,6 +557,7 @@ node tools/motion-check/play.cjs before.json --version v169     # 6 plays of 100
 node tools/motion-check/play.cjs now.json                       # the files as they are
 python3 tools/motion-check/report.py before.json now.json       # how often his arms go past the joint limits, how smoothly they move
 node tools/motion-check/film.cjs strip.png 1,86.93,5,2 --versions v169,now   # what one of those moments looks like
+node tools/motion-check/stand.cjs strip.png                     # left alone for 50 s, then sent off: if his feet slide or a joint jumps, and pictures
 node tools/motion-check/boot.cjs phone.png                      # the whole game at phone size: errors, and a picture
 node tools/motion-check/editors.cjs                            # he stays in sight in all the editors, on a phone (--out folder for pictures)
 ```
