@@ -172,7 +172,8 @@ wall it goes about 9.5 degrees round on a side street and 8 on a wide avenue (`S
 the wall; straight behind him it went along the facade, and into it. Much further and, on a
 phone held upright, the street ahead would be out of view. It goes round, and back, about as slowly as it pans round after him in a zigzag. Where the
 street is comes from the map's own centrelines and widths (`streetAlong` in `js/city-config.js`). The stick is read without that turn, or straight up
-would steer him into the wall. Not on foot, crawling on a wall, or in a locked view.
+would steer him into the wall. Running along a wall with no street in front of it (a courtyard, an alley, a park), it goes by the wall instead: about 9 degrees
+round, out from it (`STREET_CAM_WALL`). Not on foot, crawling on a wall, or in a locked view.
 On a wall the camera stands 10% further back from him (`WALL_CAM_FARTHER`) and frames him near the middle of the
 view, looking up the wall as he climbs as it looks down it as he crawls down: climbing, it drops well below him (half
 as far again as the tilt alone takes it, `WALL_CAM_BELOW`) and

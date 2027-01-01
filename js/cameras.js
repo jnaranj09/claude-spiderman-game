@@ -57,6 +57,7 @@ const STREET_CAM_EASE = 2;         // m: how gently that comes in, from there on
 const STREET_CAM_TURN = 0.2;       // rad: the furthest round it goes, by a wall, before the share of it below. Much more, and on a phone held upright the street ahead is out of view
 const STREET_CAM_NARROW = [9, 0.87]; // (a side street: how wide its roadway is, m, and the share of that turn it makes there...
 const STREET_CAM_WIDE = [20, 0.7];   // ...and a wide avenue, where it makes less of it; in between, in between)
+const STREET_CAM_WALL = 0.16;      // rad: how far round it goes running along a wall with no street in front of it (a courtyard, a park): as on an avenue
 const STREET_CAM_REACH = 12;       // m: how far past the kerb he can be and still be going along that street
 const STREET_CAM_RATE = 0.9;       // 1/s: how slowly it goes round, and back: about as it pans round after him in a zigzag (SWING_CAM_PAN)
 
@@ -711,7 +712,8 @@ class CameraSystem {
   /**
    * Swing cam, as he swings, flies or runs along a wall down a street: the further over to one side he is, the further it goes round
    * him, out over the roadway and turned towards his side, as if the view had been dragged a little that way. Straight behind him it
-   * went along the facade, and into it. The whole view turns about him, so he stays where he was in it. Not in a view that's
+   * went along the facade, and into it. Running along a wall that has no street in front of it, it goes as far round, out from
+   * the wall. The whole view turns about him, so he stays where he was in it. Not in a view that's
    * turned across the street (going round a corner, or dragged), nor a locked one, which stays as it was put
    */
   keepToStreet(entity, dt, arriving) {
@@ -746,6 +748,20 @@ class CameraSystem {
           const share = most + (least - most) * Math.max(0, Math.min(1, (line.road.w - narrow) / (wide - narrow)));
           want = STREET_CAM_TURN * Math.tanh(turn / STREET_CAM_TURN) * share * level * level * (3 - 2 * level);
         }
+      }
+    }
+    // (the street may be round the other side of the building: then it's no guide, and would take the view into the wall)
+    const wall = swings && !this.viewLocked && entity.state === 'wallrun' && aim > 0.01 && far > 0.01 ? entity.wall : null;
+    if (wall && (wall.nx || wall.nz)) {
+      // (along the wall the way it's looking, and which side of that is out from it. Up or down the wall, it looks at the wall: nothing to do)
+      const way = Math.sign(aimZ * wall.nx - aimX * wall.nz) || 1, onX = -wall.nz * way, onZ = wall.nx * way;
+      const out = Math.sign(wall.nx * onZ - wall.nz * onX);
+      const along = (aimX * onX + aimZ * onZ) / aim;
+      if (along > 0.86 && (!this.street || want * out > 0)) {
+        const level = Math.min(1, (along - 0.86) / 0.1);
+        // (less what it's out from the wall already)
+        const already = Math.asin(Math.max(-1, Math.min(1, (backX * wall.nx + backZ * wall.nz) / far)));
+        want = -out * Math.max(0, Math.min(STREET_CAM_WALL, STREET_CAM_WALL - already)) * level * level * (3 - 2 * level);
       }
     }
     if (arriving || !swings) {
