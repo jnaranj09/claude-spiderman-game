@@ -613,3 +613,94 @@ test('a hard landing knocks the view down a little, and it comes back', () => {
   assert.ok(rest - low > 0.1 && rest - low < 0.6, `${(rest - low).toFixed(2)} m`);
   assert.ok(Math.abs(camera.currentPos.y - rest) < 0.01, 'and is back');
 });
+
+// Spider-Man along a 14 m wide street down +Z (his right is -X), and the swing cam on him, on a phone held upright
+function downStreet(x, { street = true, ...changes } = {}) {
+  const h = cameraHarness({
+    position: new Vector3(x, 40, 100), velocity: new Vector3(0, 0, 20), heading: 0, speed: 20, type: 'spider',
+    chaseDistance: 4.6, chaseHeight: 1.7, chaseZoom: 2.4, cameraTargetOffset: new Vector3(0, 1.3, 0),
+    state: 'swing', cameraLock: 0, altitude: 40, swingCam: 'swing', swingRise: 0, ...changes
+  });
+  const road = { w: 14 };
+  h.camera.controllerManager = {
+    getActiveEntity: () => h.entity,
+    streetAlong: (px, pz, dx, dz, radius, only) => street && (!only || only === road) && Math.abs(px) < radius && Math.abs(dz) > 0.86 * Math.hypot(dx, dz)
+      ? { road, x: 0, z: pz, dx: 0, dz: 1 } : null
+  };
+  h.camera.onResize(390, 844);
+  h.camera.setCameraPreset('swing', true);
+  let clock = 0;
+  const c = h.camera.camera;
+  return {
+    h, c,
+    run(seconds, each) { for (let i = 0; i < seconds * 60; i++) { each?.(i / 60); h.entity.position.z += h.entity.velocity.z / 60; h.camera.update(1 / 60, clock += 1 / 60); } },
+    // (which way it looks, and how far to the right of that he and the street ahead are, in shares of half the view's width)
+    get turned() { return -Math.atan2(c.target.x - c.position.x, c.target.z - c.position.z); },
+    get half() { return Math.atan(Math.tan(c.fov * Math.PI / 360) * c.aspect); },
+    get him() { return (-Math.atan2(h.entity.position.x - c.position.x, h.entity.position.z - c.position.z) - this.turned) / this.half; }
+  };
+}
+// (what main.js reads the stick against)
+function stickYaw({ h, c }) {
+  c.getWorldDirection = (v) => v.subVectors(c.target, c.position).normalize();
+  return h.camera.yaw;
+}
+
+test('over either sidewalk the swing cam stays by the kerb and turns a little towards him, with him and the street ahead both in view', () => {
+  for (const side of [1, -1]) {
+    const s = downStreet(-9 * side);
+    s.run(4);
+    assert.ok(Math.abs(s.c.position.x) < 7.05 && -s.c.position.x * side > 5, `by the kerb on his side (${s.c.position.x.toFixed(1)} m from the middle)`);
+    assert.ok(s.turned * side > 0.01 && s.turned * side < 0.2, `turned a little towards him (${s.turned.toFixed(3)} rad)`);
+    assert.ok(s.him * side > 0.05 && s.him * side < 0.7, `he's in view (${s.him.toFixed(2)})`);
+    assert.ok(Math.abs(s.turned) / s.half < 0.6, 'and so is the street ahead');
+    assert.ok(Math.abs(stickYaw(s)) < 1e-6, 'the stick straight up still means straight down the street');
+  }
+});
+
+test('running along a wall the swing cam stands out over the street, not along the wall behind him', () => {
+  const s = downStreet(-13.5, { state: 'wallrun', swingCam: 'off', cameraLock: 0.8 }), v192 = downStreet(-13.5, { state: 'wallrun', swingCam: 'off', cameraLock: 0.8, street: false });
+  s.run(4); v192.run(4);
+  assert.ok(Math.abs(v192.c.position.x + 13.5) < 0.1, 'left to itself, right behind him');
+  assert.ok(s.c.position.x > -10.5, `3 m or more out from the wall (${s.c.position.x.toFixed(1)})`);
+  assert.ok(Math.abs(s.him) < 0.7 && Math.abs(s.turned) / s.half < 0.6, 'he and the street ahead are both in view');
+});
+
+test('swinging out over the sidewalk and back, the swing cam moves less than it did and never lurches', () => {
+  const swing = (street) => {
+    const s = downStreet(0, { street }), xs = [], turns = [];
+    s.run(12, (t) => { s.h.entity.position.x = -9 * Math.sin(t * 1.5); if (t > 3) { xs.push(s.c.position.x); turns.push(s.turned); } });
+    const fastest = (list) => Math.max(...list.slice(1).map((v, i) => Math.abs(v - list[i]) * 60));
+    const jerk = (list) => fastest(list.slice(1).map((v, i) => (v - list[i]) * 60));
+    return { far: Math.max(...xs.map(Math.abs)), turn: fastest(turns), jerk: jerk(xs) };
+  };
+  const now = swing(true), before = swing(false);
+  assert.ok(before.far > 8 && now.far < 7.5, `between the kerbs (${now.far.toFixed(1)} m out, not ${before.far.toFixed(1)})`);
+  assert.ok(now.turn < 0.3, `turning slowly (${now.turn.toFixed(2)} rad/s)`);
+  assert.ok(now.jerk < 40, `no lurch (${now.jerk.toFixed(0)} m/s2)`);
+});
+
+test('the swing cam starts keeping to the street, and stops, as slowly as it pans', () => {
+  const s = downStreet(-10, { state: 'ground', swingCam: 'off' });
+  s.run(3);
+  assert.ok(Math.abs(s.c.position.x + 10) < 0.1, 'on foot it is right behind him, on the sidewalk too');
+  let last = s.c.position.x, fastest = 0;
+  const watch = () => { fastest = Math.max(fastest, Math.abs(s.c.position.x - last) * 60); last = s.c.position.x; };
+  Object.assign(s.h.entity, { state: 'swing', swingCam: 'swing' });
+  s.run(0.25, watch);
+  assert.ok(s.c.position.x < -9.5, 'barely set off after a quarter of a second');
+  s.run(5, watch);
+  assert.ok(s.c.position.x > -7.05, 'there in the end');
+  Object.assign(s.h.entity, { state: 'ground', swingCam: 'off' });
+  s.run(6, watch);
+  assert.ok(Math.abs(s.c.position.x + 10) < 0.1, 'and back behind him');
+  assert.ok(fastest < 3.5, `slowly (${fastest.toFixed(1)} m/s)`);
+});
+
+test('a locked view, one turned across the street, and the middle of the street are left as they were', () => {
+  for (const [x, set] of [[-10, (h) => h.camera.setViewLocked(true)], [-10, (h) => { h.entity.heading = Math.PI / 2; }], [3, () => {}]]) {
+    const on = downStreet(x), off = downStreet(x, { street: false });
+    for (const s of [on, off]) { set(s.h); s.run(4); }
+    for (const axis of ['x', 'y', 'z']) { close(on.c.position[axis], off.c.position[axis]); close(on.c.target[axis], off.c.target[axis]); }
+  }
+});

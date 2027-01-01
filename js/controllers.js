@@ -4,7 +4,7 @@ import {
   CENTRAL_PARK_BOUNDS,
   getIslandBoundsAtZ,
   isTypingInField,
-  blockAt,
+  blockAt, streetAlong,
   streetZ
 } from './city-config.js';
 import { cityUniforms, createCarPaintMaterial, createContactShadowMaterial } from './tsl-materials.js';
@@ -875,6 +875,11 @@ class ThirdPersonControllerManager {
   isPointOnSidewalk(x, z) {
     const b = blockAt(x, z);
     return !!b && !(b.park > 0.6 && !b.median);
+  }
+
+  // The street he's going along, for the swing cam to keep to (see streetAlong in city-config.js)
+  streetAlong(x, z, dx, dz, radius, road) {
+    return streetAlong(x, z, dx, dz, radius, road);
   }
 
   getGroundHeight(x, z, mode = 'person') {

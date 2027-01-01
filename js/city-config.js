@@ -464,6 +464,29 @@ function nearestRoads(x, z, radius = 60) {
   return [...best.values()].sort((a, b) => a.dist - b.dist);
 }
 
+/** The street running the way (dx, dz) points (either way along it, within ~30 degrees) whose centreline is nearest (x, z), within
+ *  `radius`; of `road` alone if that's given. { road, x, z (the nearest point of its centreline), dx, dz (along it) }, or null */
+function streetAlong(x, z, dx, dz, radius = 30, road = null) {
+  const course = Math.hypot(dx, dz);
+  if (course < 1e-6) return null;
+  let best = null, nearest = radius;
+  const ix0 = Math.floor((x - radius) / ROAD_CELL), ix1 = Math.floor((x + radius) / ROAD_CELL);
+  const iz0 = Math.floor((z - radius) / ROAD_CELL), iz1 = Math.floor((z + radius) / ROAD_CELL);
+  for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
+    for (const s of ROAD_GRID.get(ix * 100000 + iz) ?? []) {
+      if (road ? s.r !== road : s.r.highway) continue;
+      const sx = s.bx - s.ax, sz = s.bz - s.az, length = Math.hypot(sx, sz);
+      if (length < 1e-6 || Math.abs(sx * dx + sz * dz) < 0.86 * length * course) continue;
+      const t = Math.max(0, Math.min(1, ((x - s.ax) * sx + (z - s.az) * sz) / (length * length)));
+      const px = s.ax + t * sx, pz = s.az + t * sz, d = Math.hypot(px - x, pz - z);
+      if (d >= nearest) continue;
+      nearest = d;
+      best = { road: s.r, x: px, z: pz, dx: sx / length, dz: sz / length };
+    }
+  }
+  return best;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Blocks: every real curb island (raised sidewalk slab) with its lot rectangles inside the property line
 //   poly: curb outline [{x, z}], rects: [[x0, x1, z0, z1], ...] building lots (axis-aligned; one for a grid block),
@@ -799,6 +822,7 @@ export {
   blockAt,
   blocksInRect,
   nearestRoads,
+  streetAlong,
   getBlockBounds,
   getLocationLabel,
   fromOldFrame,
