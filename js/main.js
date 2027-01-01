@@ -12,7 +12,7 @@ import { buildStreetDetails } from './street-details.js';
 import { createTrafficSystem, createHighwayTraffic } from './traffic.js';
 import { buildRoadPaint } from './road-paint.js';
 import { ThirdPersonControllerManager } from './controllers.js';
-import { changeSpiderMan, clipCameraToBuildings } from './spiderman.js';
+import { changeSpiderMan, clipCameraToBuildings, viewOverEdge } from './spiderman.js';
 import { HERO_VERSION, HERO_VERSIONS, heroVersion, keepPicked, pickedVersion } from './hero-versions.js';
 import { TouchControls } from './touch-controls.js';
 import { GamepadControls } from './gamepad-controls.js';
@@ -797,7 +797,7 @@ async function initApp() {
   let warmedUp = false; // see the first frame below
   const { sunLight } = lightingSystem;
   const shadowView = { camera: cameraSystem.camera, shadow: sunLight.shadow, sun: sunLight.position };
-  const cameraTarget = new THREE.Vector3();
+  const cameraTarget = new THREE.Vector3(), cameraLook = new THREE.Vector3();
 
   if (elFps) elFps.textContent = '60';
 
@@ -834,8 +834,11 @@ async function initApp() {
       if (controllerManager.activeMode === 'spider' && preset.id !== 'pov') {
         const spider = controllerManager.getActiveEntity();
         cameraTarget.set(spider.position.x, spider.position.y + 1.3, spider.position.z);
-        if (clipCameraToBuildings(controllerManager, cameraTarget, cameraSystem.camera.position)) {
-          cameraSystem.camera.lookAt(cameraSystem.currentLookAt);
+        // (stepping off a roof's edge, it goes up over him first, or he'd drop out of sight behind it)
+        cameraLook.copy(cameraSystem.currentLookAt);
+        const over = viewOverEdge(spider, cameraTarget, cameraSystem.camera.position, cameraLook, dt);
+        if (clipCameraToBuildings(controllerManager, cameraTarget, cameraSystem.camera.position) || over) {
+          cameraSystem.camera.lookAt(cameraLook);
         }
       }
     }

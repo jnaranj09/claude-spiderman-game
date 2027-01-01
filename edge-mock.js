@@ -114,7 +114,7 @@ function player(steps, element) {
     for (const key of ['forward', 'backward', 'left', 'right', 'webLeft', 'webRight']) manager.keys[key] = 0;
     manager.cameraYaw = 0;
     for (let i = 0; i < 60; i++) { manager.stepSpiderMan(1 / 60); updateSpiderManVisuals(ent, 1 / 60, true); }
-    Object.assign(ent.edge, { yaw: 0, y: ROOF, view: true, lift: 0 }); ent.edge.at.set(0, ROOF, -EDGE.toes);
+    Object.assign(ent.edge, { yaw: 0, outX: 0, outZ: 1, edge: 0, y: ROOF, view: true, lift: 0 }); ent.edge.at.set(0, ROOF, -EDGE.toes);
     P.time = 0;
     camera.resetForTeleport?.(); camera.setCameraPreset('swing', true);
   };

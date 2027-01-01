@@ -131,6 +131,17 @@ lets snap off again while the first goes on holding him (`tapSecond`, `shootTug`
 tug moves him and the point he swings about together, so whatever it does, the swing he was on goes on just as it was. Let go
 in the middle of it and he's flung off with the speed of it. Close to a corner a press waits an eighth of a second to be sure it isn't a tap.
 
+**Stepping off a roof** (`EDGE`, `js/hero-edge.js`): standing or perched at a roof's edge (within 1.1 m of it, with a drop of 12 m or more), holding **L** or **R**
+doesn't jump: he throws that hand's web, the other arm winds up at his hip and goes up to take hold of it too, and he leans out till his weight has him and
+goes down the arc chest first. It's a captured move, Mixamo's "Start Swinging", on his own joints. Two things of it are left out: the fighting stance it begins with
+(he goes into it from however he stands) and some of the wait after the throw. The other arm's wind-up isn't to be lost: it's what makes the move. His last foot leaves about
+0.9 s after the press. Let go in the first half second and he stays on the roof; a quick tap jumps, as ever.
+With less than 60 m to the building opposite he'd swing straight into it, so he turns as he throws and goes off along the street instead
+(`edgeWay`), to the side of the hand he throws with, or where the stick points, or else the other, whichever is clear. The web is on a wall, but he hangs from over the street, not from
+there, or it would take him across into that wall. He lets his weight take him before he pulls himself up a web that's too long for how high he is: pulled up at once, he went up instead of down. Where there's nothing
+taller near enough to throw at, or nowhere clear to go, he jumps as before. The camera goes up over him as he leans out (`viewOverEdge`), or the roof would hide him as he drops; it sets off early so as never to
+have to turn suddenly.
+
 **Slingshot:** standing anywhere (the street, a roof), press **both** web buttons together. He shoots a web from each
 hand at something ahead, one either side (a wall or a taller building; on an open roof, the roof itself). Pull the
 stick down and he backs away from them, still facing them, sinking back against the webs as they stretch: a few steps,

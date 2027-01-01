@@ -18,6 +18,7 @@ class Vector3 {
   sub(v) { return this.subVectors(this, v); }
   subVectors(a, b) { return this.set(a.x - b.x, a.y - b.y, a.z - b.z); }
   multiplyScalar(s) { return this.set(this.x * s, this.y * s, this.z * s); }
+  divideScalar(s) { return this.multiplyScalar(1 / s); }
   dot(v) { return this.x * v.x + this.y * v.y + this.z * v.z; }
   lengthSq() { return this.dot(this); }
   lerp(v, t) { return this.set(this.x + (v.x - this.x) * t, this.y + (v.y - this.y) * t, this.z + (v.z - this.z) * t); }
@@ -3195,4 +3196,76 @@ test('between two poses that are both fine his elbow never points in for long, a
   assert.ok(elbowPast(twisted, 1) > 20);
   const there = way(new Q(), twisted, 1, true, 2.5);
   assert.ok(there.off < 3, `${there.off.toFixed(0)} degrees from the pose as it was made`);
+});
+
+// A street 18 m wide along z, between a roof 40 m up (to x = 0) and taller buildings opposite. `length`: how far it goes on either way
+function crossStreet(length = 400) {
+  return [
+    { minX: -30, maxX: 0, minZ: -length, maxZ: length, minY: 0, maxY: 40 },
+    { minX: 18, maxX: 60, minZ: -length, maxZ: length, minY: 0, maxY: 95 }
+  ];
+}
+// Holding a web button (1 left, -1 right) from standing still at that roof's edge, looking out from it
+function stepOff(colliders, hand, seconds, { x = -0.42, held = Infinity, stick = null } = {}) {
+  const controllers = world(colliders), ent = spiderEntity(x, 40, 0, Math.PI / 2), seen = [];
+  ent.courseX = 1; ent.courseZ = 0;
+  for (let t = 0; t < seconds; t += 1 / 60) {
+    controllers.keys[hand > 0 ? 'webLeft' : 'webRight'] = t < held;
+    if (stick) stick(controllers.keys, t);
+    spider.updateSpiderMan(controllers, ent, 1 / 60);
+    seen.push({ t, x: ent.position.x, y: ent.position.y, z: ent.position.z, state: ent.state, edging: spider.edging(ent), v: ent.velocity.length() });
+  }
+  return { ent, seen };
+}
+
+test('at a roof edge across a street, a web button steps him off into a swing along the street, towards the hand it is', () => {
+  for (const hand of [1, -1]) {
+    const { seen } = stepOff(crossStreet(), hand, 3), off = seen.find((s) => s.state === 'swing');
+    assert.ok(seen.some((s) => s.edging), 'he steps off instead of jumping');
+    assert.ok(off && off.t > 0.7 && off.t < 1.1, `off the roof at ${off?.t}`);
+    assert.ok(Math.max(...seen.map((s) => s.y)) < 40.6, 'down, not up');
+    assert.ok(seen.every((s) => !/wall/.test(s.state)), 'and not into the building opposite');
+    const end = seen.at(-1);
+    // (looking along +x, his left is -z)
+    assert.ok(end.z * hand < -25, `along the street to that side: ${end.z}`);
+    assert.ok(end.x > 1 && end.x < 17, `over the street: ${end.x}`);
+  }
+});
+
+test('the other way along the street, if the way he asked for is blocked', () => {
+  const blocked = [...crossStreet(), { minX: 0, maxX: 18, minZ: -60, maxZ: -12, minY: 0, maxY: 60 }];
+  assert.ok(stepOff(blocked, 1, 3).seen.at(-1).z > 20);
+});
+
+test('away from the edge, or with nowhere to swing to, he jumps as before', () => {
+  for (const { seen } of [stepOff(crossStreet(), 1, 0.6, { x: -3 }), stepOff(crossStreet().slice(0, 1), 1, 0.6)]) {
+    assert.ok(!seen.some((s) => s.edging));
+    assert.ok(Math.max(...seen.map((s) => s.y)) > 41);
+  }
+});
+
+test('letting go of the web before he leans out leaves him standing on the roof', () => {
+  const { ent, seen } = stepOff(crossStreet(), -1, 2, { held: 0.35 });
+  assert.ok(seen.some((s) => s.edging));
+  assert.equal(ent.state, 'ground');
+  assert.equal(ent.position.y, 40);
+});
+
+test('no sudden change of speed as he steps off', () => {
+  const { seen } = stepOff(crossStreet(), 1, 2.5);
+  for (let i = 1; i < seen.length; i++) assert.ok(Math.abs(seen[i].v - seen[i - 1].v) < 2, `${seen[i].t}: ${seen[i - 1].v} to ${seen[i].v}`);
+});
+
+test('the camera goes up over him before he drops behind the edge, never all at once', () => {
+  const { edge } = spiderEntity(), ent = { edge }, V = THREE.Vector3;
+  Object.assign(edge, { time: 0, view: true, y: 40, outX: 1, outZ: 0, edge: 0 });
+  let was = 0;
+  for (let f = 0; f < 90; f++) {
+    edge.time = f / 60;
+    const fall = Math.max(0, f / 60 - 0.9), him = new V(0.3 + 3 * fall, 41.3 - 12 * fall * fall, 0), at = new V(him.x - 11, him.y + 3, 0);
+    spider.viewOverEdge(ent, him, at, new V(him.x + 5, him.y, 0), 1 / 60);
+    assert.ok(Math.abs(edge.lift - was) < 0.03, `${f}: ${was} to ${edge.lift}`);
+    was = edge.lift;
+  }
+  assert.ok(was > 0.4);
 });
