@@ -17,17 +17,20 @@ const WEB_GROUPS = [
     ['backSag', 'Hangs as it springs back', 0, 6, 0.1, 'metres']
   ], note: 'How fast it shoots out changes the game a little too: a slower web catches him later.' },
   { id: 'line', title: 'The line', colours: [['color', 'Colour']], rows: [
-    ['at5', 'Thickness at 5 m', 0.2, 5, 0.05, 'pixels'],
-    ['at15', '...at 15 m', 0.1, 4, 0.05, 'pixels'],
-    ['at35', '...at 35 m', 0.1, 3, 0.05, 'pixels'],
-    ['at70', '...at 70 m and on', 0.05, 2, 0.05, 'pixels'],
+    ['at5', 'Thickness at 5 m', 0.2, 5, 0.01, 'pixels'],
+    ['at10', '...at 10 m', 0.1, 4, 0.01, 'pixels'],
+    ['at15', '...at 15 m', 0.1, 4, 0.01, 'pixels'],
+    ['at25', '...at 25 m', 0.05, 3, 0.01, 'pixels'],
+    ['at35', '...at 35 m', 0.05, 3, 0.01, 'pixels'],
+    ['at50', '...at 50 m', 0.05, 2, 0.01, 'pixels'],
+    ['at70', '...at 70 m and on', 0.05, 2, 0.01, 'pixels'],
     ['woundWide', 'Wound threads, how loose', 0, 0.06, 0.001, 'cm'],
     ['woundTurn', 'Length of a turn', 0.1, 2, 0.02, 'metres'],
     ['woundThick', 'Wound threads, thickness', 0, 1.2, 0.05, 'percent'],
     ['knotBig', 'Knots, size', 1, 5, 0.05, 'percent'],
     ['knotEvery', 'Knots, apart', 0.05, 0.6, 0.01, 'cm'],
     ['detail', 'Detail seen up to', 2, 40, 1, 'metres']
-  ], note: 'Distances are from the camera: the view says how far off you are, and the steps at work there are lit up here too. 5 m is about beside him, 35 m about where a web sticks. It never gets thicker further away: a step set thicker than the one before it stays as thin as that one.' },
+  ], note: 'Distances are from the camera: the view says how far off you are, and the steps at work there are lit up here too. 5 m is about beside him, 35 m about where a web sticks. It never gets thicker further away: a step set thicker than the one before it stays as thin as that one. A big drop from one to the next shows as he swings past it.' },
   { id: 'end', title: 'End at his hand', rows: [
     ['tail', 'Hangs from his hand', 0, 2.5, 0.05, 'metres'],
     ['frayLong', 'Frayed part', 0.03, 1, 0.01, 'cm'],
