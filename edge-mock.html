@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Roof edge swing mock</title>
-<meta name="claude:search" content="A playable 3D mock of a web-swinging hero in a cartoon city street. It compares two ways off a roof: jumping and then webbing, or throwing a web, grabbing it with both hands and leaning out into the swing. Watch both side by side, or play with a stick and two web buttons.">
+<meta name="claude:search" content="A playable 3D mock of a web-swinging hero in a cartoon city street. It compares two ways off a roof: jumping and then webbing, or throwing a web, grabbing it with both hands and leaning out into the swing. Watch both side by side, see the captured animation it came from at full length, or play with a stick and two web buttons.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <link rel="stylesheet" href="./css/style.css">
 <style>
@@ -17,6 +17,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #8fc7ea; col
 .set button:focus-visible { outline: 3px solid #fff; outline-offset: -4px; }
 .ways, #h-mine, body.playing .half { display: none; }
 body.playing .ways { display: flex; }
+body.original #beside, body.original #perch { display: none; }
 .half { position: fixed; z-index: 10; left: 0; right: 0; padding: 10px 12px; display: flex; justify-content: space-between; align-items: end; gap: 8px; font: 700 15px/1.25 var(--font-sans); pointer-events: none; }
 .half span { padding: 5px 10px; border-radius: 9px; background: #14161fd9; }
 .half .btn.on { background: #d0141f; }
@@ -47,11 +48,11 @@ body.playing #h-mine { display: block; position: fixed; z-index: 10; left: 50%; 
 <div id="view"></div>
 <div id="wait">Loading the street…</div>
 <div class="bar">
-  <div class="set"><button id="watch" aria-pressed="true">Watch</button><button id="play" aria-pressed="false">Play</button></div>
+  <div class="set"><button id="watch" aria-pressed="true">Watch</button><button id="original" aria-pressed="false">Original</button><button id="play" aria-pressed="false">Play</button></div>
   <div class="set"><button id="slow" aria-pressed="false">Slow</button><button id="beside" aria-pressed="false">Side view</button><button id="perch" aria-pressed="false">Perched</button><button id="restart">Restart</button></div>
   <div class="set ways"><button id="way-now" aria-pressed="false">Jump (now)</button><button id="way-new" aria-pressed="true">Step off</button></div>
 </div>
-<div class="half one"><span>Now: jumps</span><span id="b-now" class="btn">Let go</span><span id="h-now"></span></div>
+<div class="half one"><span id="n-now">Now: jumps</span><span id="b-now" class="btn">Let go</span><span id="h-now"></span></div>
 <div class="half two"><span>New: steps off</span><span id="b-new" class="btn">Let go</span><span id="h-new"></span></div>
 <div id="h-mine"></div>
 <section id="touch-controls" aria-label="Touch controls" hidden>

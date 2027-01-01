@@ -2,6 +2,8 @@
 // game's own code (js/spiderman.js, its camera and its touch controls). See EDGE in js/spiderman.js
 import * as THREE from 'three/webgpu';
 import { createSpiderManEntity, updateSpiderMan, updateSpiderManVisuals, clipCameraToBuildings, resetSpiderMan, viewOverEdge, EDGE } from './js/spiderman.js';
+import { edgeMove, edgeShape, EDGE_LENGTH } from './js/hero-edge.js';
+import { handShare, writeHeroBones } from './js/hero-body.js';
 import { ThirdPersonControllerManager } from './js/controllers.js';
 import { CameraSystem } from './js/cameras.js';
 import { TouchControls } from './js/touch-controls.js';
@@ -9,7 +11,7 @@ import { cityUniforms } from './js/tsl-materials.js';
 
 const $ = (id) => document.getElementById(id);
 const asked = new URLSearchParams(location.search); // (for the test: ?webgl)
-let beside = false;
+let beside = false, original = false; // (original: the move as it was captured, above the new one)
 let perched = false;              // he starts standing at the edge, or perched on it
 const LAP = 1600;                 // m of street, then it starts over
 const SKY = 0x8fc7ea;
@@ -134,7 +136,7 @@ function player(steps, element) {
     const over = viewOverEdge(ent, target, camera.camera.position, look, dt);
     if (clipCameraToBuildings(manager, target, camera.camera.position) || over) camera.camera.lookAt(look);
     // (from his side, close, to see how he moves; only what's seen: the stick still goes by the camera behind him)
-    if (beside) {
+    if (beside || original) {
       const c = camera.camera;
       target.copy(ent.position).add(ent.pelvisOffset); target.y += 0.2;
       c.fov = 34; c.updateProjectionMatrix();
@@ -148,6 +150,24 @@ function player(steps, element) {
   };
   return P;
 }
+// --- The move as Jose sent it: all of it, at its own speed, on his body. Nothing cut, no web (there's none in it), no game -------
+function captured() {
+  const scene = new THREE.Scene(), under = street(scene), sun = new THREE.DirectionalLight(0xffffff, 3), ent = createSpiderManEntity(scene), { model } = ent;
+  under.visible = ent.webs.group.visible = false;
+  scene.add(sun, sun.target);
+  const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 700), M = edgeShape(), turn = new THREE.Quaternion(), hips = new THREE.Vector3(), at = new THREE.Vector3();
+  const open = handShare('relaxed'), fist = handShare('grip');
+  return { scene, camera: { camera }, time: 0, show(t) {
+    this.time = Math.max(0, Math.min(EDGE_LENGTH, t));
+    edgeMove(this.time, -1, M);
+    hips.set(M.hips[0], ROOF + M.hips[1], M.hips[2] - EDGE.toes);
+    model.rig.poseFK(turn.set(...M.turn), hips, M.joints, model.hands);
+    writeHeroBones(model.rig, null, [this.time > 0.9 ? fist : open, this.time > 0.45 ? fist : open], model.matrices);
+    at.copy(hips); at.y += 0.2;
+    camera.position.set(at.x - 5.6, at.y + 0.9, at.z - 1.6); camera.lookAt(at); camera.updateMatrixWorld();
+    sun.position.copy(hips).add(new THREE.Vector3(-3, 6, -5)); sun.target.position.copy(hips); sun.target.updateMatrixWorld();
+  } };
+}
 function shift(P, by) {
   const { ent, camera } = P, all = [ent.position, ent.web.anchor, ent.web.anchor2, ent.web.aim, ent.web.pivot, ent.web.tip, ent.zip.anchor, camera.currentPos, camera.currentLookAt, camera.camera.position];
   for (const at of all) at.z += by;
@@ -157,6 +177,7 @@ function shift(P, by) {
 
 // --- The same thumb for both: he holds R at the edge till he's well up the far side of the swing, lets go, and as he comes down
 // again holds L ------------------------------------------------------------------------------
+const PRESS = 0.9; // s: when he presses
 const SHOW = 7.5; // s, then again from the start
 function thumb(P) {
   const { ent, manager: { keys } } = P;
@@ -167,7 +188,7 @@ function thumb(P) {
     if (on) {
       const done = ent.state === 'swing' && ent.web.arc > 0.55 && ent.velocity.y > 0;
       if (done || since > 5) { on = false; since = 0; }
-    } else if (P.time > 0.9 && since > 0.25 && (swings === 0 || ent.velocity.y < -4)) { on = true; since = 0; if (swings++) hand = -hand; }
+    } else if (P.time > PRESS && since > 0.25 && (swings === 0 || ent.velocity.y < -4)) { on = true; since = 0; if (swings++) hand = -hand; }
     keys.webLeft = on && hand > 0; keys.webRight = on && hand < 0;
   };
 }
@@ -186,16 +207,18 @@ const never = document.createElement('div');
 let first = -1;                    // the hand he throws with: -1 his right, 1 his left
 const pair = [player(false, never), player(true, never)], thumbs = pair.map(thumb);
 for (const P of pair) P.near = 0.72; // (nearer, in half a screen)
-const mine = player(true, renderer.domElement);
+const mine = player(true, renderer.domElement), file = captured();
 const touch = new TouchControls(mine.manager);
 mine.camera.isReserved = (x, y) => touch.nearStick(x, y);
 
 let playing = false, slow = false, elapsed = 0, shown = 0, still = false;
-function setPlaying(on) {
-  playing = on;
+function setPlaying(on, sent = false) {
+  playing = on; original = sent;
+  document.body.classList.toggle('original', sent);
+  $('original').setAttribute('aria-pressed', String(sent));
   document.body.classList.toggle('playing', on);
   document.body.classList.toggle('watching', !on);
-  $('watch').setAttribute('aria-pressed', String(!on)); $('play').setAttribute('aria-pressed', String(on));
+  $('watch').setAttribute('aria-pressed', String(!on && !sent)); $('play').setAttribute('aria-pressed', String(on));
   touch.setEnabled(on);
   if (on) touch.setMode('spider'); 
   resize();
@@ -207,10 +230,11 @@ function setSteps(on) {
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h);
-  for (const P of pair) { P.camera.camera.aspect = w > h ? w / 2 / h : w / (h / 2); P.camera.camera.updateProjectionMatrix(); }
+  for (const P of [...pair, file]) { P.camera.camera.aspect = w > h ? w / 2 / h : w / (h / 2); P.camera.camera.updateProjectionMatrix(); }
   mine.camera.camera.aspect = w / h; mine.camera.camera.updateProjectionMatrix();
 }
 $('watch').onclick = () => { setPlaying(false); again(); };
+$('original').onclick = () => { setPlaying(false, true); again(); };
 $('play').onclick = () => { setPlaying(true); mine.reset(); };
 $('way-now').onclick = () => { setSteps(false); mine.reset(); };
 $('way-new').onclick = () => { setSteps(true); mine.reset(); };
@@ -223,12 +247,14 @@ function again() { shown = 0; for (const P of pair) P.reset(); for (let i = 0; i
 const tag = [$('h-now'), $('h-new')], held = [$('b-now'), $('b-new')];
 function readout() {
   if (playing) { $('h-mine').textContent = mine.ent.state === 'ground' && mine.ent.edge.time < 0 ? 'Hold L or R' : `${Math.round(mine.ent.position.y)} m up`; return; }
+  $('n-now').textContent = original ? 'Your original' : 'Now: jumps';
   pair.forEach((P, i) => {
     const { webLeft, webRight } = P.manager.keys;
     tag[i].textContent = `${Math.round(P.ent.position.y)} m up`;
     held[i].textContent = webLeft ? 'Holding L' : webRight ? 'Holding R' : 'Let go';
     held[i].classList.toggle('on', Boolean(webLeft || webRight));
   });
+  if (original) { tag[0].textContent = `${file.time.toFixed(1)} of ${EDGE_LENGTH.toFixed(1)} s`; held[0].textContent = 'Full length'; held[0].classList.remove('on'); }
 }
 function draw(P, x, y, w, h) {
   renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h);
@@ -238,15 +264,17 @@ function step(dt) {
   elapsed += dt;
   if (playing) mine.step(dt, elapsed);
   else {
-    if ((shown += dt) > SHOW) again();
+    if ((shown += dt) > (original ? PRESS + EDGE_LENGTH + 0.8 : SHOW)) again();
+    // (both begin at once: his hand goes up in the one as the button's pressed in the other)
+    if (original) { file.show(shown - PRESS); thumbs[1](dt); pair[1].step(dt, elapsed); return; }
     pair.forEach((P, i) => { thumbs[i](dt); P.step(dt, elapsed); });
   }
 }
 function paint() {
   const w = innerWidth, h = innerHeight;
   if (playing) draw(mine, 0, 0, w, h);
-  else if (w > h) { draw(pair[0], 0, 0, w / 2, h); draw(pair[1], w / 2, 0, w / 2, h); }
-  else { draw(pair[0], 0, 0, w, h / 2); draw(pair[1], 0, h / 2, w, h / 2); }
+  else if (w > h) { draw(original ? file : pair[0], 0, 0, w / 2, h); draw(pair[1], w / 2, 0, w / 2, h); }
+  else { draw(original ? file : pair[0], 0, 0, w, h / 2); draw(pair[1], 0, h / 2, w, h / 2); }
   readout();
 }
 let last = 0;
@@ -259,7 +287,7 @@ function frame(now) {
   paint();
 }
 addEventListener('resize', resize);
-again(); mine.reset(); setSteps(true); setPlaying(false);
+again(); mine.reset(); setSteps(true); setPlaying(false, location.hash === '#original');
 $('wait').remove();
 renderer.setAnimationLoop(frame);
-globalThis.mock = { pair, mine, EDGE, perch(on) { perched = on; mine.reset(); again(); }, hand(h) { first = h; again(); }, step, paint, again, setPlaying, setSteps, hold: (on) => { still = on; } };
+globalThis.mock = { pair, mine, file, EDGE, perch(on) { perched = on; mine.reset(); again(); }, hand(h) { first = h; again(); }, step, paint, again, setPlaying, setSteps, hold: (on) => { still = on; } };
