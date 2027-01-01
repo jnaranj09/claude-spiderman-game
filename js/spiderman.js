@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { lineMaterial, lineGeometry, looseGeometry, fanGeometry, layLine, layAlong, layWall, heldAt, fallenApex } from './web-line.js';
 import { ISLAND_BOUNDS, streetZ } from './city-config.js';
 import { PersonRig, createSpiderSuitMaterial, createInkOutlineMaterial, setSuitStyle, PERSON_BONES } from './pedestrians.js';
+import { edgeMove, edgeShape } from './hero-edge.js';
 import { HAND_NAMES, bindHero, changeHeroBody, handShare, heroGeometry, heroJoints, heroSkeleton, layHand, wristOf, writeHeroBones } from './hero-body.js';
 import { RAD, turnFrom, keepReach } from './joint-limits.js';
 import { WEB } from './web-style.js';
@@ -953,6 +954,8 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     // Perched on a roof's edge (a double click of the stick near one): on his way over to it (going), crouched there
     // looking down (on), where, and the time left for a second click to make a double
     perch: { going: false, on: false, x: 0, z: 0, heading: 0, click: 0, time: 0 },
+    // Stepping off a roof's edge into a swing: how long ago he began (-1: he isn't), and from where (see startEdge)
+    edge: { time: -1, side: 1, yaw: 0, began: 0, y: 0, high: 0, lift: 0, outX: 0, outZ: 1, edge: 0, fresh: false, view: false, posing: false, feetOn: false, at: new THREE.Vector3(), from: new THREE.Vector3(), pace: new THREE.Vector3(), turn: new THREE.Quaternion(), wasTurn: new THREE.Quaternion(), pose: {}, last: {}, move: edgeShape(), feet: [new THREE.Vector3(), new THREE.Vector3()], off: [new THREE.Vector3(), new THREE.Vector3()] },
     flip: 1,
     trick: 'tuck', trickSide: 1, trickTime: 1, // (which one, turned which way, and how long it takes: see startTrick)
     trickFrom: null, // (and the pose he went into it from)
@@ -1119,7 +1122,8 @@ function resetSpiderMan(ent) {
   releaseSplat(ent);
   dropSling(ent);
   dropBrake(ent);
-  ent.landing = ent.settle.time = -1;
+  ent.landing = ent.settle.time = ent.edge.time = -1;
+  ent.edge.posing = ent.edge.feetOn = ent.edge.view = false;
   ent.hop.on = false;
   ent.gliding = ent.diving = ent.running = ent.ranIn = false;
   ent.webCooldown = 0;
@@ -1266,6 +1270,250 @@ function startPerch(controllers, ent) {
   perch.time = 0;
   return true;
 }
+
+// ---- Stepping off a roof's edge into a swing (js/hero-edge.js): instead of jumping, with a web button held at the edge, standing or
+// perched there. (`on`: its mock lays it beside the jump it took the place of)
+const EDGE = {
+  on: true,
+  near: 1.1,      // m: how near the edge ahead of him has to be
+  drop: 12,       // m: and how far down from it
+  toes: 0.64,     // m: from where the captured move has him to the edge, his front toes just short of it
+  off: 0.83,      // s: his last foot leaves the roof
+  commit: 0.45,   // s: let go of before this, he stays where he is
+  into: 0.18,     // s: from however he had his arms into the move...
+  settle: 0.42,   // s: ...and the rest of him, slower: he goes from standing (or perched) into the throw, never by way of the stance it was captured from
+  aim: 0.3,       // s: the first web goes as that arm's all the way out, the other drawn back to his hip...
+  swing: 0.1,     // s: ...which it gets to in this long, from its wind-up
+  grab: 0.46,     // s: and that other hand, on its way round and up, makes for the web
+  lift: 0.4,      // s: his back foot stays where he stood till this
+  goes: 0.5,      // s: how long after leaving the roof the move still has him...
+  open: 60,       // m: with less than this to the building opposite he'd swing straight into it, so he goes off along the street instead...
+  along: 32,      // m: ...if it's clear this far that way...
+  wide: 7,        // m: ...and at least this wide
+  heights: [-3, -9, -16], // (m from the roof, where that's looked for)
+  turn: 0.9,      // rad: how far round that way he turns on the roof as he throws (the web does the rest)
+  out: [0.42, 9], // and how far out over the street he swings: this share of its width, at most so many m
+  look: 0.3,      // s: the camera sets off up over him...
+  rise: 0.95,     // s: ...takes this long over it...
+  up: 0.7,        // rad: ...and goes up this much
+  pace: 1.7,      // rad/s: and no quicker than this, ever
+  over: 0.45      // s: ...and how long it takes to give him over to the swing
+};
+const _edgeWas = new THREE.Vector3();
+const edging = (ent) => ent.edge.time >= 0 && ent.edge.time < EDGE.off;
+// The edge ahead of him, if it's near enough: how far off
+function edgeAhead(controllers, ent) {
+  const p = ent.position, yaw = ent.perch.on ? ent.perch.heading : ent.heading, dx = Math.sin(yaw), dz = Math.cos(yaw);
+  const down = (r) => groundAt(controllers, p.x + dx * r, p.z + dz * r, p.y);
+  let inside = 0, outside = EDGE.near;
+  if (down(outside) > p.y - EDGE.drop) return -1;
+  for (let k = 0; k < 7; k++) { const mid = (inside + outside) / 2; if (down(mid) < p.y - EDGE.drop) outside = mid; else inside = mid; }
+  return inside;
+}
+// How far it's clear from (x, z) that way, at the heights he'll go by as he drops from `y`
+function edgeClear(controllers, x, y, z, dx, dz, far, heights = EDGE.heights) {
+  for (const c of controllers.nearColliders(x + dx * far / 2, z + dz * far / 2, far / 2 + 1)) {
+    for (const up of heights) if (y + up > 1 && rayBox(c, x, y + up, z, dx, 0, dz, far, _hit)) far = _hit.t;
+  }
+  return far;
+}
+const _edgeOut = { x: 0, z: 0, yaw: 0, off: 0, wide: 0, along: 0 };
+// Which way to go from the edge `far` ahead of him: straight out, if there's room for a swing; or, with a building in the way, along
+// the street, to the side of the hand he throws with (or the stick, or else the other, whichever is clear; `not`: a side there's nothing to throw at on). False: nowhere to swing
+function edgeWay(controllers, ent, request, far, way, not = 0) {
+  const p = ent.position, dx = Math.sin(ent.heading), dz = Math.cos(ent.heading);
+  way.x = dx; way.z = dz; way.yaw = ent.heading; way.off = far; way.along = 0;
+  const x = p.x + dx * (far + 0.6), z = p.z + dz * (far + 0.6);
+  if (edgeClear(controllers, x, p.y, z, dx, dz, EDGE.open) >= EDGE.open) return true;
+  // (square to the wall under the edge, however he's standing to it)
+  let near = 6, found = false;
+  for (const c of controllers.nearColliders(p.x, p.z, 3)) if (rayBox(c, p.x + dx * (far + 2), p.y - 0.5, p.z + dz * (far + 2), -dx, 0, -dz, near, _hit) && _hit.ny === 0) { near = _hit.t; way.x = _hit.nx; way.z = _hit.nz; found = true; }
+  if (!found) return false;
+  way.yaw = Math.atan2(way.x, way.z);
+  way.off = far * Math.max(0, dx * way.x + dz * way.z);
+  const edge = way.off + 0.6;
+  way.wide = edgeClear(controllers, p.x + way.x * edge, p.y, p.z + way.z * edge, way.x, way.z, 60) + 0.6;
+  if (way.wide < EDGE.wide) return false;
+  const stick = ent.stickYaw === null ? 0 : angleDiff(ent.stickYaw, way.yaw), first = Math.abs(stick) > 0.4 && Math.abs(stick) < 2.6 ? Math.sign(stick) : request;
+  const over = way.off + Math.min(EDGE.out[1], way.wide * EDGE.out[0]);
+  for (const side of [first, -first]) {
+    if (side === not) continue;
+    const ax = way.z * side, az = -way.x * side; // (his left, for 1)
+    // (and no taller wall next to him that way, which he'd lean out into)
+    if (edgeClear(controllers, p.x, p.y, p.z, ax, az, 3, [0.5, 1.5]) < 3 || edgeClear(controllers, p.x, p.y, p.z, ax + way.x * 0.8, az + way.z * 0.8, 3, [0.5, 1.5]) < 3) continue;
+    if ([way.off + 1.5, over].every((o) => edgeClear(controllers, p.x + way.x * o, p.y, p.z + way.z * o, ax, az, EDGE.along) >= EDGE.along)) { way.along = side; return true; }
+  }
+  return false;
+}
+function startEdge(controllers, ent, request) {
+  if (!EDGE.on || Math.abs(request) !== 1 || Math.hypot(ent.velocity.x, ent.velocity.z) > 1.5) return false;
+  const far = edgeAhead(controllers, ent), E = ent.edge, p = ent.position, web = ent.web, way = _edgeOut;
+  if (far < 0) return false;
+  const { heading, courseX, courseZ, stickYaw } = ent;
+  if (ent.perch.on) ent.heading = ent.perch.heading;
+  const began = ent.heading;
+  for (let tried = 0, go = edgeWay(controllers, ent, request, far, way); go; go = way.along && !tried && edgeWay(controllers, ent, request, far, way, tried = way.along)) {
+    if (way.along) {
+      // (thrown as if he were already on his way down the street)
+      ent.heading = way.yaw + way.along * Math.PI / 2; ent.courseX = Math.sin(ent.heading); ent.courseZ = Math.cos(ent.heading); ent.stickYaw = null;
+    }
+    shootWeb(controllers, ent, request);
+    ent.stickYaw = stickYaw;
+    if (web.phase !== 'none') break;
+    ent.heading = began;
+  }
+  if (web.phase === 'none') { ent.heading = heading; ent.courseX = courseX; ent.courseZ = courseZ; return false; }
+  web.style = ent.lastSwingStyle = SWING_BOTH_HANDS;
+  E.from.set(p.x, p.y, p.z); E.began = began; E.yaw = began; E.side = web.side;
+  let by = far - EDGE.toes;
+  if (way.along) {
+    // He hangs from over the street, not from the wall the web's on: that would take him across into it. And it's the hand that was asked for
+    // (the web's nearly dead ahead of him, turned as he is: either will do)
+    const along = (web.anchor.x - p.x) * web.dirX + (web.anchor.z - p.z) * web.dirZ, over = way.off + Math.min(EDGE.out[1], way.wide * EDGE.out[0]);
+    web.pivot.set(p.x + way.x * over + web.dirX * along, web.anchor.y, p.z + way.z * over + web.dirZ * along);
+    web.towardX = way.x; web.towardZ = way.z;
+    web.side = E.side = request; ent.nextSide = -request;
+    E.yaw = way.yaw + way.along * EDGE.turn;
+    by = way.off - EDGE.toes * Math.cos(EDGE.turn);
+  }
+  ent.heading = began;
+  E.time = 0; E.y = p.y; E.outX = way.x; E.outZ = way.z;
+  E.edge = (p.x + way.x * way.off) * way.x + (p.z + way.z * way.off) * way.z;
+  E.at.set(p.x + way.x * by, p.y, p.z + way.z * by);
+  E.fresh = E.view = true;
+  ent.perch.on = ent.perch.going = false;
+  ent.sling.wait = 0;
+  ent.velocity.set(0, 0, 0);
+  ent.settle.time = ent.landing = -1;
+  return true;
+}
+// Where the move has his hips, in the world
+function edgeHips(E, t, out) {
+  const M = edgeMove(t, E.side, E.move), s = Math.sin(E.yaw), c = Math.cos(E.yaw);
+  return out.set(E.at.x + c * M.hips[0] + s * M.hips[2], E.y + M.hips[1], E.at.z - s * M.hips[0] + c * M.hips[2]);
+}
+function stepEdge(controllers, ent, held, dt) {
+  const E = ent.edge, p = ent.position, v = ent.velocity, web = ent.web;
+  if (E.time < 0) return;
+  const was = E.time;
+  E.time += dt;
+  if (was >= EDGE.off) { E.yaw = ent.heading; if (E.time > EDGE.off + EDGE.goes + EDGE.over || ent.state !== 'swing') E.time = -1; return; }
+  if (web.phase === 'none' && E.time < EDGE.commit) { E.time = -1; v.set(0, 0, 0); return; } // (let go of: he stays)
+  const into = smoothstep01(E.time / EDGE.settle);
+  ent.heading = E.began + angleDiff(E.yaw, E.began) * into;
+  edgeHips(E, Math.min(E.time, EDGE.off), _edgeWas);
+  // (he's under his hips, which come over to where the move has them as he gets into it)
+  if (E.fresh) { E.fresh = false; E.from.copy(p); }
+  const x = mix(E.from.x, _edgeWas.x, into), z = mix(E.from.z, _edgeWas.z, into);
+  if (dt > 0) v.set((x - p.x) / dt, 0, (z - p.z) / dt);
+  p.set(x, E.y, z);
+  if (E.time < EDGE.off) return;
+  // His foot's off: his weight's on the web, which is tight already, and it's all swing from here
+  const up = _edgeWas.y - PELVIS_HEIGHT - p.y;
+  p.y += up; ent.jolt.y += up; ent.cameraJolt.y += up;
+  const t = 0.05;
+  v.copy(_edgeWas).sub(edgeHips(E, EDGE.off - t, _edgeWas)).divideScalar(t);
+  E.pace.copy(v);
+  ent.tookOff = true;
+  ent.pelvisOffset.set(0, PELVIS_HEIGHT, 0);
+  if (web.phase === 'attached') {
+    ent.state = 'swing';
+    web.swingTime = 0; web.caught = true;
+    web.length = web.targetLength = _center.set(p.x, p.y + 1, p.z).distanceTo(web.pivot);
+  } else { ent.state = 'air'; v.y = Math.max(v.y, 2); if (web.phase === 'none') E.time = -1; }
+}
+// Dropping off the edge he's soon below the roof the camera's still over, which would bring it in close with a jump: it goes up
+// over him instead, as far as it takes to see him past the edge, and comes down again behind him, at its own pace, as he swings
+// away. `target`: him; `at`: the camera; `look`: what it looks at, which goes along
+function viewOverEdge(ent, target, at, look, dt) {
+  const E = ent.edge;
+  if (!E.view) { E.lift = 0; return false; }
+  const out = target.x * E.outX + target.z * E.outZ - E.edge, past = at.x * E.outX + at.z * E.outZ - E.edge, x = at.x - target.x, y = at.y - target.y, z = at.z - target.z, far = Math.hypot(x, y, z), flat = Math.max(1e-3, Math.hypot(x, z));
+  // (over the edge, or, if that's less, in front of the wall under it)
+  // (and nothing, once it's out past the edge itself)
+  const over = 1 - smoothstep01(past / 3), need = over * Math.min(1.3, Math.atan2(E.y + 0.9 - target.y, Math.max(0.05, out + 0.5)), Math.acos(Math.max(0, Math.min(1, (out - 1.5) / Math.max(1e-3, far))))), pitch = Math.atan2(y, flat);
+  // (it sets off while he's still leaning out, or it would have to get there all at once; and never goes up faster than this)
+  const since = E.time - EDGE.look, early = E.time >= 0 && since < EDGE.rise ? over * EDGE.up * smoothstep01(since / EDGE.rise) : 0;
+  E.lift = Math.min(E.lift + EDGE.pace * dt, Math.max(need - pitch, early, E.lift * Math.exp(-dt * 2)));
+  if (E.lift < 0.003 && (out > 15 || (past > 3 && E.time < 0))) E.view = false;
+  if (E.lift <= 0.003) return false;
+  const p = Math.min(1.4, pitch + E.lift), k = far * Math.cos(p) / flat;
+  at.set(target.x + x * k, target.y + far * Math.sin(p), target.z + z * k);
+  look.lerp(target, smoothstep01(E.lift / 0.5));
+  return true;
+}
+// How much of him the move has (1, then less and less once he's on the web)
+const edgeShare = (ent) => (ent.edge.time < 0 ? 0 : 1 - smoothstep01((ent.edge.time - EDGE.off - EDGE.goes) / EDGE.over));
+// On the roof he's posed by the move itself, from however he was as it began
+const _edgeQ = new THREE.Quaternion(), _edgeYaw = new THREE.Quaternion();
+function edgeTurn(E, t, out) {
+  const M = edgeMove(t, E.side, E.move);
+  return out.set(...M.turn).premultiply(_edgeYaw.setFromAxisAngle(UP, E.yaw));
+}
+function edgeBody(ent, dt) {
+  const E = ent.edge;
+  if (!edging(ent) && !E.posing) return;
+  const M = edgeMove(Math.min(E.time, EDGE.off), E.side, E.move), arms = smoothstep01(E.time / EDGE.into), into = smoothstep01(E.time / EDGE.settle);
+  if (!edging(ent)) { E.posing = false; return; }
+  if (!E.posing) {
+    E.posing = true;
+    for (const name of JOINTS) { const a = E.pose[name] ||= { x: 0, y: 0, z: 0 }, b = ent.pose[name]; a.x = b.x; a.y = b.y; a.z = b.z; }
+    E.last = {};
+    E.turn.copy(ent.carryQuat); E.wasTurn.copy(ent.carryQuat);
+    E.high = ent.hips.at.y;
+    for (let i = 0; i < 2; i++) E.feet[i].copy(ent.stride.feet[i].at);
+  }
+  if (dt <= 0) return;
+  for (const name of JOINTS) {
+    const cur = ent.pose[name], to = M.joints[name], from = E.pose[name], speed = ent.poseSpeed[name];
+    const last = E.last[name] ||= { x: from.x, y: from.y, z: from.z }, arm = name.startsWith('el') ? arms : into;
+    _edgeWas.set(last.x, last.y, last.z);
+    if (!to) { cur.x = mix(from.x, 0, into); cur.y = mix(from.y, 0, into); cur.z = mix(from.z, 0, into); continue; }
+    if (name === 'shL' || name === 'shR') {
+      const spin = ent.armAim.spin[name === 'shL' ? 0 : 1];
+      const was = quatOfAngles(_edgeQ, last);
+      quatOfAngles(_qArmNow, from).slerp(quatOfAngles(_qMixA, to), arms);
+      turnBetween(spin, was, _qArmNow).divideScalar(dt);
+      anglesOfQuat(cur, _qArmNow);
+      last.x = cur.x; last.y = cur.y; last.z = cur.z;
+      continue;
+    }
+    if (isLegJoint(name) && name.startsWith('hip')) anglesOfQuat(cur, quatOfAngles(_qMixA, from).slerp(quatOfAngles(_qMixB, to), into));
+    else { cur.x = mix(from.x, to.x, arm); cur.y = mix(from.y, to.y, arm); cur.z = mix(from.z, to.z, arm); }
+    speed.x = (cur.x - _edgeWas.x) / dt; speed.y = (cur.y - _edgeWas.y) / dt; speed.z = (cur.z - _edgeWas.z) / dt;
+    last.x = cur.x; last.y = cur.y; last.z = cur.z;
+  }
+  ent.bodyQuat.copy(E.turn).slerp(edgeTurn(E, E.time, _qWant), into);
+  turnBetween(ent.carrySpin, E.wasTurn, ent.bodyQuat).divideScalar(dt);
+  E.wasTurn.copy(ent.bodyQuat);
+  ent.carryQuat.copy(ent.bodyQuat);
+  ent.pelvisOffset.set(0, mix(E.high, edgeMove(E.time, E.side, E.move).hips[1], into), 0);
+}
+// His feet: the front one steps to where the move has it, as he throws; the other stays where he stood till the move lifts it
+function edgeFeet(ent, model, dt) {
+  const E = ent.edge, on = edging(ent);
+  if (!on && !E.feetOn) return;
+  const M = edgeMove(Math.min(E.time, EDGE.off), E.side, E.move), s = Math.sin(E.yaw), c = Math.cos(E.yaw);
+  for (let i = 0; i < 2; i++) {
+    const front = (i === 0 ? 1 : -1) === E.side, off = E.off[i];
+    readBone(model.rig, PERSON_BONES[LEG_BONES[i][2]], _legQ[0], _legA);
+    if (on) {
+      const f = M.feet[i], u = smoothstep01((E.time - (front ? 0.06 : EDGE.lift)) / (front ? 0.24 : 0.2)), from = E.feet[i];
+      const x = E.at.x + c * f[0] + s * f[2], z = E.at.z - s * f[0] + c * f[2];
+      const far = Math.hypot(x - from.x, z - from.z);
+      off.set(mix(from.x, x, u), mix(from.y, E.y + f[1], u) + Math.min(0.14, far * 0.5) * Math.sin(Math.PI * u), mix(from.z, z, u)).sub(_legA);
+      moveFoot(model.rig, i, off);
+      // (and never into the roof)
+      const under = E.y - footLow(model.rig, i, 0, 1, 0);
+      if (under > 0) { off.y += under; moveFoot(model.rig, i, _legWant2.set(0, under, 0)); }
+    } else {
+      off.multiplyScalar(Math.exp(-dt * 12));
+      moveFoot(model.rig, i, off);
+    }
+  }
+  E.feetOn = on || E.off[0].lengthSq() + E.off[1].lengthSq() > 1e-6;
+}
+const _legWant2 = new THREE.Vector3();
 
 // How he rides the next web: with both hands, now and then, if it runs up near enough overhead (`tilt`: how far off to
 // his side, rad); otherwise the usual way half the time, or one of the others (never the same twice running)
@@ -2726,10 +2974,11 @@ function updateSpiderMan(controllers, ent, dt) {
     if (!held) web.phase = 'none';
     else if (web.travelled >= (web.double ? Math.max(web.distance, web.distance2) : web.distance)) {
       if (web.whip) attachWhip(ent);
-      else attachWeb(controllers, ent);
+      else { const foot = edging(ent); attachWeb(controllers, ent); if (foot) ent.state = 'ground'; } // (on his feet yet, at a roof's edge)
     }
   }
   // (let go of part way round on a second web, he still sees the turn out before he goes)
+  if (web.phase === 'attached' && !held && edging(ent)) { web.phase = 'none'; releaseSplat(ent); }
   if (web.phase === 'attached' && !held && !ent.second.turning) {
     releaseWeb(controllers, ent, (web.whip || (v.y > -2 && v.x * web.dirX + v.z * web.dirZ > 0)) && !tap);
   }
@@ -2810,7 +3059,9 @@ function updateSpiderMan(controllers, ent, dt) {
     if (!webZip(controllers, ent, turnTo) && turnTo !== null) webZip(controllers, ent);
   }
 
-  if (ent.state === 'ground') {
+  if (edging(ent)) {
+    ent.groundTime += dt;
+  } else if (ent.state === 'ground') {
     ent.groundTime += dt;
     // A press jumps (and, held, fires a web on the way up). Both web buttons together set up a slingshot instead, so
     // a press of just one waits a moment for the other (the second of a pair is never pressed in quite the same
@@ -2821,7 +3072,7 @@ function updateSpiderMan(controllers, ent, dt) {
     else if (pressed) groundJump(ent);
     else if (sling.wait > 0) {
       if (btnL && btnR) startSling(controllers, ent);
-      else if (!held || (sling.wait -= dt) <= 0) groundJump(ent);
+      else if (!held || (sling.wait -= dt) <= 0) { if (!held || !startEdge(controllers, ent, request)) groundJump(ent); }
     }
   } else {
     ent.groundTime = 0;
@@ -2867,7 +3118,10 @@ function updateSpiderMan(controllers, ent, dt) {
   const headedBefore = ent.heading;
   const swungBefore = ent.state === 'swing' || ent.state === 'whip';
   if (ent.state !== 'ground' || ent.brake.time >= 0 || perch.going || perch.on) ent.push = 0;
-  if (ent.state === 'ground') {
+  stepEdge(controllers, ent, held, dt);
+  if (edging(ent)) {
+    // (he moves only as the move has him)
+  } else if (ent.state === 'ground') {
     // Turn to face where the stick points (a full about-face takes about half a second), easing off the pace while turning round
     const brake = ent.brake;
     const braking = brake.time >= 0;
@@ -3116,9 +3370,11 @@ function updateSpiderMan(controllers, ent, dt) {
       // Taken in over the down-swing, paced to finish as he reaches the bottom of the arc: hauled in all at once, as
       // the web caught, it lifted him bodily before the swing had even begun
       let reel = 0;
-      const need = Math.max(0, web.length - web.targetLength), toBottom = (web.pivot.x - p.x) * web.dirX + (web.pivot.z - p.z) * web.dirZ;
+      const toBottom = (web.pivot.x - p.x) * web.dirX + (web.pivot.z - p.z) * web.dirZ;
       const time = Math.max(0.35, Math.min(REEL_TIME, Math.max(0, toBottom) / Math.max(4, hs)));
       const room = (p.y - groundAt(controllers, p.x + v.x * SCRAPE_AHEAD, p.z + v.z * SCRAPE_AHEAD, p.y)) / Math.max(-v.y, 1.5);
+      // (just off a roof's edge he lets his weight take him first, and only then pulls himself up it: unless there's no time for that)
+      const need = ent.edge.time >= 0 && ent.edge.time < EDGE.off + EDGE.goes && room > 0.6 ? 0 : Math.max(0, web.length - web.targetLength);
       const yanked = surgeUp(ent, need, room, dt);
       // (what isn't zipped up comes in evenly; and so does what is, on top of the yanks, once he's about to scrape along what's
       // under him: however strong he is, the next one would be too late)
@@ -4764,6 +5020,9 @@ function targetPose(ent, t) {
     } else {
       addPose(t, P.brake, 1);
     }
+  } else if (edging(ent)) {
+    const M = edgeMove(ent.edge.time, ent.edge.side, ent.edge.move).joints;
+    for (const name in M) setPose(t, name, M[name].x, M[name].y, M[name].z);
   } else if (ent.state === 'ground' && ent.perch.on) {
     addPose(t, P.perch, 1);
   } else if (ent.state === 'ground' && ent.landing >= 0) {
@@ -4891,6 +5150,12 @@ function targetPose(ent, t) {
     }
     secondPose(t, ent);
     balance(t, ent);
+    const edge = edgeShare(ent);
+    if (edge > 0) { // (less of it once he pulls himself up the web: that has poses of its own)
+      const M = edgeMove(ent.edge.time, ent.edge.side, ent.edge.move).joints;
+      for (const name of JOINTS) setPose(_other, name, M[name]?.x || 0, M[name]?.y || 0, M[name]?.z || 0);
+      mixPose(t, _other, edge * (1 - smoothstep01(web.surgeShare)));
+    }
   } else if (ent.flip < 1) {
     trickPose(t, ent);
   } else if (ent.hop.on) {
@@ -5322,7 +5587,7 @@ function placeStride(ent, model, dt) {
 // How much of him's in his stride, and how far his legs have given under him to a landing
 function takeStride(ent, dt) {
   const R = ent.stride, going = ent.state === 'ground' ? ent.gaitShare : 0;
-  R.on = ent.state !== 'ground' || ent.brake.time >= 0 || ent.landing >= 0 || ent.settle.time >= 0 || ent.perch.on ? 0 : ent.body.idle > 0.25 ? going : R.on + (going - R.on) * (1 - Math.exp(-dt * 22));
+  R.on = ent.state !== 'ground' || ent.brake.time >= 0 || ent.landing >= 0 || ent.settle.time >= 0 || ent.perch.on || edging(ent) ? 0 : ent.body.idle > 0.25 ? going : R.on + (going - R.on) * (1 - Math.exp(-dt * 22));
   if (R.on < 0.004) R.on = 0;
   R.low *= Math.exp(-dt * 5.5);
   R.sunk = _forced ? 0.42 * given(ent) * (ent.body.giveLegs ?? 1) + R.low : 0;
@@ -5464,7 +5729,7 @@ const SLING_STEP = { time: SLING_STEP_TIME, lift: SLING_STEP_LIFT, at: SLING_STE
 const IDLE_LIFTED = 0.008;       // m: a foot this far up is in the air
 const _idleUp = [0, 0];
 function standsStill(ent) {
-  return ent.state === 'ground' && ent.body.idle <= 0.25 && (ent.settle.time >= 0 || Math.hypot(ent.velocity.x, ent.velocity.z) < 0.05) && !ent.perch.on && !ent.perch.going && ent.brake.time < 0 && ent.landing < 0;
+  return ent.state === 'ground' && !edging(ent) && ent.body.idle <= 0.25 && (ent.settle.time >= 0 || Math.hypot(ent.velocity.x, ent.velocity.z) < 0.05) && !ent.perch.on && !ent.perch.going && ent.brake.time < 0 && ent.landing < 0;
 }
 function stepFeet(ent, model, dt) {
   const F = ent.feet, rig = model.rig, still = !F.stepping && standsStill(ent), step = still ? STAND_STEP : SLING_STEP;
@@ -5995,14 +6260,14 @@ function webArms(ent, dt, pelvis) {
       _armDir.subVectors(arm.at, _armDir).normalize().applyQuaternion(_qChestBack);
       if (fired && onWeb) {
         const round = _armTo.set(0, -1, 0).applyQuaternion(_qArmNow).angleTo(_armDir) / Math.PI;
-        web.aimTime = Math.max(side === web.side ? 0 : web.aimTime, HERO_MOVES.feel.webAim * (0.9 + WEB_AIM_ROUND * round));
+        web.aimTime = Math.max(side === web.side ? 0 : web.aimTime, edging(ent) ? EDGE.aim : HERO_MOVES.feel.webAim * (0.9 + WEB_AIM_ROUND * round));
       }
       if ((fired && onWeb && !two) || zipped) arm.weight = arm.speed = 0;
       const since = two ? two.time : onZip ? zip.time : web.shotTime, aim = two ? REDIRECT_AIM : onZip ? ZIP_AIM_TIME : web.aimTime;
       const landed = two ? REDIRECT_TIGHT : onZip ? Infinity : aim + flight;
       let straight = 1, hold = 1;
       if (since < landed) {
-        arm.weight = Math.max(arm.weight, smoothstep01(since / Math.max(0.02, aim)));
+        arm.weight = Math.max(arm.weight, smoothstep01(onWeb && edging(ent) ? 1 - (aim - since) / EDGE.swing : since / Math.max(0.02, aim)));
         arm.speed = 0;
       } else {
         // On the web: as much on its line as the pose has it up the web
@@ -6056,7 +6321,7 @@ const _handNow = [new THREE.Vector3(), new THREE.Vector3()];
 function handsOnWeb(ent, model, dt) {
   const A = ent.armAim, web = ent.web, rig = model.rig;
   const on = web.phase !== 'none';
-  const riding = on && web.style === SWING_BOTH_HANDS && !web.double && web.surgeShare < 0.5
+  const riding = on && web.style === SWING_BOTH_HANDS && !web.double && web.surgeShare < 0.5 && !(edging(ent) && ent.edge.time < EDGE.grab)
     && web.shotTime > web.aimTime + Math.max(WEB_FLIGHT_MIN, web.distance / WEB.speed) - SECOND_HAND_LEAD;
   A.second = !on ? 0 : riding ? Math.min(1, A.second + dt / SECOND_HAND) : Math.max(0, A.second - dt / SECOND_HAND);
   const surge = web.phase === 'attached' && !web.double ? smoothstep01(web.surgeShare) : 0;
@@ -6759,7 +7024,7 @@ function feelWeb(ent, dt) {
     ent.impact = Math.max(ent.impact, SNAP_VIEW * B.snap * F.snap); // (and the view gives a little with him)
   }
   const flying = ent.state === 'swing' || ent.state === 'air' || ent.state === 'whip';
-  const posing = ent.perch.on || ent.landing >= 0 || ent.brake.time >= 0;
+  const posing = ent.perch.on || edging(ent) || ent.landing >= 0 || ent.brake.time >= 0;
   const want = flying ? (ent.gliding || ent.diving ? 0.35 : ent.flip < 1 ? 0.5 : 1) * (1 - 0.6 * web.surgeShare) : ent.state === 'ground' ? (posing ? (ent.landing >= 0 ? 0.5 : 0) : 0.75) * Math.min(1, F.weight) : ent.state === 'wallrun' ? 0.45 * Math.min(1, F.weight) : 0;
   B.share += (want - B.share) * (1 - Math.exp(-dt * 9));
 }
@@ -6797,7 +7062,7 @@ function moveBody(ent, dt) {
   quatOfAngles(_qChestIn, ent.pose.spine).invert();
   const flying = legs && ent.state !== 'wall' && ent.state !== 'wallrun' && ent.state !== 'sling';
   const v = ent.velocity, pace = v.length();
-  const afoot = ent.state === 'ground' && !ent.perch.on && ent.landing < 0 && ent.brake.time < 0;
+  const afoot = ent.state === 'ground' && !edging(ent) && !ent.perch.on && ent.landing < 0 && ent.brake.time < 0;
   const firm = B.firm;
   firm.hipL = firm.knL = firm.ftL = firmLeg(ent, 'L'); firm.hipR = firm.knR = firm.ftR = firmLeg(ent, 'R');
   firm.shL = firm.elL = firmArm(ent, 'L'); firm.shR = firm.elR = firmArm(ent, 'R');
@@ -7136,7 +7401,9 @@ function updateSpiderManVisuals(ent, dt, active) {
   // (gentler in the air and on the web, where the body flows from one attitude to the next)
   const turnRate = ent.state === 'whip' || ent.state === 'sling' ? 14 : ent.state === 'swing' ? 8 : ent.state === 'air' ? mix(6, 12, Math.max(readyToLand(ent), readyForWall(ent)))
     : ent.state === 'wall' ? mix(10, CLING_TURN, ent.wall.slide) : 10;
-  turnBody(ent, _qWant, turnRate, dt);
+  const edged = ent.state === 'swing' ? edgeShare(ent) : 0;
+  if (edged > 0) _qWant.slerp(edgeTurn(ent.edge, ent.edge.time, _edgeQ), edged);
+  turnBody(ent, _qWant, mix(turnRate, 14, edged), dt);
   // For the swing camera: his up along the web (only while swinging; it settles back to level otherwise)
   if (ent.state === 'swing' && web.phase === 'attached') {
     _axis.set(web.aim.x - ent.position.x, web.aim.y - ent.position.y - 1, web.aim.z - ent.position.z).normalize();
@@ -7148,6 +7415,7 @@ function updateSpiderManVisuals(ent, dt, active) {
   // (zipping up his web, he sinks on it a little as he takes hold, and is thrown up ahead of its coming in)
   if (surgeSnap > 0) _pelvisWant.addScaledVector(webLine(ent, _axis, 1), HERO_MOVES.surge.heave * surgeAt(web).heave * web.surgeShare);
   ent.pelvisOffset.lerp(_pelvisWant, 1 - Math.exp(-dt * 12));
+  edgeBody(ent, dt);
   _pelvis.copy(ent.position).add(ent.pelvisOffset);
   // (crawling, he shifts his weight over towards the hand that's reaching)
   if (ent.state === 'wall' && ent.hold.along > 0) _pelvis.addScaledVector(_axis.set(1, 0, 0).applyQuaternion(ent.bodyQuat), smoothstep01(ent.hold.along) * holdSway(holdPhase(ent)));
@@ -7170,13 +7438,14 @@ function updateSpiderManVisuals(ent, dt, active) {
   restoreArms(ent);
   const planted = ent.state === 'ground' || ent.state === 'wallrun' || ent.state === 'sling';
   ent.footing = planted ? ent.footing + (1 - ent.footing) * (1 - Math.exp(-dt * 14)) : 0;
-  if (planted) plantFeet(ent, model, ent.footing, dt);
+  if (planted && !edging(ent)) plantFeet(ent, model, ent.footing, dt);
   easeHips(ent, model, dt);
   // (pushing off, he goes up on his toes: they push him up, not through the floor)
   if (ent.hop.on && ent.pushed < PUSH_OFF + PUSH_CATCH) { const under = ent.pushFrom - lowestSole(model.rig, 0, 1, 0); if (under > 0) liftBody(model, 0, under, 0); }
   pullShoulder(ent, model);
   handsOnWeb(ent, model, dt);
-  stepFeet(ent, model, dt);
+  edgeFeet(ent, model, dt);
+  if (!edging(ent)) stepFeet(ent, model, dt);
   if (ent.stride.on > 0 && !ent.feet.still) placeStride(ent, model, dt); else ent.stride.was = false;
   for (let i = 0; i < 2; i++) { const f = ent.stride.feet[i]; readBone(model.rig, PERSON_BONES[LEG_BONES[i][2]], _legQ[0], f.at); f.set = true; }
   holdWall(ent, model, dt);
@@ -7361,5 +7630,5 @@ export {
   cadence, angleDiff, elbowRoll, handLine, turnArm, keepElbows, hardTurn, turnBend, surgeAt, surgeIn, surgePose, surgeWhen, SURGE_POSES, SURGE_WIND, SURGE_LATE, bendZipArm, stillFlying,
   HERO_MOVES, HERO_MOVES_DEFAULT, setHeroMoves, JOINTS as HERO_JOINTS, GROUND_JUMP, SETTLE_DOWN, changeGait, wallHitSpeed, wallRunSpeedAfter, WALL_RUN_DRAG, wallZipLift, SLING_DRAW, TRICKS, FLAIL_POSES, FLAIL_SHOWN, flailPose, gaitPose, feelLoad, feelWeb, moveBody, supple, passedOn, heldOn, tugRate,
   createSpiderManEntity, createSpiderManState, changeSpiderMan, updateSpiderMan, updateSpiderManVisuals, resetSpiderMan,
-  perchOnRooftop, clipCameraToBuildings, findAnchor, rayBox, footprintContains
+  EDGE, edging, viewOverEdge, perchOnRooftop, clipCameraToBuildings, findAnchor, rayBox, footprintContains
 };
