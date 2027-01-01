@@ -166,7 +166,7 @@ test('pulling on it, his fist keeps its place on the web: what is on it near his
   const knots = (len, grip) => {
     const hand = new Vector3().copy(at).addScaledVector(way, len); layLine(mesh, hand, at, 2, WALL, EYE, 0, 0, 0, grip);
     const pos = mesh.geometry.attributes.position.array, out = mesh.geometry.attributes.across.array, got = [];
-    for (let j = 0; j < 80; j++) { const o = (73 + 302 + j * 5 + 2) * 9; if (Math.hypot(out[o], out[o + 1], out[o + 2]) > 1.05) got.push(Math.hypot(pos[o], pos[o + 1], pos[o + 2])); }
+    for (let j = 0; j < Math.ceil(WEB.detail / WEB.knotEvery) + 1; j++) { const o = (73 + 302 + j * 5 + 2) * 9; if (Math.hypot(out[o], out[o + 1], out[o + 2]) > 1.05) got.push(Math.hypot(pos[o], pos[o + 1], pos[o + 2])); }
     return got.filter((d) => d < 3).sort((a, b) => a - b);
   };
   const before = knots(30, 30), after = knots(21.37, 30), slid = knots(21.37);
@@ -185,4 +185,17 @@ test('the further off it is seen, the thinner it is drawn, whatever is set', () 
   setWebStyle(WEB_DEFAULT);
   for (const [d, key] of [[5, 'at5'], [15, 'at15'], [35, 'at35'], [70, 'at70'], [200, 'at70']]) assert.ok(Math.abs(webWidth(d) - WEB[key]) < 1e-9, key);
   assert.ok(webWidth(7) > 2 * webWidth(45), 'and plainly so: beside him against where it holds on');
+});
+
+test('the knots and the wound threads are on all of the web as far as they are set to be seen, however close together', () => {
+  const at = new Vector3(-15, 80, 1100), way = new Vector3(0.3, -0.9, -0.4).normalize();
+  for (const set of [{}, { knotEvery: 0.05, detail: 20 }, { knotEvery: 0.3, detail: 35 }]) {
+    setWebStyle({ ...WEB_DEFAULT, ...set }); restyleWebs();
+    const mesh = strand(), hand = new Vector3().copy(at).addScaledVector(way, 40);
+    layLine(mesh, hand, at, 2, WALL, EYE);
+    const pos = mesh.geometry.attributes.position.array, out = mesh.geometry.attributes.across.array, parts = Array(Math.floor(WEB.detail * 0.85)).fill(0);
+    for (let j = 0; j < Math.ceil(WEB.detail / WEB.knotEvery) + 1; j++) { const o = (73 + 302 + j * 5 + 2) * 9, d = Math.hypot(pos[o], pos[o + 1], pos[o + 2]); if (Math.hypot(out[o], out[o + 1], out[o + 2]) > 1 && d < parts.length) parts[Math.floor(d)]++; }
+    assert.ok(parts.every((n) => n >= 0.5 / WEB.knotEvery), `knots in each metre: ${parts.join(' ')}`);
+  }
+  setWebStyle(WEB_DEFAULT); restyleWebs();
 });
