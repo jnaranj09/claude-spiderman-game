@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Roof edge swing mock</title>
+<meta name="claude:search" content="A playable 3D mock of a web-swinging hero in a cartoon city street. It compares two ways off a roof: jumping and then webbing, or throwing a web, grabbing it with both hands and leaning out into the swing. Watch both side by side, or play with a stick and two web buttons.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="stylesheet" href="./css/style.css">
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #8fc7ea; color: #fff; color-scheme: dark; overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
+#view, #view canvas { position: fixed; inset: 0; display: block; touch-action: none; }
+#wait { position: fixed; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; font: 700 18px/1.4 var(--font-sans); color: #14161f; }
+.bar { position: fixed; z-index: 20; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 8px); display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 0 8px; pointer-events: none; }
+.set { display: flex; pointer-events: auto; border-radius: 12px; overflow: hidden; background: #14161f; }
+.set button { min-height: 44px; padding: 0 11px; border: 0; background: none; color: #fff; font: 650 14px var(--font-sans); }
+.set button[aria-pressed="true"] { background: #ffc21a; color: #17140a; }
+.set button:focus-visible { outline: 3px solid #fff; outline-offset: -4px; }
+.ways, #h-mine, body.playing .half { display: none; }
+body.playing .ways { display: flex; }
+.half { position: fixed; z-index: 10; left: 0; right: 0; padding: 10px 12px; display: flex; justify-content: space-between; align-items: end; gap: 8px; font: 700 15px/1.25 var(--font-sans); pointer-events: none; }
+.half span { padding: 5px 10px; border-radius: 9px; background: #14161fd9; }
+.half .btn.on { background: #d0141f; }
+.half.one { bottom: 50%; border-bottom: 3px solid #14161f; }
+.half.two { bottom: env(safe-area-inset-bottom); }
+body.playing #h-mine { display: block; position: fixed; z-index: 10; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 112px); padding: 5px 10px; border-radius: 9px; background: #14161fd9; font: 700 15px var(--font-sans); white-space: nowrap; }
+#touch-controls { bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 12px); }
+.touch-look-hint { display: none; }
+@media (orientation: landscape) {
+  .half.one, .half.two { bottom: env(safe-area-inset-bottom); }
+  .half.one { right: 50%; border: 0; border-right: 3px solid #14161f; height: 100%; }
+  .half.two { left: 50%; }
+  body.playing #h-mine { top: calc(env(safe-area-inset-top) + 60px); }
+}
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.webgpu.js",
+  "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.webgpu.js",
+  "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.tsl.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
+  "./js/landmarks.js": "./edge-mock-stub.js"
+} }
+</script>
+</head>
+<body data-mode="spider" class="watching">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-spider" viewBox="0 0 24 24"><ellipse cx="12" cy="9.2" rx="2.2" ry="2.6"/><ellipse cx="12" cy="15" rx="2.8" ry="3.6"/><path d="M10 8 6.5 4.5 4 6M14 8l3.5-3.5L20 6M9.4 11.2 4.5 9.6 2.8 12M14.6 11.2l4.9-1.6 1.7 2.4M9.4 14.2l-4.6 1.6-1.6 3.4M14.6 14.2l4.6 1.6 1.6 3.4M10 17.4 7.2 20.8M14 17.4l2.8 3.4"/></symbol></svg>
+<div id="view"></div>
+<div id="wait">Loading the street…</div>
+<div class="bar">
+  <div class="set"><button id="watch" aria-pressed="true">Watch</button><button id="play" aria-pressed="false">Play</button></div>
+  <div class="set"><button id="slow" aria-pressed="false">Slow</button><button id="beside" aria-pressed="false">Side view</button><button id="perch" aria-pressed="false">Perched</button><button id="restart">Restart</button></div>
+  <div class="set ways"><button id="way-now" aria-pressed="false">Jump (now)</button><button id="way-new" aria-pressed="true">Step off</button></div>
+</div>
+<div class="half one"><span>Now: jumps</span><span id="b-now" class="btn">Let go</span><span id="h-now"></span></div>
+<div class="half two"><span>New: steps off</span><span id="b-new" class="btn">Let go</span><span id="h-new"></span></div>
+<div id="h-mine"></div>
+<section id="touch-controls" aria-label="Touch controls" hidden>
+  <div class="touch-movement">
+    <div id="touch-stick" role="group" aria-label="Movement joystick"><span class="touch-stick-axis" aria-hidden="true"></span><span id="touch-stick-knob" aria-hidden="true"></span></div>
+  </div>
+  <div class="touch-actions" role="group" aria-label="Hold to perform an action">
+    <button class="touch-action touch-web" data-touch-action="webLeft" type="button" hidden><svg class="icon touch-web-icon" aria-hidden="true"><use href="#i-spider"/></svg><span data-touch-label="webLeft">L</span></button>
+    <button class="touch-action touch-web" data-touch-action="webRight" type="button" hidden><svg class="icon touch-web-icon" aria-hidden="true"><use href="#i-spider"/></svg><span data-touch-label="webRight">R</span></button>
+  </div>
+</section>
+<script type="module">
+import('./edge-mock.js').catch((error) => {
+  document.getElementById('wait')?.append(document.createElement('br'), `It didn’t start: ${error.message}`);
+});
+</script>
+</body>
+</html>
