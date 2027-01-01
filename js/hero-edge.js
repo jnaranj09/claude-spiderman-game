@@ -12,16 +12,20 @@ const CLIP = 'tQ1vAQQDuPZf9vv7x/aJ+bAFj+M+A0YCMvX75eL42QTHCsgRa/nq+R38PveCB2YEl/
 const bytes = atob(CLIP), data = new Int16Array(bytes.length / 2);
 for (let i = 0; i < data.length; i++) data[i] = bytes.charCodeAt(2 * i) | (bytes.charCodeAt(2 * i + 1) << 8);
 const LENGTH = (data.length / CHANNELS - 1) / FPS;
+// What he does in the game: without the fighting stance it begins with, and with less of the wait after the throw. From frame `FROM`,
+// where one arm reaches out ahead while the other winds up by his shoulder; he throws with that and the first draws back to his hip,
+// loaded; then frame `WAIT` runs over `FADE` frames into the one `SKIP` later, where he still stands the same way, and it goes on up to the web
+const FROM = 5, WAIT = 15, SKIP = 6, FADE = 3;
 const at = new Float64Array(CHANNELS);
 // (a joint that turns every way goes from one frame to the next by the shortest turn: its three angles can be far apart for the same arm)
 const qa = [0, 0, 0, 1], qb = [0, 0, 0, 1];
-function quat(out, c) {
+function quat(out, c, data) {
   const k = UNIT / 2, x = data[c] * k, y = data[c + 1] * k, z = data[c + 2] * k;
   const c1 = Math.cos(x), c2 = Math.cos(y), c3 = Math.cos(z), s1 = Math.sin(x), s2 = Math.sin(y), s3 = Math.sin(z);
   out[0] = s1 * c2 * c3 + c1 * s2 * s3; out[1] = c1 * s2 * c3 - s1 * c2 * s3; out[2] = c1 * c2 * s3 + s1 * s2 * c3; out[3] = c1 * c2 * c3 - s1 * s2 * s3;
 }
-function between(i, c, u) {
-  quat(qa, i * CHANNELS + c); quat(qb, (i + 1) * CHANNELS + c);
+function between(data, i, j, c, u) {
+  quat(qa, i * CHANNELS + c, data); quat(qb, j * CHANNELS + c, data);
   const same = qa[0] * qb[0] + qa[1] * qb[1] + qa[2] * qb[2] + qa[3] * qb[3] < 0 ? -1 : 1;
   for (let k = 0; k < 4; k++) qa[k] = qa[k] * (1 - u) + qb[k] * u * same;
   const n = Math.hypot(...qa), [x, y, z, w] = qa.map((v) => v / n), m13 = Math.max(-1, Math.min(1, 2 * (x * z + y * w)));
@@ -30,11 +34,21 @@ function between(i, c, u) {
   at[c + 2] = Math.atan2(-2 * (x * y - z * w), 1 - 2 * (y * y + z * z));
 }
 
-// The move `t` seconds in, thrown with his right hand (`side` -1) or his left (1). `out`: { joints: { spine: {x, y, z}, ... }, turn: [x, y, z, w], hips: [x, y, z], feet: [left, right] }
-function edgeMove(t, side, out) {
-  const f = Math.max(0, Math.min(LENGTH, t)) * FPS, i = Math.min(data.length / CHANNELS - 2, Math.floor(f)), u = f - i;
-  for (let c = 0; c < CHANNELS; c++) at[c] = (data[i * CHANNELS + c] * (1 - u) + data[(i + 1) * CHANNELS + c] * u) * UNIT;
-  for (const [, from, count] of JOINTS) if (count > 1) between(i, from, u);
+// Frame `i` of `data`, `u` of the way to frame `j`, into `at`
+function frame(data, i, j, u) {
+  for (let c = 0; c < CHANNELS; c++) at[c] = (data[i * CHANNELS + c] * (1 - u) + data[j * CHANNELS + c] * u) * UNIT;
+  for (const [, from, count] of JOINTS) if (count > 1) between(data, i, j, from, u);
+}
+const game = new Float64Array(data.length - (FROM + SKIP) * CHANNELS);
+for (let n = 0; n < game.length / CHANNELS; n++) {
+  const i = FROM + n, u = Math.max(0, Math.min(1, (i - WAIT) / FADE));
+  frame(data, Math.min(i, data.length / CHANNELS - 1), Math.min(i + SKIP, data.length / CHANNELS - 1), u * u * (3 - 2 * u));
+  for (let c = 0; c < CHANNELS; c++) game[n * CHANNELS + c] = at[c] / UNIT;
+}
+// The move `t` seconds in, thrown with his right hand (`side` -1) or his left (1). `out`: { joints: { spine: {x, y, z}, ... }, turn: [x, y, z, w], hips: [x, y, z], feet: [left, right] }. `whole`: as it was captured
+function edgeMove(t, side, out, whole = false) {
+  const from = whole ? data : game, last = from.length / CHANNELS - 1, f = Math.max(0, Math.min(last, t * FPS)), i = Math.min(last - 1, Math.floor(f));
+  frame(from, i, i + 1, f - i);
   const m = side > 0 ? -1 : 1; // (mirrored: left for right, and turns about his upright and over sideways the other way)
   for (const [name, from, count] of JOINTS) {
     const s = name.slice(-1), to = m < 0 && (s === 'L' || s === 'R') ? name.slice(0, -1) + (s === 'L' ? 'R' : 'L') : name, j = out.joints[to];

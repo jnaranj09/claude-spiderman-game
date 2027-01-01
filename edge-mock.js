@@ -159,7 +159,7 @@ function captured() {
   const open = handShare('relaxed'), fist = handShare('grip');
   return { scene, camera: { camera }, time: 0, show(t) {
     this.time = Math.max(0, Math.min(EDGE_LENGTH, t));
-    edgeMove(this.time, -1, M);
+    edgeMove(this.time, -1, M, true);
     hips.set(M.hips[0], ROOF + M.hips[1], M.hips[2] - EDGE.toes);
     model.rig.poseFK(turn.set(...M.turn), hips, M.joints, model.hands);
     writeHeroBones(model.rig, null, [this.time > 0.9 ? fist : open, this.time > 0.45 ? fist : open], model.matrices);

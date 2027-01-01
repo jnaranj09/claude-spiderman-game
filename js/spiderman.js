@@ -1278,12 +1278,14 @@ const EDGE = {
   near: 1.1,      // m: how near the edge ahead of him has to be
   drop: 12,       // m: and how far down from it
   toes: 0.64,     // m: from where the captured move has him to the edge, his front toes just short of it
-  from: 0.7,      // s: where in the captured move he comes in. What's before is getting ready, throwing and then a wait; he throws as he starts to lean instead
-  off: 0.5,       // s: his last foot leaves the roof
-  commit: 0.3,    // s: let go of before this, he stays where he is
-  into: 0.24,     // s: from however he stood into the move
-  grab: 0.24,     // s: the other hand sets off for the web
-  aim: 0.2,       // s: and the first web's seen to go
+  off: 0.83,      // s: his last foot leaves the roof
+  commit: 0.45,   // s: let go of before this, he stays where he is
+  into: 0.18,     // s: from however he had his arms into the move...
+  settle: 0.42,   // s: ...and the rest of him, slower: he goes from standing (or perched) into the throw, never by way of the stance it was captured from
+  aim: 0.3,       // s: the first web goes as that arm's all the way out, the other drawn back to his hip...
+  swing: 0.1,     // s: ...which it gets to in this long, from its wind-up
+  grab: 0.46,     // s: and that other hand, on its way round and up, makes for the web
+  lift: 0.4,      // s: his back foot stays where he stood till this
   goes: 0.5,      // s: how long after leaving the roof the move still has him...
   over: 0.45      // s: ...and how long it takes to give him over to the swing
 };
@@ -1318,7 +1320,7 @@ function startEdge(controllers, ent, request) {
 }
 // Where the move has his hips, in the world
 function edgeHips(E, t, out) {
-  const M = edgeMove(EDGE.from + t, E.side, E.move), s = Math.sin(E.yaw), c = Math.cos(E.yaw);
+  const M = edgeMove(t, E.side, E.move), s = Math.sin(E.yaw), c = Math.cos(E.yaw);
   return out.set(E.at.x + c * M.hips[0] + s * M.hips[2], E.y + M.hips[1], E.at.z - s * M.hips[0] + c * M.hips[2]);
 }
 function stepEdge(controllers, ent, held, dt) {
@@ -1328,7 +1330,7 @@ function stepEdge(controllers, ent, held, dt) {
   E.time += dt;
   if (was >= EDGE.off) { if (E.time > EDGE.off + EDGE.goes + EDGE.over || ent.state !== 'swing') E.time = -1; return; }
   if (web.phase === 'none' && E.time < EDGE.commit) { E.time = -1; v.set(0, 0, 0); return; } // (let go of: he stays)
-  const into = smoothstep01(E.time / EDGE.into);
+  const into = smoothstep01(E.time / EDGE.settle);
   edgeHips(E, Math.min(E.time, EDGE.off), _edgeWas);
   // (he's under his hips, which come over to where the move has them as he gets into it)
   if (E.fresh) { E.fresh = false; E.from.copy(p); }
@@ -1373,13 +1375,13 @@ const edgeShare = (ent) => (ent.edge.time < 0 ? 0 : 1 - smoothstep01((ent.edge.t
 // On the roof he's posed by the move itself, from however he was as it began
 const _edgeQ = new THREE.Quaternion(), _edgeYaw = new THREE.Quaternion();
 function edgeTurn(E, t, out) {
-  const M = edgeMove(EDGE.from + t, E.side, E.move);
+  const M = edgeMove(t, E.side, E.move);
   return out.set(...M.turn).premultiply(_edgeYaw.setFromAxisAngle(UP, E.yaw));
 }
 function edgeBody(ent, dt) {
   const E = ent.edge;
   if (!edging(ent) && !E.posing) return;
-  const M = edgeMove(EDGE.from + Math.min(E.time, EDGE.off), E.side, E.move), into = smoothstep01(E.time / EDGE.into);
+  const M = edgeMove(Math.min(E.time, EDGE.off), E.side, E.move), arms = smoothstep01(E.time / EDGE.into), into = smoothstep01(E.time / EDGE.settle);
   if (!edging(ent)) { E.posing = false; return; }
   if (!E.posing) {
     E.posing = true;
@@ -1392,20 +1394,20 @@ function edgeBody(ent, dt) {
   if (dt <= 0) return;
   for (const name of JOINTS) {
     const cur = ent.pose[name], to = M.joints[name], from = E.pose[name], speed = ent.poseSpeed[name];
-    const last = E.last[name] ||= { x: from.x, y: from.y, z: from.z };
+    const last = E.last[name] ||= { x: from.x, y: from.y, z: from.z }, arm = name.startsWith('el') ? arms : into;
     _edgeWas.set(last.x, last.y, last.z);
     if (!to) { cur.x = mix(from.x, 0, into); cur.y = mix(from.y, 0, into); cur.z = mix(from.z, 0, into); continue; }
     if (name === 'shL' || name === 'shR') {
       const spin = ent.armAim.spin[name === 'shL' ? 0 : 1];
       const was = quatOfAngles(_edgeQ, last);
-      quatOfAngles(_qArmNow, from).slerp(quatOfAngles(_qMixA, to), into);
+      quatOfAngles(_qArmNow, from).slerp(quatOfAngles(_qMixA, to), arms);
       turnBetween(spin, was, _qArmNow).divideScalar(dt);
       anglesOfQuat(cur, _qArmNow);
       last.x = cur.x; last.y = cur.y; last.z = cur.z;
       continue;
     }
     if (isLegJoint(name) && name.startsWith('hip')) anglesOfQuat(cur, quatOfAngles(_qMixA, from).slerp(quatOfAngles(_qMixB, to), into));
-    else { cur.x = mix(from.x, to.x, into); cur.y = mix(from.y, to.y, into); cur.z = mix(from.z, to.z, into); }
+    else { cur.x = mix(from.x, to.x, arm); cur.y = mix(from.y, to.y, arm); cur.z = mix(from.z, to.z, arm); }
     speed.x = (cur.x - _edgeWas.x) / dt; speed.y = (cur.y - _edgeWas.y) / dt; speed.z = (cur.z - _edgeWas.z) / dt;
     last.x = cur.x; last.y = cur.y; last.z = cur.z;
   }
@@ -1413,18 +1415,18 @@ function edgeBody(ent, dt) {
   turnBetween(ent.carrySpin, E.wasTurn, ent.bodyQuat).divideScalar(dt);
   E.wasTurn.copy(ent.bodyQuat);
   ent.carryQuat.copy(ent.bodyQuat);
-  ent.pelvisOffset.set(0, mix(E.high, edgeMove(EDGE.from + E.time, E.side, E.move).hips[1], into), 0);
+  ent.pelvisOffset.set(0, mix(E.high, edgeMove(E.time, E.side, E.move).hips[1], into), 0);
 }
-// His feet: each steps to where the move has it, the front one first, and stays there till it's lifted
+// His feet: the front one steps to where the move has it, as he throws; the other stays where he stood till the move lifts it
 function edgeFeet(ent, model, dt) {
   const E = ent.edge, on = edging(ent);
   if (!on && !E.feetOn) return;
-  const M = edgeMove(EDGE.from + Math.min(E.time, EDGE.off), E.side, E.move), s = Math.sin(E.yaw), c = Math.cos(E.yaw);
+  const M = edgeMove(Math.min(E.time, EDGE.off), E.side, E.move), s = Math.sin(E.yaw), c = Math.cos(E.yaw);
   for (let i = 0; i < 2; i++) {
     const front = (i === 0 ? 1 : -1) === E.side, off = E.off[i];
     readBone(model.rig, PERSON_BONES[LEG_BONES[i][2]], _legQ[0], _legA);
     if (on) {
-      const f = M.feet[i], u = smoothstep01((E.time - (front ? 0 : 0.1)) / 0.2), from = E.feet[i];
+      const f = M.feet[i], u = smoothstep01((E.time - (front ? 0.06 : EDGE.lift)) / (front ? 0.24 : 0.2)), from = E.feet[i];
       const x = E.at.x + c * f[0] + s * f[2], z = E.at.z - s * f[0] + c * f[2];
       const far = Math.hypot(x - from.x, z - from.z);
       off.set(mix(from.x, x, u), mix(from.y, E.y + f[1], u) + Math.min(0.14, far * 0.5) * Math.sin(Math.PI * u), mix(from.z, z, u)).sub(_legA);
@@ -4945,7 +4947,7 @@ function targetPose(ent, t) {
       addPose(t, P.brake, 1);
     }
   } else if (edging(ent)) {
-    const M = edgeMove(EDGE.from + ent.edge.time, ent.edge.side, ent.edge.move).joints;
+    const M = edgeMove(ent.edge.time, ent.edge.side, ent.edge.move).joints;
     for (const name in M) setPose(t, name, M[name].x, M[name].y, M[name].z);
   } else if (ent.state === 'ground' && ent.perch.on) {
     addPose(t, P.perch, 1);
@@ -5076,7 +5078,7 @@ function targetPose(ent, t) {
     balance(t, ent);
     const edge = edgeShare(ent);
     if (edge > 0) {
-      const M = edgeMove(EDGE.from + ent.edge.time, ent.edge.side, ent.edge.move).joints;
+      const M = edgeMove(ent.edge.time, ent.edge.side, ent.edge.move).joints;
       for (const name of JOINTS) setPose(_other, name, M[name]?.x || 0, M[name]?.y || 0, M[name]?.z || 0);
       mixPose(t, _other, edge);
     }
@@ -6191,7 +6193,7 @@ function webArms(ent, dt, pelvis) {
       const landed = two ? REDIRECT_TIGHT : onZip ? Infinity : aim + flight;
       let straight = 1, hold = 1;
       if (since < landed) {
-        arm.weight = Math.max(arm.weight, smoothstep01(since / Math.max(0.02, aim)));
+        arm.weight = Math.max(arm.weight, smoothstep01(onWeb && edging(ent) ? 1 - (aim - since) / EDGE.swing : since / Math.max(0.02, aim)));
         arm.speed = 0;
       } else {
         // On the web: as much on its line as the pose has it up the web
