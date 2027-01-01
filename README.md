@@ -166,13 +166,12 @@ before any swing) it stays a little below him, looking up past him to aim the we
 drag down the screen tips it (0.25 rad up its orbit round him: higher, a little closer, looking down on him more),
 holds there for a second and a half and eases back through the next swing (`SWING_CAM_KICK` and the three constants
 after it, in `js/cameras.js`). A locked view doesn't tip.
-Down a street it keeps to the roadway, whichever side he's on (`keepToStreet`, `STREET_CAM_*`): out over a sidewalk, or running along
-a wall, he goes past the kerb and the camera doesn't, and turns a little towards him instead, so that he and the street ahead are both in
-view. Straight behind him it went along the facade, which filled half the picture. On a phone held upright it may follow him a little past the kerb: the view's
-too narrow for him and the street both from further off. Where the street is comes from the map's own centrelines and widths
-(`streetAlong` in `js/city-config.js`). It starts keeping to a street, and stops, as slowly as it pans round after him in a zigzag; while it does, it
-holds its place as he swings out and back, so it moves less than he does. The stick is read without that turn, or straight up would
-steer him into the wall. Not on foot, crawling on a wall, or in a locked view.
+Down a street, the further over to one side he is, the further the camera goes round him (`keepToStreet`, `STREET_CAM_*`), the way a short
+drag across the screen takes it: out over the roadway, and turned a little towards his side. He stays where he was in the view. Running along a
+wall it goes 0.2 rad round, which is about 3 m out from the wall; straight behind him it went along the facade, and into it. Any further and, on a
+phone held upright, the street ahead would be out of view. It goes round, and back, about as slowly as it pans round after him in a zigzag. Where the
+street is comes from the map's own centrelines and widths (`streetAlong` in `js/city-config.js`). The stick is read without that turn, or straight up
+would steer him into the wall. Not on foot, crawling on a wall, or in a locked view.
 On a wall the camera stands 10% further back from him (`WALL_CAM_FARTHER`) and frames him near the middle of the
 view, looking up the wall as he climbs as it looks down it as he crawls down: climbing, it drops well below him (half
 as far again as the tilt alone takes it, `WALL_CAM_BELOW`) and

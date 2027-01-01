@@ -50,15 +50,13 @@ const WALL_CAM_ASIDE = 0.5;
 const WALL_CAM_BACK = 1.15;      // how far from him, a share of the usual distance
 const WALL_CAM_OVER = 0.09;      // rad: how far above him it aims (it looks down past him at the street from there)
 
-// The swing cam over a street keeps to the roadway, however far over to one side he is: out over the sidewalk, or running along
-// a wall, it stays by the kerb instead of going along the facade behind him, and turns a little towards him instead
-const STREET_CAM_EASE = 2;         // m: how gently it comes up against the kerb, from this far short of it
+// The swing cam over to one side of a street goes round him a little, the way a short drag across the screen takes it: out over the
+// roadway, and turned towards his side. He stays where he was in the view
+const STREET_CAM_MIDDLE = 0.5;     // how far from the middle of the roadway it can be before it does, a share of half its width
+const STREET_CAM_EASE = 2;         // m: how gently that comes in, from there on
+const STREET_CAM_TURN = 0.2;       // rad: the furthest round it goes, by a wall. Much more, and on a phone held upright the street ahead is out of view
 const STREET_CAM_REACH = 12;       // m: how far past the kerb he can be and still be going along that street
-const STREET_CAM_HOLD = 6;         // 1/s: how closely it keeps there as he swings out and back: he moves, and it hardly does
-const STREET_CAM_JOIN = 0.7;       // 1/s: how slowly it starts keeping to a street, and stops: as it pans round after him in a zigzag (SWING_CAM_PAN)
-const STREET_CAM_TURN = 0.35;      // how much of the way towards him it turns, for having been kept back...
-const STREET_CAM_ASIDE = 0.65;     // ...and more if need be, so that he's no nearer the edge of the view than this share of half its width
-const STREET_CAM_AHEAD = 0.55;     // ...and the street ahead no nearer the other edge than this: on a narrow screen it comes nearer him instead
+const STREET_CAM_RATE = 0.9;       // 1/s: how slowly it goes round, and back: about as it pans round after him in a zigzag (SWING_CAM_PAN)
 
 const CAMERA_PRESETS = [
   { id: 'chase',       name: '3rd-Person Chase',         short: 'Chase',       category: 'follow', fov: 56 },
@@ -86,8 +84,6 @@ function springTo(at, speed, to, rate, dt) {
     at[axis] = to[axis] + (off + push) * fade;
   }
 }
-
-const scaleBy = (v, k) => v.set(v.x * k, v.y * k, v.z * k);
 
 class CameraSystem {
   constructor(domElement, controllerManager) {
@@ -131,15 +127,11 @@ class CameraSystem {
     this.followLead = 0;
     this.followBaseY = 0;
     this.smoothedSpeed = 0;
-    // The swing cam kept over the street: how far it's moved over for that, how fast that's changing, and the turn that goes with it
-    this.streetShift = new THREE.Vector3();
-    this.streetShiftSpeed = new THREE.Vector3();
-    this._streetWant = new THREE.Vector3();
+    // The swing cam gone round him to be over the street: how far (rad), how fast that's changing (see springTo), and which street
+    this.streetPan = { x: 0, y: 0, z: 0 };
+    this.streetPanSpeed = { x: 0, y: 0, z: 0 };
     this.streetTurn = 0;
     this.street = null;
-    this.streetHold = new THREE.Vector3();       // (x: how far it's keeping to it, 0 .. 1)
-    this.streetHoldSpeed = new THREE.Vector3();
-    this._streetHoldWant = new THREE.Vector3();
     this._desiredPos = new THREE.Vector3();
     this._desiredLook = new THREE.Vector3();
 
@@ -267,8 +259,8 @@ class CameraSystem {
     return this.swingKick * SWING_CAM_KICK;
   }
 
-  // Which way the camera looks, as a heading (radians, 0 = +Z): Spider-Man's stick is relative to it. (Without the turn towards
-  // him that keeps it over the street: pushing the stick straight up would take him into the wall he's beside)
+  // Which way the camera looks, as a heading (radians, 0 = +Z): Spider-Man's stick is relative to it. (Without the turn round
+  // him that takes it out over the street: pushing the stick straight up would take him into the wall he's beside)
   get yaw() {
     const d = this.camera.getWorldDirection(this._yawDir ??= new THREE.Vector3());
     return Math.atan2(d.x, d.z) - this.streetTurn;
@@ -715,68 +707,56 @@ class CameraSystem {
   }
 
   /**
-   * Swing cam, as he swings, flies or runs along a wall down a street: keeps it between the kerbs, whichever side he's on. Behind
-   * him over a sidewalk it went along the facade, which filled half the view, and into whatever stood out from it. What the
-   * kerb keeps it back by, it turns towards him, so that he and the street ahead are both in view. Not in a view that's
+   * Swing cam, as he swings, flies or runs along a wall down a street: the further over to one side he is, the further it goes round
+   * him, out over the roadway and turned towards his side, as if the view had been dragged a little that way. Straight behind him it
+   * went along the facade, and into it. The whole view turns about him, so he stays where he was in it. Not in a view that's
    * turned across the street (going round a corner, or dragged), nor a locked one, which stays as it was put
    */
   keepToStreet(entity, dt, arriving) {
-    const pos = this.currentPos, look = this.currentLookAt, want = this._streetWant.set(0, 0, 0), p = entity.position;
+    const pos = this.currentPos, look = this.currentLookAt, p = entity.position;
     const aimX = look.x - pos.x, aimZ = look.z - pos.z, aim = Math.hypot(aimX, aimZ);
+    const backX = pos.x - p.x, backZ = pos.z - p.z, far = Math.hypot(backX, backZ);
     const swings = this.activePresetId === 'swing' && entity.type === 'spider';
-    const half = Math.atan(Math.tan(this.camera.fov * Math.PI / 360) * this.camera.aspect);
-    const streets = this.controllerManager, hold = this._streetHoldWant.set(0, 0, 0);
+    const streets = this.controllerManager;
+    let want = 0;
     if (!swings) this.street = null;
-    if (swings && streets.streetAlong && aim > 0.01) {
+    if (swings && streets.streetAlong && aim > 0.01 && far > 0.01) {
       const reach = (road) => road.w / 2 + STREET_CAM_REACH;
       const over = (road) => {
         const found = streets.streetAlong(p.x, p.z, aimX, aimZ, road ? reach(road) : 30, road);
         return found && Math.hypot(found.x - p.x, found.z - p.z) < reach(found.road) ? found : null;
       };
-      // (on to another street only once it has let go of the last)
-      let on = this.street && over(this.street);
-      if (!on && (arriving || this.streetHold.x < 0.03)) on = over(null);
-      if (on) this.street = on.road;
+      const on = (this.street && over(this.street)) || over(null);
+      this.street = on?.road ?? null;
       const keeps = on && !this.viewLocked && ((entity.swingCam ?? 'off') !== 'off' || entity.state === 'wallrun');
       // (measured from where the camera is, not from him: a street that bends is somewhere else back there)
-      const line = this.street && streets.streetAlong(pos.x, pos.z, on?.dx ?? aimX, on?.dz ?? aimZ, 60, this.street);
+      const line = keeps && streets.streetAlong(pos.x, pos.z, on.dx, on.dz, 60, on.road);
       if (line) {
-        const along = Math.abs(aimX * line.dx + aimZ * line.dz) / aim, level = Math.max(0, Math.min(1, (along - 0.86) / 0.1));
-        if (keeps) hold.x = level * level * (3 - 2 * level);
-        const outX = line.dz, outZ = -line.dx, off = (pos.x - line.x) * outX + (pos.z - line.z) * outZ;
-        const edge = line.road.w / 2, free = Math.max(0, edge - STREET_CAM_EASE), ease = edge - free, past = Math.abs(off) - free;
+        // (down the street the way it's looking, and to the side of that)
+        const way = Math.sign(aimX * line.dx + aimZ * line.dz), onX = line.dx * way, onZ = line.dz * way;
+        const along = (aimX * onX + aimZ * onZ) / aim, level = Math.max(0, Math.min(1, (along - 0.86) / 0.1));
+        const off = (pos.x - line.x) * onZ - (pos.z - line.z) * onX, past = Math.abs(off) - line.road.w / 2 * STREET_CAM_MIDDLE;
         if (past > 0) {
-          const far = Math.abs((p.x - pos.x) * line.dx + (p.z - pos.z) * line.dz);
-          const most = far * Math.tan(Math.min(1.2, half * (STREET_CAM_ASIDE + STREET_CAM_AHEAD)));
-          const back = Math.min(most, past - ease * (1 - Math.exp(-past / ease))) * -Math.sign(off);
-          want.set(outX * back, 0, outZ * back);
+          const over = past - STREET_CAM_EASE * (1 - Math.exp(-past / STREET_CAM_EASE));
+          const aside = (backX * onZ - backZ * onX) / far, to = Math.max(-1, Math.min(1, aside - Math.sign(off) * over / far));
+          const turn = Math.asin(aside) - Math.asin(to);
+          want = STREET_CAM_TURN * Math.tanh(turn / STREET_CAM_TURN) * level * level * (3 - 2 * level);
         }
       }
     }
     if (arriving || !swings) {
-      this.streetHold.copy(hold);
-      this.streetHoldSpeed.set(0, 0, 0);
-      this.streetShift.copy(scaleBy(want, hold.x));
-      this.streetShiftSpeed.set(0, 0, 0);
+      this.streetPan.x = want;
+      this.streetPanSpeed.x = 0;
     } else {
-      springTo(this.streetHold, this.streetHoldSpeed, hold, STREET_CAM_JOIN, dt);
-      springTo(this.streetShift, this.streetShiftSpeed, scaleBy(want, this.streetHold.x), STREET_CAM_HOLD, dt);
+      springTo(this.streetPan, this.streetPanSpeed, { x: want, y: 0, z: 0 }, STREET_CAM_RATE, dt);
     }
-    this.streetTurn = 0;
-    if (this.streetShift.lengthSq() < 1e-8 || aim < 0.01) return;
-    // (how far to the side of the view he is, before and after)
-    const toHim = (x, z) => Math.atan2(aimZ * (p.x - x) - aimX * (p.z - z), aimX * (p.x - x) + aimZ * (p.z - z));
-    const before = toHim(pos.x, pos.z);
-    pos.add(this.streetShift);
-    const after = toHim(pos.x, pos.z), rest = after - (after - before) * STREET_CAM_TURN;
-    const aside = Math.max(-1, Math.min(1, rest / Math.max(half * STREET_CAM_ASIDE, Math.abs(before)))) * Math.max(half * STREET_CAM_ASIDE, Math.abs(before));
-    const turn = this.streetTurn = after - aside, sin = Math.sin(turn), cos = Math.cos(turn);
-    // (aiming at something far off that way: pulled in close to him by a building behind (clipCameraToBuildings), a camera that
-    // isn't straight behind him would have a near point to look at on its other side, and lose him)
-    const far = 1 + 9 * Math.min(1, this.streetShift.length() / 2);
-    look.x = pos.x + (aimX * cos + aimZ * sin) * far;
-    look.y = pos.y + (look.y - pos.y) * far;
-    look.z = pos.z + (aimZ * cos - aimX * sin) * far;
+    const turn = this.streetTurn = this.streetPan.x;
+    if (Math.abs(turn) < 1e-5) return;
+    const sin = Math.sin(turn), cos = Math.cos(turn), lookX = look.x - p.x, lookZ = look.z - p.z;
+    pos.x = p.x + backX * cos + backZ * sin;
+    pos.z = p.z + backZ * cos - backX * sin;
+    look.x = p.x + lookX * cos + lookZ * sin;
+    look.z = p.z + lookZ * cos - lookX * sin;
   }
 
   /**
