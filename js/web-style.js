@@ -2,9 +2,9 @@
 // called there, and how far it goes: js/web-settings.js), and put here by `node tools/apply-editor-save.mjs web <save.json> --write`
 const WEB = {
   // The line
-  color: 0xbdbdbd,   // a light grey: pure white glares against the flat colours
+  color: 0xc9c9c9,   // a light grey: pure white glares against the flat colours
   thick: 0.0035,     // m: its radius, close up
-  far: 0.3,         // ...and never less than this many of the screen's own pixels, or it would break up into dots far away
+  far: 0.5,          // ...and never less than this many of the screen's own pixels, or its finest threads break up into dots far away
   woundWide: 0.01,  // m: how far the two finer threads wound round it stray from it
   woundTurn: 0.9,   // m: ...how long half a turn of them is
   woundThick: 0.4,   // ...and how thick they are, of the line
