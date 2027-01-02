@@ -7,7 +7,7 @@
 // His versions, to pick from in the game: each a body and the suit cut for it, saved together (versions/<id>.json;
 // body-editor.html makes them, tools/apply-editor-save.mjs puts them here). `savedAt`: which save of it this is
 const HERO_VERSIONS = [
-  { id: 'skinny-one', name: "Skinny one", savedAt: "2026-12-31T05:29:17.000Z" },
+  { id: 'skinny-one', name: "Skinny one", savedAt: "2027-01-02T07:13:50.000Z" },
   { id: 'ultimate-round-eyes', name: "Ultimate, round eyes", savedAt: "2026-12-30T17:20:12.883Z" }
 ];
 // ...and the one he is until another's picked: the body below, and SUIT_STYLE (js/pedestrians.js)
@@ -15,13 +15,13 @@ const HERO_VERSION = HERO_VERSIONS.find((v) => v.id === 'skinny-one');
 // Shares of the size he was sculpted at (1), or metres added to it (0). `muscle`: how much more of it than he was sculpted with
 // (0: none; see TRUNK_MUSCLES)
 const HERO_SHAPE = {
-  headWidth: 0.96, headHeight: 1, headDepth: 1,
-  neckWidth: 0.94, neckDepth: 1, neckHeight: 0,
-  shoulderWidth: 1, traps: -0.005, deltoids: 1, shoulderFlex: 1,
-  chestWidth: 1, chestDepth: 0.9, chestFlex: 1, pecs: 0.004, lats: -0.011,
-  waistWidth: 0.96, waistDepth: 0.93, belt: 0, hipWidth: 0.98, hipDepth: 1, buttocks: -0.015,
-  upperArm: 1, elbow: 1, forearm: 1, wrist: 1, hand: 0.9,
-  thigh: 1, knee: 1, calf: 1, ankle: 1, footLength: 0.87, footWidth: 0.9,
+  headWidth: 0.975, headHeight: 1.01, headDepth: 1.02,
+  neckWidth: 1.03, neckDepth: 1.075, neckHeight: 0.006,
+  shoulderWidth: 1.045, traps: -0.005, deltoids: 1.04, shoulderFlex: 1,
+  chestWidth: 1.06, chestDepth: 0.965, chestFlex: 1, pecs: 0.004, lats: -0.011,
+  waistWidth: 1, waistDepth: 0.985, belt: 0, hipWidth: 1, hipDepth: 1.01, buttocks: -0.015,
+  upperArm: 1.05, elbow: 1.07, forearm: 1.06, wrist: 1.15, hand: 0.985,
+  thigh: 1.03, knee: 1.05, calf: 1.05, ankle: 1.1, footLength: 0.945, footWidth: 0.98,
   muscle: 1
 };
 // Places on his skin pulled by hand (the editor's points), both sides alike:
