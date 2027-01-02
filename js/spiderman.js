@@ -955,7 +955,7 @@ function createSpiderManState(x = 0, y = 0, z = 0, heading = 0) {
     // looking down (on), where, and the time left for a second click to make a double
     perch: { going: false, on: false, x: 0, z: 0, heading: 0, click: 0, time: 0 },
     // Stepping off a roof's edge into a swing: how long ago he began (-1: he isn't), and from where (see startEdge)
-    edge: { time: -1, side: 1, run: false, wait: 0, yaw: 0, began: 0, y: 0, high: 0, lift: 0, outX: 0, outZ: 1, edge: 0, fresh: false, view: false, posing: false, feetOn: false, at: new THREE.Vector3(), from: new THREE.Vector3(), pace: new THREE.Vector3(), turn: new THREE.Quaternion(), wasTurn: new THREE.Quaternion(), pose: {}, last: {}, move: edgeShape(), feet: [new THREE.Vector3(), new THREE.Vector3()], off: [new THREE.Vector3(), new THREE.Vector3()] },
+    edge: { time: -1, side: 1, run: false, wait: 0, lead: 0, sure: 0, yaw: 0, began: 0, y: 0, high: 0, lift: 0, outX: 0, outZ: 1, edge: 0, fresh: false, view: false, posing: false, feetOn: false, at: new THREE.Vector3(), from: new THREE.Vector3(), pace: new THREE.Vector3(), turn: new THREE.Quaternion(), wasTurn: new THREE.Quaternion(), pose: {}, last: {}, move: edgeShape(), feet: [new THREE.Vector3(), new THREE.Vector3()], off: [new THREE.Vector3(), new THREE.Vector3()] },
     flip: 1,
     trick: 'tuck', trickSide: 1, trickTime: 1, // (which one, turned which way, and how long it takes: see startTrick)
     trickFrom: null, // (and the pose he went into it from)
@@ -1278,6 +1278,8 @@ const EDGE = {
   on: true,
   running: false, // (the same move at a run, in the air of his jump off the roof: only in its mock so far)
   spare: 1,       // m: how far short of the edge he jumps then
+  lead: 0.14,     // s: his hands and torso come into it from his run over this long, his last stride, so that in the air he does all of it
+  ease: 0.35,     // s: and as he rides off, his weight gets hold of him again over this long
   legs: [0.3, 0.3], // s: when in the move his legs go over to it from the jump's, and how long they take
   reach: 1.1,     // s: how far off the edge can be
   near: 1.1,      // m: how near the edge ahead of him has to be
@@ -1362,7 +1364,7 @@ function startDash(controllers, ent, request) {
   while (far < most && groundAt(controllers, p.x + dx * far, p.z + dz * far, p.y) > p.y - 0.4) far += 0.25;
   if (far >= most || groundAt(controllers, p.x + dx * (far + 1), p.z + dz * (far + 1), p.y) > p.y - EDGE.drop) return false;
   if (edgeClear(controllers, p.x + dx * (far + 0.6), p.y, p.z + dz * (far + 0.6), dx, dz, EDGE.open) < EDGE.open) return false;
-  Object.assign(E, { run: true, time: -1, wait: Math.max(0, (far - EDGE.spare) / pace), side: request, yaw: ent.heading, y: p.y, outX: dx, outZ: dz, edge: (p.x + dx * far) * dx + (p.z + dz * far) * dz });
+  Object.assign(E, { run: true, time: -1, lead: 0, wait: Math.max(0, (far - EDGE.spare) / pace), side: request, yaw: ent.heading, y: p.y, outX: dx, outZ: dz, edge: (p.x + dx * far) * dx + (p.z + dz * far) * dz });
   ent.sling.wait = 0;
   return true;
 }
@@ -1371,7 +1373,8 @@ function stepDash(controllers, ent, held, dt) {
   E.yaw = ent.heading;
   if (E.time < 0) {
     if (!held || !foot) { E.run = false; if (foot) groundJump(ent); return; } // (let go of before he's there: a press always jumps)
-    if ((E.wait -= dt) > 0) return;
+    if ((E.wait -= dt) < EDGE.lead) E.lead += dt;
+    if (E.wait > 0) return;
     shootWeb(controllers, ent, E.side);
     groundJump(ent);
     if (web.phase === 'none') { E.run = false; return; }
@@ -1379,7 +1382,7 @@ function stepDash(controllers, ent, held, dt) {
     E.side = web.side; E.time = 0; E.view = true;
     return;
   }
-  E.time += dt;
+  E.time += dt; E.lead += dt;
   if ((web.phase === 'none' && E.time > 0.05) || E.time > EDGE.off + EDGE.goes + EDGE.over || foot) { E.time = -1; E.run = false; }
 }
 function startEdge(controllers, ent, request) {
@@ -1505,9 +1508,13 @@ function edgeTurn(E, t, out) {
 }
 function edgeBody(ent, dt) {
   const E = ent.edge;
-  if (!edging(ent) && !E.posing) return;
-  const M = edgeMove(Math.min(E.time, EDGE.off), E.side, E.move), arms = smoothstep01(E.time / EDGE.into), into = smoothstep01(E.time / EDGE.settle);
-  if (!edging(ent)) { E.posing = false; return; }
+  // (at a run it has his hands and torso just as much, from his last stride on; his legs are still the run's, and then the jump's)
+  const run = E.run && E.lead > 0 && E.time < EDGE.off, on = run || edging(ent);
+  // (and nothing else sways his body off it: not the jump's push, nor his run's lean)
+  E.sure = run ? smoothstep01(E.lead / EDGE.lead) : Math.max(0, E.sure - dt / EDGE.ease);
+  if (!on) { E.posing = false; return; }
+  const at = Math.max(0, Math.min(E.time, EDGE.off)), lead = smoothstep01(E.lead / EDGE.lead);
+  const M = edgeMove(at, E.side, E.move), arms = run ? lead : smoothstep01(E.time / EDGE.into), into = run ? lead : smoothstep01(E.time / EDGE.settle);
   if (!E.posing) {
     E.posing = true;
     for (const name of JOINTS) { const a = E.pose[name] ||= { x: 0, y: 0, z: 0 }, b = ent.pose[name]; a.x = b.x; a.y = b.y; a.z = b.z; }
@@ -1518,6 +1525,7 @@ function edgeBody(ent, dt) {
   }
   if (dt <= 0) return;
   for (const name of JOINTS) {
+    if (run && isLegJoint(name)) continue;
     const cur = ent.pose[name], to = M.joints[name], from = E.pose[name], speed = ent.poseSpeed[name];
     const last = E.last[name] ||= { x: from.x, y: from.y, z: from.z }, arm = name.startsWith('el') ? arms : into;
     _edgeWas.set(last.x, last.y, last.z);
@@ -1536,11 +1544,11 @@ function edgeBody(ent, dt) {
     speed.x = (cur.x - _edgeWas.x) / dt; speed.y = (cur.y - _edgeWas.y) / dt; speed.z = (cur.z - _edgeWas.z) / dt;
     last.x = cur.x; last.y = cur.y; last.z = cur.z;
   }
-  ent.bodyQuat.copy(E.turn).slerp(edgeTurn(E, E.time, _qWant), into);
+  ent.bodyQuat.copy(E.turn).slerp(edgeTurn(E, at, _qWant), into);
   turnBetween(ent.carrySpin, E.wasTurn, ent.bodyQuat).divideScalar(dt);
   E.wasTurn.copy(ent.bodyQuat);
   ent.carryQuat.copy(ent.bodyQuat);
-  ent.pelvisOffset.set(0, mix(E.high, edgeMove(E.time, E.side, E.move).hips[1], into), 0);
+  if (!run) ent.pelvisOffset.set(0, mix(E.high, edgeMove(E.time, E.side, E.move).hips[1], into), 0);
 }
 // His feet: the front one steps to where the move has it, as he throws; the other stays where he stood till the move lifts it
 function edgeFeet(ent, model, dt) {
@@ -6920,7 +6928,7 @@ function workHips(ent, pelvis, dt) {
     }
   }
   if (!_forced) return; // (it's taken off again with the forces)
-  const w = A.on * HERO_MOVES.body.supple;
+  const w = A.on * HERO_MOVES.body.supple * (1 - smoothstep01(ent.edge.sure));
   _hipsE.x = A.hips.x * w; _hipsE.y = A.hips.y * w; _hipsE.z = A.hips.z * w;
   quatOfAngles(_hipsTurn, _hipsE);
   _hipsBack.copy(_hipsTurn).invert();
@@ -6975,7 +6983,7 @@ function steadyHead(ent, dt) {
   // (only as far from where his chest and the pose have it as a neck goes)
   turnBetween(_limbTorque, _headPosed, A.head);
   const far = _limbTorque.length();
-  const by = HEAD_FAR * Math.tanh(far / HEAD_FAR) * A.steady;
+  const by = HEAD_FAR * Math.tanh(far / HEAD_FAR) * A.steady * (1 - smoothstep01(ent.edge.sure));
   if (far > 1e-5) _headPosed.premultiply(_aliveQ.setFromAxisAngle(_limbTorque.multiplyScalar(1 / far), by));
   anglesOfQuat(neck, _headPosed.premultiply(_headChest.invert()));
 }
@@ -7074,7 +7082,7 @@ function feelWeb(ent, dt) {
     ent.impact = Math.max(ent.impact, SNAP_VIEW * B.snap * F.snap); // (and the view gives a little with him)
   }
   const flying = ent.state === 'swing' || ent.state === 'air' || ent.state === 'whip';
-  const posing = ent.perch.on || edging(ent) || ent.landing >= 0 || ent.brake.time >= 0;
+  const posing = ent.perch.on || edging(ent) || dashing(ent) || ent.landing >= 0 || ent.brake.time >= 0;
   const want = flying ? (ent.gliding || ent.diving ? 0.35 : ent.flip < 1 ? 0.5 : 1) * (1 - 0.6 * web.surgeShare) : ent.state === 'ground' ? (posing ? (ent.landing >= 0 ? 0.5 : 0) : 0.75) * Math.min(1, F.weight) : ent.state === 'wallrun' ? 0.45 * Math.min(1, F.weight) : 0;
   B.share += (want - B.share) * (1 - Math.exp(-dt * 9));
 }
@@ -7215,7 +7223,7 @@ function givesChest(ent) {
   return ent.state === 'ground' && (ent.landing >= 0 || ent.brake.time >= 0 || ent.perch.on);
 }
 function layForces(ent, pelvis) {
-  const B = ent.body, w = B.share;
+  const B = ent.body, w = B.share, free = 1 - smoothstep01(ent.edge.sure);
   _forced = B.idle <= 0.25 && w > 1e-3;
   _lagged = 0;
   if (!_forced) return;
@@ -7224,7 +7232,7 @@ function layForces(ent, pelvis) {
   _swayKeep.copy(ent.bodyQuat);
   if (ent.state === 'swing' || ent.state === 'air' || ent.state === 'whip') {
     pelvis.addScaledVector(B.line, -B.sink * w);
-    const size = B.sway.length() * w;
+    const size = B.sway.length() * w * free;
     if (size > 1e-5) {
       _limbDir.set(0, HELD_SHOULDER[1], 0).applyQuaternion(ent.bodyQuat);
       ent.bodyQuat.multiply(_qLimbTurn.setFromAxisAngle(_limbTorque.copy(B.sway).normalize(), size));
@@ -7243,8 +7251,8 @@ function layForces(ent, pelvis) {
   }
   // On foot he leans on his own weight: into setting off, and back against pulling up, feet out ahead of him
   // (jumping, he straightens out of it as he goes)
-  if ((ent.state === 'ground' || ent.state === 'air') && Math.abs(B.lean) > 1e-4) ent.bodyQuat.multiply(_qLimbTurn.setFromAxisAngle(_limbDir.set(1, 0, 0), B.lean));
-  for (const name of ['spine', 'neck', 'hipL', 'hipR']) turnJoint(pose[name], B.limbs[name].off, name === 'neck' ? w * (1 - ent.alive.steady) : w);
+  if ((ent.state === 'ground' || ent.state === 'air') && Math.abs(B.lean) > 1e-4) ent.bodyQuat.multiply(_qLimbTurn.setFromAxisAngle(_limbDir.set(1, 0, 0), B.lean * free));
+  for (const name of ['spine', 'neck', 'hipL', 'hipR']) turnJoint(pose[name], B.limbs[name].off, name === 'neck' ? w * (1 - ent.alive.steady) * free : name === 'spine' ? w * free : w);
   // Jumping he's off the ground at once, as the button asks, but he's seen to bend and push first: for a moment his feet stay
   // where they were as his knees bend and straighten under him, then he's caught up with where he is
   _lagged = ent.pushBelow;
