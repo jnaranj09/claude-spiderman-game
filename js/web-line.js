@@ -155,7 +155,11 @@ const _pa = new THREE.Vector3(), _pb = new THREE.Vector3(), _mid = new THREE.Vec
 // on the web, or, held by him, from where his fist has it: that's one place on it, however much shorter it springs above him
 // (`grip`: how far that is from the wall end, as it was when he took hold); and only near him, where they can be seen
 const _ea = new THREE.Vector3(), _eside = new THREE.Vector3(), _eway = new THREE.Vector3(), _ep = new THREE.Vector3();
-const fade = (d, from, to) => { const u = Math.max(0, Math.min(1, (d - from) / (to - from))); return 1 - u * u * (3 - 2 * u); };
+// How much of them there is, d metres from him: less and less until there's nothing, evenly as it's seen from behind him, where the far half of a
+// web is a small part of the picture. They went thin within the last few metres, and ended: the line alone is so much fainter than the line with
+// all of them on it that it showed as a jump in how thick the web is
+const BEHIND = 6, FULL = 0.15; // (m: how far back he's seen from; and the share of `detail` they're all there for)
+const thinning = (d) => { const s = (m) => 1 / (m + BEHIND), end = s(WEB.detail); return Math.max(0, Math.min(1, (s(d) - end) / (s(WEB.detail * FULL) - end))); };
 // `heading(d, out)`: which way it runs there, for one that bends (the loose web): what's round it turns with it
 const _eup = new THREE.Vector3(), _eo = new THREE.Vector3(), _eh = new THREE.Vector3(), _eb = new THREE.Vector3();
 const turned = (o, way, to) => o.addScaledVector(_eb.addVectors(way, to), -o.dot(to) / Math.max(0.05, 1 + way.dot(to)));
@@ -176,22 +180,22 @@ function layExtras(geo, k, len, way, eye, at, grip = len, count = knots(), headi
   LINES.sides.forEach((which) => {
     const reach = Math.min(len, WEB.detail);
     for (let i = 0; i <= LINES.pieces; i++) {
-      const d = reach * (i / LINES.pieces) ** 1.5, wide = WEB.woundWide * fade(d, WEB.detail * 0.85, WEB.detail) * Math.min(1, d / 0.3) * Math.min(1, (len - d) / 0.3);
+      const d = reach * (i / LINES.pieces) ** 1.5, wide = WEB.woundWide * Math.min(1, d / 0.3) * Math.min(1, (len - d) / 0.3);
       const e = grip - d, angle = (e + 0.18 * Math.sin(e * 1.3)) / WEB.woundTurn * Math.PI;
       turnTo(d);
       at(d, _ea).add(round(d, which * wide * (0.78 + 0.22 * Math.sin(e * 2.1 + which)), angle));
-      ring(geo, k++, _ea, WEB.woundThick);
+      ring(geo, k++, _ea, WEB.woundThick * thinning(d));
     }
   });
-  const first = Math.ceil(grip / WEB.knotEvery) - 1, last = Math.min((count - 1) * WEB.knotEvery, WEB.detail);
+  const first = Math.ceil(grip / WEB.knotEvery) - 1;
   for (let j = 0; j < count; j++) {
     const i = first - j, d = grip - (i + 0.8 * any(i, 1)) * WEB.knotEvery;
     if (d < 0.05 || d > len - 0.05) { none(5); continue; }
     // (no two alike, a little to one side or another; about as long as they're thick)
-    const size = fade(d, last * 0.85, last), big = 1 + (WEB.knotBig * (0.6 + 0.4 * any(i, 3)) - 1) * size, long = KNOT_LONG * big * (0.7 + 0.8 * any(i, 5));
+    const big = Math.max(1, WEB.knotBig * (0.6 + 0.4 * any(i, 3))), there = thinning(d), long = KNOT_LONG * big * (0.7 + 0.8 * any(i, 5));
     turnTo(d);
-    const off = round(d, any(i, 2) * 0.65 * WEB.woundWide * size, any(i, 7) * Math.PI * 2);
-    for (let n = 0; n < 5; n++) ring(geo, k++, at(Math.max(0, Math.min(len, d + (n - 2) * long)), _ea).add(off), big * [0.3, 0.85, 1, 0.75, 0.25][n]);
+    const off = round(d, any(i, 2) * 0.65 * WEB.woundWide, any(i, 7) * Math.PI * 2);
+    for (let n = 0; n < 5; n++) ring(geo, k++, at(Math.max(0, Math.min(len, d + (n - 2) * long)), _ea).add(off), big * there * [0.3, 0.85, 1, 0.75, 0.25][n]);
   }
   return k;
 }

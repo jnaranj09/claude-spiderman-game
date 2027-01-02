@@ -30,7 +30,7 @@ const WEB_GROUPS = [
     ['knotBig', 'Knots, size', 1, 5, 0.05, 'percent'],
     ['knotEvery', 'Knots, apart', 0.05, 0.6, 0.01, 'cm'],
     ['detail', 'Detail seen up to', 2, 40, 1, 'metres']
-  ], note: 'Distances are from the camera: the view says how far off you are, and the steps at work there are lit up here too. 5 m is about beside him, 35 m about where a web sticks. It never gets thicker further away: a step set thicker than the one before it stays as thin as that one. A big drop from one to the next shows as he swings past it.' },
+  ], note: 'Distances are from the camera: the view says how far off you are, and the steps at work there are lit up here too. 5 m is about beside him, 35 m about where a web sticks. It never gets thicker further away: a step set thicker than the one before it stays as thin as that one. A big drop from one to the next shows as he swings past it. The wound threads and knots thin out little by little up to “Detail seen up to”.' },
   { id: 'end', title: 'End at his hand', rows: [
     ['tail', 'Hangs from his hand', 0, 2.5, 0.05, 'metres'],
     ['frayLong', 'Frayed part', 0.03, 1, 0.01, 'cm'],

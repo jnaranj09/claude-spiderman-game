@@ -197,7 +197,7 @@ test('the knots and the wound threads are on all of the web as far as they are s
     const mesh = strand(), hand = new Vector3().copy(at).addScaledVector(way, 40);
     layLine(mesh, hand, at, 2, WALL, EYE);
     const pos = mesh.geometry.attributes.position.array, out = mesh.geometry.attributes.across.array, parts = Array(Math.floor(WEB.detail * 0.85)).fill(0);
-    for (let j = 0; j < Math.ceil(WEB.detail / WEB.knotEvery) + 1; j++) { const o = (73 + 302 + j * 5 + 2) * 9, d = Math.hypot(pos[o], pos[o + 1], pos[o + 2]); if (Math.hypot(out[o], out[o + 1], out[o + 2]) > 1 && d < parts.length) parts[Math.floor(d)]++; }
+    for (let j = 0; j < Math.ceil(WEB.detail / WEB.knotEvery) + 1; j++) { const o = (73 + 302 + j * 5 + 2) * 9, d = Math.hypot(pos[o], pos[o + 1], pos[o + 2]); if (Math.hypot(out[o], out[o + 1], out[o + 2]) > 0 && d < parts.length) parts[Math.floor(d)]++; }
     assert.ok(parts.every((n) => n >= 0.5 / WEB.knotEvery), `knots in each metre: ${parts.join(' ')}`);
   }
   setWebStyle(WEB_DEFAULT); restyleWebs();
@@ -252,4 +252,26 @@ test('a web kept with the four steps there were opens looking as it did; one tha
   assert.deepEqual(savedWeb({ style: { ...over, weight: 20 }, over, savedAt: later }), { ...WEB_DEFAULT, weight: 20 }, 'only what was changed in it');
   assert.deepEqual(savedWeb({ style: { ...WEB_DEFAULT, at25: 0.7 }, over: WEB_DEFAULT, savedAt: later }), { ...WEB_DEFAULT, at25: 0.7 }, 'one with the steps there are now');
   assert.deepEqual(withSteps(WEB_DEFAULT), WEB_DEFAULT);
+});
+
+test('what is wound on the web thins out to nothing before it ends: it never just stops, which showed as a jump in how thick the web is', () => {
+  for (const detail of [20, 8, 40]) {
+    setWebStyle({ ...WEB_DEFAULT, detail, knotEvery: 0.05 }); restyleWebs();
+    const from = new Vector3(0, 100, 0), mesh = strand(), len = 60;
+    layLine(mesh, from, new Vector3(0, 100, -len), 0, WALL, EYE);
+    const pos = mesh.geometry.attributes.position.array, out = mesh.geometry.attributes.across.array, seen = [];
+    for (let i = 0; i <= 150; i++) { const o = (73 + i) * 9; seen.push([-pos[o + 2], Math.hypot(out[o], out[o + 1], out[o + 2]) / WEB.woundThick]); }
+    const far = seen[150][0], place = (d) => 1 / (d + 6); // (where on the picture it is, from behind him)
+    assert.ok(Math.abs(far - detail) < 0.1 && seen[150][1] < 1e-6, `${detail} m: nothing left at ${far.toFixed(1)} m`);
+    assert.ok(seen.every(([d, r]) => d > detail * 0.15 || r > 0.99), 'all there beside him');
+    for (let i = 1; i < seen.length; i++) {
+      assert.ok(seen[i][1] <= seen[i - 1][1] + 1e-6, 'less and less');
+      const part = (place(seen[i - 1][0]) - place(seen[i][0])) / (place(detail * 0.15) - place(detail));
+      assert.ok(seen[i - 1][1] - seen[i][1] < part * 1.5 + 0.01, `evenly as it is seen: ${seen[i][0].toFixed(1)} m`);
+    }
+    let last = 0;
+    for (let j = 0; j < detail / 0.05; j++) { const o = (73 + 302 + j * 5 + 2) * 9, d = -pos[o + 2], r = Math.hypot(out[o], out[o + 1], out[o + 2]); if (d > detail * 0.93 && d < detail) last = Math.max(last, r); }
+    assert.ok(last < 0.2, `the last knots: ${last.toFixed(2)} of the line`);
+  }
+  setWebStyle(WEB_DEFAULT); restyleWebs();
 });

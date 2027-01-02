@@ -234,7 +234,8 @@ normal, so the white strand ends exactly on the wall.
 **The web is one thin line** (`js/web-line.js`), drawn after a picture: near the wall it opens into a cone of spider
 web, straight threads joined all the way round by curved ones. Two finer threads wind
 close against it and tiny knots of silk sit along them, so that it reads as web and not as a wire; further off than that they
-make it look unattached, and as thick as the line itself they read as a rope. They go round the line (`layExtras`): laid only to its two sides they were a flat sheet, and there was nothing of them to see from its edge. They're drawn as far from his hand as `detail` says, all of them (`knots`). The further off it is,
+make it look unattached, and as thick as the line itself they read as a rope. They go round the line (`layExtras`): laid only to its two sides they were a flat sheet, and there was nothing of them to see from its edge. They're drawn as far from his hand as `detail` says, all of them (`knots`). They thin out to nothing on the way there (`thinning`), evenly as it's seen from behind him: they used to stop at
+full thickness, and as the line alone is much fainter than the line with them on it, the web seemed to jump from thick to thin there. The further off it is,
 the thinner it's drawn: how wide it is on the screen is set at seven distances from 5 to 70 m (`at5` to `at70`, `webWidth`) and goes over evenly
 between them, never wider further off, and no step much thinner than the one before: with four, it lost most of its width between 15 and 35 m,
 and that showed. (With one least width for everything, as it was, the whole web came out about equally wide, and
